@@ -97,6 +97,10 @@ comes later (`span-bound` in `bb/rle.sl`).
   rounds on the tape, and the life jump from phi(s) to phi(s-k).
 - `bb/l3walk.sl`: sweep and walk macros for rounds that touch other
   tape contents.
+- `bb/l3train.sl`: a train of markers absorbed in one runner move
+  (`l3run4`).
+- `bb/l3vdesc.sl`: the shed descent of an odd register with only
+  blanks to its right, every level in one runner move (`l3run5`).
 - `bb/l3dec.sl` and the token parser propose what a macro should try;
   they carry no proof, and each proposal is checked against the tape.
 
