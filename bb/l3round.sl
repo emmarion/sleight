@@ -12,7 +12,8 @@
   (c-turn1 (1 DR "0111" TV "100" TV) (2 DL "1" TV "001111" TV))
   (c-merge1 (1 DR "0110" TV "100" TV) (1 DR "01" TV "01111" TV))
   (c-end11 (1 DR "" TV "110000" TV) (2 DL "1" TV "00011" TV))
-  (c-end011 (1 DR "" TV "0110000" TV) (2 DL "1" TV "000011" TV)))
+  (c-end011 (1 DR "" TV "0110000" TV) (2 DL "1" TV "000011" TV))
+  (c-shed (2 DR "00" TV "1001111110111" TV) (1 DR "011100110110111" TV "" TV)))
 (comptime-match many (sk3-of p3) (ROk _ sg3))
 
 (let ((erased n2)) (Succ (Succ (Zero))))
@@ -323,20 +324,24 @@
   (values (MkTc 1 (DR) (bits "0111" (bits "00111" x0)) yw) (CfB _ u _ yw _ W (ls-3 _ _ _ (LsN (bits "00111" x0))) xbw)
     (go-cat _ _ _ (go _ _ (c-gadget p3 sg3 x0 yw)) (go _ _ (c-sw1 p3 sg3 (bits "00111" x0) yw)))))
 
-(def-fns _ $ (erased rd-go : (erased (List (Tk)) X Y) (erased (Tt) T T2) (erased (Nat) c) (erased (Rd X T Y T2 c) rd)
-    (erased (List (Bool)) x0 r rc u xr) (erased (Rp (BFalse) c r rc) pc) (erased (Tb T rc u) tb) (erased (Xb X u xr) xb) ->
-    (erased (List (Bool)) u2 yr) (erased (Tb T2 r u2) tb2) (erased (Xb Y u2 yr) yb)
-    (erased (Go (MkTc 2 (DR) (bits "00" x0) (bits "10" xr)) (MkTc 2 (DR) (bits "00111" x0) (bits "10" yr))) g))
+(def-fns _ $ (erased rd-shape : (erased (List (Tk)) X Y) (erased (Tt) T T2) (erased (Nat) c) (erased (Rd X T Y T2 c) rd)
+    -> (erased (List (Tk)) W) (erased (Eq (List (Tk)) X (Cons (Tk) (Tp) (Cons (Tk) (T1) W))) e))
   (match erased rd _
-    ((RdT W W2 _ K _ sw wk)
+    ((RdT W _ _ _ _ _ _) (values W (Refl _ X)))
+    ((RdE W _ _ _ _ _ _ _ _ _ _) (values W (Refl _ X)))))
+
+(def-fns _ $ (erased rd-cont : (erased (List (Tk)) W Y) (erased (Tt) T T2) (erased (Nat) c) (erased (Rd (Cons (Tk) (Tp) (Cons (Tk) (T1) W)) T Y T2 c) rd)
+    (erased (List (Bool)) l r rc u) (erased (Tc) e0 e1) (erased (Cf (BFalse) l (Cons (Nat) n3 (Nil (Nat))) W u e1) cf1) (erased (Go e0 e1) g1)
+    (erased (Rp (BFalse) c r rc) pc) (erased (Tb T rc u) tb) ->
+    (erased (List (Bool)) u2 yr) (erased (Tb T2 r u2) tb2) (erased (Xb Y u2 yr) yb) (erased (Go e0 (MkTc 2 (DR) l (bits "10" yr))) g))
+  (match erased rd _
+    ((RdT _ W2 _ K _ sw wk)
       (let-match erased pc (RpZ _ _))
-      (let ((erased e1) (erased cf1) (erased g1)) (gadget x0 u xr W xb))
       (let ((erased e2) (erased so) (erased g2)) (sw-ok _ W _ sw _ u e1 cf1))
       (let-match erased so (SoT _ _ _ _ _ cf2 po))
       (let ((erased yr) (erased yb) (erased g3)) (wk-ok K W2 Y wk _ u e2 cf2 po))
       (values u yr tb yb (go-cat _ _ _ g1 (go-cat _ _ _ g2 g3))))
-    ((RdE W W2 _ K K2 _ _ _ sw en wk)
-      (let ((erased e1) (erased cf1) (erased g1)) (gadget x0 u xr W xb))
+    ((RdE _ W2 _ K K2 _ _ _ sw en wk)
       (let ((erased e2) (erased so) (erased g2)) (sw-ok _ W _ sw _ u e1 cf1))
       (let-match erased so (SoE _ _ _ _ cf2))
       (let-match erased cf2 (CfB _ _ x2 _ _ _ ls2 xb2))
@@ -344,6 +349,15 @@
       (let ((erased u2) (erased tb2) (erased e3) (erased cf3) (erased po) (erased g3)) (en-ok K K2 T T2 W2 c en _ x2 r rc u ls2 pc tb))
       (let ((erased yr) (erased yb) (erased g4)) (wk-ok K2 W2 Y wk _ u2 e3 cf3 po))
       (values u2 yr tb2 yb (go-cat _ _ _ g1 (go-cat _ _ _ g2 (go-cat _ _ _ g3 g4)))))))
+
+(def-fns _ $ (erased rd-go : (erased (List (Tk)) X Y) (erased (Tt) T T2) (erased (Nat) c) (erased (Rd X T Y T2 c) rd)
+    (erased (List (Bool)) x0 r rc u xr) (erased (Rp (BFalse) c r rc) pc) (erased (Tb T rc u) tb) (erased (Xb X u xr) xb) ->
+    (erased (List (Bool)) u2 yr) (erased (Tb T2 r u2) tb2) (erased (Xb Y u2 yr) yb)
+    (erased (Go (MkTc 2 (DR) (bits "00" x0) (bits "10" xr)) (MkTc 2 (DR) (bits "00111" x0) (bits "10" yr))) g))
+  (let ((erased W) (erased e)) (rd-shape X Y T T2 c rd))
+  (let-match erased e (Refl _ _))
+  (let ((erased e1) (erased cf1) (erased g1)) (gadget x0 u xr W xb))
+  (rd-cont W Y T T2 c rd _ r rc u _ e1 cf1 g1 pc tb))
 
 (def-fns _ $ (erased xrun-run : (erased (List (PT)) p) (erased (List (Tr)) m) (erased (Ext p m) ex) (erased (Conf) c d) (erased (Bool) g)
     (subterm erased (XRun p c d g) xr) -> (erased (Nat) t) (erased (Run m c t d) r))
