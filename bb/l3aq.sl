@@ -66,12 +66,12 @@
   (let-match erased lp (LrC _ _ _ b k R1 lr1 nb nk))
   (let ((many bv) (unique ab2)) (array-get _ _ ab p1 b nb))
   (let ((many kv) (unique ak2)) (array-get _ _ ak p1 k nk))
-  (values (SrCons bv kv R1 p1 (lr-len bs ks p1 R1 lr1)) (u L bs ks n lr cap lb lk (at) ab2 (at) ak2)))
+  (values (SrCons bv kv R1 p1 (lr-len bs ks p1 R1 lr1)) (u L bs ks (at) n lr (at) cap lb lk (at) ab2 (at) ak2)))
 
 (def-fns _ $ (many st-cut : (erased (List (Rn)) L R) (unique (St L) s) (many (Nat) p) (erased (Sfx L R) sf) (erased (Length (Rn) R p) l)
     -> (unique (St R) s2 at s))
   (let-match unique s (MkSt _ bs ks n lr cap lb lk ab ak u))
-  (u R bs ks p (lr-sfx bs ks n p L R lr sf l) cap lb lk (at) ab (at) ak))
+  (u R bs ks p (lr-sfx bs ks n p L R lr sf l) (at) cap lb lk (at) ab (at) ak))
 
 (let ((erased lt0-u62)) (prove-literal-lt 0 m62))
 (let ((erased lt1-u62)) (prove-literal-lt 1 m62))
