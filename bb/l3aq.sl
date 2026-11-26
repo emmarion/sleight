@@ -19,10 +19,11 @@
      (unique (Array (Copy (Bool)) bs) ab) (unique (Array (Copy (Nat)) ks) ak) -> (St L)))
 
 (def-adts
-  ((StRd : ((List (Rn)) R) -> Type)
+  ((StRd : ((List (Rn)) R) ((Nat) p) -> Type)
     enum
-    (many SrNil : -> (StRd (Nil (Rn))))
-    (many SrCons : (many (Bool) b) (many (Nat) k) (erased (List (Rn)) R) -> (StRd (Cons (Rn) (MkRn b k) R)))))
+    (many SrNil : -> (StRd (Nil (Rn)) (Zero)))
+    (many SrCons : (many (Bool) b) (many (Nat) k) (erased (List (Rn)) R) (many (Nat) p) (erased (Length (Rn) R p) l)
+       -> (StRd (Cons (Rn) (MkRn b k) R) (Succ p)))))
 
 (def-fns _ $ (erased lr-len : (erased (List (Copy (Bool))) bs) (erased (List (Copy (Nat))) ks) (erased (Nat) n) (erased (List (Rn)) L)
     (subterm erased (Lr bs ks n L) lr) -> (erased (Length (Rn) L n) p))
@@ -58,14 +59,14 @@
   (values n (lr-len bs ks n L lr) (at unique (u L bs ks n lr cap lb lk ab ak))))
 
 (def-fns _ $ (many st-rd : (erased (List (Rn)) L R) (unique (St L) s) (many (Nat) p) (erased (Sfx L R) sf) (erased (Length (Rn) R p) l)
-    -> (many (StRd R) r) (unique s is s2 at s))
+    -> (many (StRd R p) r) (unique s is s2 at s))
   (let-match unique s (MkSt _ bs ks n lr cap lb lk ab ak u))
   (let ((erased lp)) (lr-sfx bs ks n p L R lr sf l))
   (let-match many p (Succ p1) ((Zero) (let-match erased lp (LrN _ _)) (values (SrNil) (at unique (u L bs ks n lr cap lb lk ab ak)))))
-  (let-match erased lp (LrC _ _ _ b k R1 _ nb nk))
+  (let-match erased lp (LrC _ _ _ b k R1 lr1 nb nk))
   (let ((many bv) (unique ab2)) (array-get _ _ ab p1 b nb))
   (let ((many kv) (unique ak2)) (array-get _ _ ak p1 k nk))
-  (values (SrCons bv kv R1) (at unique (u L bs ks n lr cap lb lk (at) ab2 (at) ak2))))
+  (values (SrCons bv kv R1 p1 (lr-len bs ks p1 R1 lr1)) (u L bs ks n lr cap lb lk (at) ab2 (at) ak2)))
 
 (def-fns _ $ (many st-cut : (erased (List (Rn)) L R) (unique (St L) s) (many (Nat) p) (erased (Sfx L R) sf) (erased (Length (Rn) R p) l)
     -> (unique (St R) s2 at s))
@@ -158,9 +159,7 @@
   (let ((many rd) (unique s1)) (st-rd L R s p sf l))
   (match many rd (((List (Rn)) r) ((Eq (List (Rn)) r R) e) ((St L) s2 at s1))
     ((SrNil) (values (Nil (Rn)) (Refl _ R) s1))
-    ((SrCons b k R1)
-      (let-match erased l (LengthCons _ _ _ p1 l1))
-      (let-match many p (Succ pp))
+    ((SrCons b k R1 pp l1)
       (let ((many r1) (erased e1) (unique s2)) (st-list-go L R1 s1 pp (SfC L R1 _ sf) l1))
       (let-match erased e1 (Refl _ _))
       (values (Cons _ (MkRn b k) r1) (Refl _ R) s2))))
@@ -207,20 +206,3 @@
   (match many r _
     ((RsOk _ _ e2 ch2) (AsOk l3 c0 e2 (aq-load e a e2) ch2))
     ((RsNo _ _ e2 ch2) (AsNo l3 c0 e2 (aq-load e a e2) ch2))))
-
-(def-fns _ $ (many a-move9 : (erased (Conf) c0) (erased (Rq) e) (unique (Aq e) a) (erased (Rch l3 c0 e) ch) -> (unique (As l3 c0) s))
-  (let ((many e1) (unique a1)) (aq-rq e a))
-  (aq-lift c0 e a1 (c-move9 c0 e1 ch)))
-
-(def-fns _ $ (many a10run : (erased (Conf) c0) (subterm many (Nat) fuel) (erased (Rq) e) (unique (Aq e) a) (erased (Rch l3 c0 e) ch)
-    -> (many (Nat) left) (erased (Rq) e2) (unique (Aq e2) a2) (erased (Rch l3 c0 e2) ch2))
-  (let-match many fuel (Succ f) ((Zero) (values fuel e a ch)))
-  (let-match unique (a-move9 c0 e a ch) (AsOk _ _ e1 a1 ch1) ((AsNo _ _ e1 a1 ch1) (values fuel e1 a1 ch1)))
-  (tail $ a10run c0 f e1 a1 ch1))
-
-(def-fns _ $ (many amain : (many (String) in) -> (many (String) out))
-  (let ((many n) (many _)) (tok in))
-  (let ((many left) (erased e) (unique a) (erased _)) (a10run _ n _ (aq-new) (rch0 l3)))
-  (let ((many e2) (unique _)) (aq-rq e a))
-  (let ((many o) (erased _)) (flatten (RCat (show-cfg e2) (RCat (sp (RStr "LEFT") left) (RChar #\newline)))))
-  o)
