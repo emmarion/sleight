@@ -799,33 +799,6 @@
   (let-match erased (ls-fn _ K x2 x3 ls2 ls3) (Refl _ _))
   (ArOk l3 c0 e (MkRq 1 Lc h2 R4) (ua Lc R4 1 h2 (at) slc (at) sr2) (rch-z l3 c0 _ _ _ _ e _ tr ch dc (cez-refl _) run (MkDc 1 Lc R4 h2 x3 u2 dLc d4) (cez-refl _))))
 
-(def-adts $ (Pk : -> Type)
-  enum
-  (many Pk0 : -> (Pk))
-  (many Pk1 : (many (Bool) b) (many (Nat) k) -> (Pk))
-  (many Pk2 : (many (Bool) b) (many (Nat) k) (many (Bool) b2) (many (Nat) k2) -> (Pk)))
-
-(def-fns _ $ (many st-peek : (erased (List (Rn)) L) (unique (St L) s) -> (many (Pk) r) (unique s is s2 at s))
-  (let ((many n) (erased l) (many rd) (unique s1)) (st-top L s))
-  (let-match many rd (SrCons b k L1 p1 l1) ((SrNil) (values (Pk0) s1)))
-  (let ((many rd2) (unique s2)) (st-rd L L1 s1 p1 (SfC L L1 _ (SfR L)) l1))
-  (values (match many rd2 (((Pk) r)) ((SrNil) (Pk1 b k)) ((SrCons b2 k2 _ _ _) (Pk2 b k b2 k2))) s2))
-
-(def-fns _ $ (many zrun : (many (Pk) p) (many (Nat) lo) -> (many (Bool) r))
-  (let ((many b) (many k)) (match many p (((Bool) b) ((Nat) k)) ((Pk0) (values (BTrue) 0)) ((Pk1 b k) (values b k)) ((Pk2 b k _ _) (values b k))))
-  (let-match many b (BFalse) ((BTrue) (BFalse)))
-  (match many (lt-dec k lo) _ ((Yes _ _ _ _ _) (BFalse)) ((No _ _ _ _ _) (BTrue))))
-
-(def-fns _ $ (many shift-gate : (many (Bool) h) (many (Pk) p) -> (many (Bool) r))
-  (let ((many fa) (many fb) (many fc) (many ok)) (match many p (((Nat) fa) ((Bool) fb) ((Nat) fc) ((Bool) ok))
-    ((Pk0) (values 0 h 0 (BFalse)))
-    ((Pk1 b1 m1) (match many (eq-bit b1 h) _ ((ESome _ _) (values 0 h 0 (BFalse))) ((ENone _) (values 1 b1 m1 (BTrue)))))
-    ((Pk2 b1 m1 b2 m2) (match many (eq-bit b1 h) _ ((ESome _ _) (values (Succ m1) b2 m2 (BTrue))) ((ENone _) (values 1 b1 m1 (BTrue)))))))
-  (let-match many ok (BTrue) ((BFalse) (BFalse)))
-  (let-match many (eq-bit fb h) (ENone _) ((ESome _ _) (BFalse)))
-  (let-match many (lt-dec 64 fa) (No _ _ _ _ _) ((Yes _ _ _ _ _) (BFalse)))
-  (match many (lt-dec 64 fc) _ ((Yes _ _ _ _ _) (BFalse)) ((No _ _ _ _ _) (BTrue))))
-
 (def-fns _ $ (many a-move9 : (erased (Conf) c0) (erased (Rq) e) (unique (Aq e) a) (erased (Rch l3 c0 e) ch) -> (unique (As l3 c0) s))
   (let-match erased ch (MkRch _ _ a0 c _ t0 r0 dc z))
   (let ((many lm) (unique a1)) (a-lm e a c dc))
