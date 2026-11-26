@@ -724,6 +724,81 @@
       (MkCEz q l r lp r1 h elp (eqz-cat cr r2 (Cons (Bool) h2 r3) r r1 cs cr1 (pull-eqz2 r2 r3 h2 pp))) run
       (MkDc q Lo R5 h2 lo r3 dLo d5) (cez-refl _))))
 
+(def-adts
+  ((NoTe : ((Tt) T) ((List (Bool)) y v) -> Type)
+    enum
+    (many NtE : (erased (List (Bool)) y) -> (NoTe (TtE) y y))
+    (many NtC : (erased (Tt) T) (erased (List (Bool)) y v1) (erased (Bool) b) -> (NoTe T y (Cons (Bool) b v1)))))
+
+(def-fns _ $ (many no-te : (many (Tt) T) (erased (List (Bool)) y v) (erased (Tb T y v) tb) -> (many (NoTe T y v) r))
+  (match many T _
+    ((TtE) (let-match erased tb (TbE _)) (NtE y))
+    ((Tt1) (let-match erased tb (Tb1 _)) (NtC T y _ _))
+    ((Tt11) (let-match erased tb (Tb11 _)) (NtC T y _ _))
+    ((Tt011) (let-match erased tb (Tb011 _)) (NtC T y _ _))
+    ((Tt0011) (let-match erased tb (Tb0011 _)) (NtC T y _ _))))
+
+(def-adts
+  ((SwX : ((List (Rn)) R Ro) ((List (Bool)) v) -> Type)
+    enum
+    (many SwXOk : (erased (List (Rn)) R Ro) (erased (List (Bool)) u2) (many (Bool) h2) (erased (Den Ro u2) d) -> (SwX R Ro (Cons (Bool) h2 u2)))
+    (many SwXNo : (erased (List (Rn)) R) (erased (List (Bool)) v) -> (SwX R R v))))
+
+(def-fns _ $ (many a-sweep-r : (erased (List (Rn)) R R1) (unique (St R) s) (many (Nat) pr1) (erased (Sfx R R1) sfr) (erased (Length (Rn) R1 pr1) lr)
+    (erased (List (Bool)) y) (erased (Den R1 y) d1) (many (Tt) T) (many (List (Bool)) tbs) (erased (Tb T (Nil (Bool)) tbs) tbn) (many (List (Rn)) C) (erased (Den C tbs) dC)
+    (erased (List (Bool)) v) (erased (Tb T y v) tb) -> (erased (List (Rn)) Ro) (unique (St Ro) s2 at s) (many (SwX R Ro v) r))
+  (match many (no-te T y v tb) _
+    ((NtE _)
+      (let ((many h2) (erased R4) (many v4) (erased u2) (many pp) (erased d4) (unique s1)) (a-cpop R R1 s (MkCV R R1 R1 (BFalse) (Zero) (P0Z _ R1) pr1 sfr lr) y d1))
+      (match many pp _
+        ((PullNil) (values R s1 (SwXNo R v)))
+        ((PullCons _ _) (values R4 (a-realize R R4 s1 v4) (SwXOk R R4 u2 h2 d4)))))
+    ((NtC _ _ v1 b)
+      (let ((erased R3) (unique s3) (erased v2) (erased d3) (erased c3)) (a-push-runs C tbs dC R1 (st-cut R R1 s pr1 sfr lr) y d1))
+      (let-match erased (tb-fn T y v v2 tb (tb-cat T tbs y v2 tbn c3)) (Refl _ _))
+      (let ((many h2) (erased R4) (unique s4) (erased u2) (many pp) (erased d4)) (a-rpop R3 s3 v d3))
+      (let-match many pp (PullCons _ _) (absurd PullNil))
+      (values R4 s4 (SwXOk R R4 u2 h2 d4)))))
+
+(def-fns _ $ (many a-stack : (subterm many (List (Nat)) K) (erased (List (Rn)) L) (unique (St L) s) (erased (List (Bool)) l) (erased (Den L l) d)
+    -> (erased (List (Rn)) L2) (unique (St L2) s2 at s) (erased (List (Bool)) x) (erased (Ls l K x) ls) (erased (Den L2 x) d2))
+  (let-match many K (Cons _ t K1) ((Nil _) (values L s l (LsN l) d)))
+  (let ((erased L1) (unique s1) (erased y) (erased ls1) (erased d1)) (notail $ a-stack K1 L s l d))
+  (let ((erased z) (erased p)) (rp-ex (BTrue) t y))
+  (values (Cons _ (MkRn (BFalse) (Succ (Zero))) (Cons _ (MkRn (BTrue) t) L1)) (st-push _ (st-push L1 s1 (BTrue) t) (BFalse) (Succ (Zero)))
+    (Cons (Bool) (BFalse) z) (LsC l y z t K1 ls1 p)
+    (DeC (BFalse) (Succ (Zero)) (Cons _ (MkRn (BTrue) t) L1) z (Cons (Bool) (BFalse) z) (DeC (BTrue) t L1 y z d1 p) (RpS (BFalse) (Zero) z z (RpZ _ z)))))
+
+(def-fns _ $ (many a-sweep : (erased (Conf) c0) (erased (Rq) e) (unique (Aq e) a) (erased (Rch l3 c0 e) ch) (many (ALmR e) lm) -> (unique (Ar l3 c0 e) res))
+  (let-match many lm (ALmOk L R lz x0 u y xr n k0 L0 Ls pr pl sfl ll d0 p0 X T px R1 pr1 sfr lr d1 cu dc) ((ALmNo _) (ArNo l3 c0 e a)))
+  (let-match many X (Cons _ x0t X1) ((Nil _) (ArNo l3 c0 e a)))
+  (let-match many x0t (Tp) (else (ArNo l3 c0 e a)))
+  (let-match many X1 (Cons _ x1t W) ((Nil _) (ArNo l3 c0 e a)))
+  (let-match many x1t (T1) (else (ArNo l3 c0 e a)))
+  (let-match many (sw-run (Cons _ (Succ (Succ (Succ (Zero)))) (Nil (Nat))) W) (SwOk _ _ sr sw) ((SwNo _ _) (ArNo l3 c0 e a)))
+  (let-match many sr (SEnd K) ((STurn _ _) (ArNo l3 c0 e a)))
+  (let ((erased v) (erased tb) (erased xb)) (xt-cat X T u y xr px cu))
+  (let ((many tbs) (erased tbn)) (tbits T))
+  (let ((many C) (erased x) (erased dC) (erased ct)) (pushbits tbs (Nil (Rn)) (Nil (Bool)) (DeN)))
+  (let-match erased (cat-nil (Bool) tbs x ct) (Refl _ _))
+  (let-match unique a (MkAq _ _ q h sl sr ua))
+  (let ((erased R4) (unique sr2) (many sx)) (a-sweep-r R R1 sr pr1 sfr lr y d1 T tbs tbn C dC v tb))
+  (let-match many sx (SwXOk _ _ u2 h2 d4) ((SwXNo _ _) (ArNo l3 c0 e (ua L R q h (at) sl (at) sr2))))
+  (let ((erased e1) (erased cf1) (erased g1)) (gadget x0 v xr W xb))
+  (let ((erased e2) (erased so) (erased g2)) (sw-ok _ W _ sw _ v e1 cf1))
+  (let-match erased so (SoE _ _ _ _ cf2))
+  (let-match erased cf2 (CfB _ _ x2 _ _ _ ls2 xb2))
+  (let-match erased xb2 (XbN _))
+  (let ((erased tr) (erased run)) (go-run 2 1 _ _ _ _ _ _ (go-cat _ _ _ g1 g2)))
+  (let ((many m2) (erased am)) (add n (Succ (Succ (Succ (Zero))))))
+  (let ((erased Lb)) (Cons _ (MkRn (BFalse) (Succ (Succ (Zero)))) (Cons _ (MkRn (BTrue) m2) L0)))
+  (let ((erased pb)) (rp-add (BTrue) n3 n m2 lz x0 (bits "111" x0) (rp3 _ x0) p0 (add-comm n n3 m2 am)))
+  (let ((erased dLb)) (DeC (BFalse) n2 (Cons _ (MkRn (BTrue) m2) L0) (bits "111" x0) (bits "00111" x0) (DeC (BTrue) m2 L0 lz (bits "111" x0) d0 pb) (rp2 _ (bits "111" x0))))
+  (let ((unique slb)) (st-push _ (st-push L0 (a-pre L Ls L0 sl (BFalse) k0 pr pl sfl ll) (BTrue) m2) (BFalse) (Succ (Succ (Zero)))))
+  (let ((erased Lc) (unique slc) (erased x3) (erased ls3) (erased dLc)) (a-stack K Lb slb _ dLb))
+  (let-match erased (ls-fn _ K x2 x3 ls2 ls3) (Refl _ _))
+  (ArOk l3 c0 e (MkRq 1 Lc h2 R4) (ua Lc R4 1 h2 slc sr2) (rch-z l3 c0 _ _ _ _ e _ tr ch dc (cez-refl _) run (MkDc 1 Lc R4 h2 x3 u2 dLc d4) (cez-refl _))))
+
 (def-adts $ (Pk : -> Type)
   enum
   (many Pk0 : -> (Pk))
@@ -751,24 +826,13 @@
   (let-match many (lt-dec 64 fa) (No _ _ _ _ _) ((Yes _ _ _ _ _) (BFalse)))
   (match many (lt-dec 64 fc) _ ((Yes _ _ _ _ _) (BFalse)) ((No _ _ _ _ _) (BTrue))))
 
-(def-fns _ $ (many sweep-gate : (erased (Rq) e) (many (ALmR e) lm) -> (many (Bool) b))
-  (let-match many lm (ALmOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ X _ _ _ _ _ _ _ _ _ _) ((ALmNo _) (BFalse)))
-  (let-match many X (Cons _ t0 X1) ((Nil _) (BFalse)))
-  (let-match many t0 (Tp) (else (BFalse)))
-  (let-match many X1 (Cons _ t1 _) ((Nil _) (BFalse)))
-  (match many t1 _ ((T1) (BTrue)) (else (BFalse))))
-
-(def-fns _ $ (many a-list : (erased (Conf) c0) (erased (Rq) e) (unique (Aq e) a) (erased (Rch l3 c0 e) ch) -> (unique (As l3 c0) s))
-  (let ((many e1) (unique a2)) (aq-rq e a))
-  (aq-lift c0 e a2 (c-move9 c0 e1 ch)))
-
 (def-fns _ $ (many a-move9 : (erased (Conf) c0) (erased (Rq) e) (unique (Aq e) a) (erased (Rch l3 c0 e) ch) -> (unique (As l3 c0) s))
   (let-match erased ch (MkRch _ _ a0 c _ t0 r0 dc z))
   (let ((many lm) (unique a1)) (a-lm e a c dc))
   (let-match unique (a-jump (BFalse) c0 e a1 ch lm) (ArNo _ _ _ a2) ((ArOk _ _ _ e2 b ch2) (AsOk l3 c0 e2 b ch2)))
   (let-match unique (a-round c0 e a2 ch lm) (ArNo _ _ _ a3) ((ArOk _ _ _ e2 b ch2) (AsOk l3 c0 e2 b ch2)))
-  (let-match many (sweep-gate e lm) (BFalse) ((BTrue) (a-list c0 e a3 ch)))
-  (let-match unique (a-walk c0 e a3 ch) (ArNo _ _ _ a4) ((ArOk _ _ _ e2 b ch2) (AsOk l3 c0 e2 b ch2)))
+  (let-match unique (a-sweep c0 e a3 ch lm) (ArNo _ _ _ a3b) ((ArOk _ _ _ e2 b ch2) (AsOk l3 c0 e2 b ch2)))
+  (let-match unique (a-walk c0 e a3b ch) (ArNo _ _ _ a4) ((ArOk _ _ _ e2 b ch2) (AsOk l3 c0 e2 b ch2)))
   (let ((many wc) (unique a5)) (a-is-wc e a4))
   (let-match many wc (BFalse) ((BTrue) (a-mac c0 e a5 ch)))
   (let-match unique (a-shift c0 e a5 ch) (ArNo _ _ _ a6) ((ArOk _ _ _ e2 b ch2) (AsOk l3 c0 e2 b ch2)))
