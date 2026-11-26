@@ -27,7 +27,12 @@ are single machines' timings and may be wrong in places.
   come after the last check. `a10run` iterates `a-move9`, as `c10run`
   iterates `c-move9`. Token lists (`X`, `Z`), `decode` and `phi-run`
   are unchanged and still lists.
-- `bb/l3c10-arr-smoke.sl` is `bb/l3c10smoke.sl` over `a10run`.
+- `bb/l3c10-arr-smoke.sl` is `bb/l3c10smoke.sl` over `a10run`; it
+  passes under `--goal proved`.
+- The files go in the file list as `bb/gvec.sl bb/l3aq.sl
+  bb/l3c10-arr.sl`, after `bb/l3c10h.sl` and before
+  `bb/l3c10-blklaw.sl`, whose own constructor `ZN` shadows the `Zeros`
+  constructor these files use.
 
 ## Measurements
 
