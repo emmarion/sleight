@@ -253,9 +253,20 @@ that do not depend on `fastStep8` itself, stated in Rocq's coordinate
   `blk-max-o` (the `FO` bound, from a top pair with high digit 0) stand
   for Rocq's `okW_blk` there.
 
+- `low-dec` decodes bottom-up (`bdec`): two `bit-test`s per pair,
+  carrying the split `LowH h (2j) H V` of `bb/l3phi.sl` (`bitat-h`,
+  `lowh-top`, `lowh-small`), so it seems to cost a constant number of
+  operations on small numbers per pair. Compiled, 200,000 pairs took
+  about 2 s in a scratch test, most of it the test's own `p4-run`.
+- `invb-word` is `InvB_word`: from `P`, `rho` and `D` with
+  `InvB P rho D pDp` it computes `(3 rho - D) / 16` (the `Hp` value of the
+  word above `pDp`), decodes it with `low-dec` into `P - 1` pairs, appends
+  `pDp`, and returns the word with its `PBlk`. In a scratch test it gave
+  back each of four words (zero to four pairs above `pDp`).
+
 Not in the file: an erased form of the pattern part for the train
 (lin3r14's `scanCZ` in `fs8_some`, which proves that some variant's
-pattern holds rather than running the scan), and `InvB_word`.
+pattern holds rather than running the scan).
 lin3r14's `fs8_some` reaches `fastStep8` only through `fs8_of_CZ`, that
 is through `fastStepC` or `fastStepZ`, and `fsRun_regW` and
 `trainChk_sound` only through `fs8_some`, `fastStep8_T`, `fastStep8_ok`
