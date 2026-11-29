@@ -164,19 +164,40 @@ checkpoint, single runs, alone.
   41 ms a move, and was stopped by its 11.5 GB guard during move
   32,554. No other move took `mac-chainx`.
 
+## The probe with `c-fdesc-t` before CHILD and DEATH
+
+The same harness (index 43 now `c-fdesc-t`), from the text checkpoint
+of move 32,553 (in the session's scratchpad), with the order
+45 39 20 23 24 26 1 28 43 42 30 137 46 40 33 41 0 44 (35 before 0
+after CHAIN8V or ABSORB8), that is 43 moved before 42 and 30. Single
+runs, alone.
+
+- Move 32,554: `c-fdesc-t` takes all but the last level of the
+  frontier register (`FO` at level about 250,000) in about 0.46 s,
+  leaving a token run of 250,023 blocks on the left (`v_0 = 128`) and
+  the gap's rest on the right. DEATH (index 30) then fires on the small
+  register in about 2 ms, and `c-wr-c` walks the token run in about
+  0.18 s.
+- The probe then ran to move 368,972 (358,375 moves from the
+  checkpoint) in about 969 s user, about 2.7 ms a move, with a peak RSS
+  of about 1.2 GB. By index: M9 (0) 292,244 moves, 252 s; ABSORB (41)
+  483 moves, 109 s, at most 58 s; ITER-V (33) 51 s; CHILD (42) 102
+  moves, 49 s, at most 13 s; capped FDESC6 (137) 43 s; `mac-chainx`
+  (46) 275 moves, 25 s; `c-fdesc-t` (43) 240 moves, 1.1 s.
+
 ## The next wall
 
-- Move 32,554: DEATH (`c-death-u`, index 30) grew the probe from about
-  7 GB to over 12 GB, on a register of about 502,000 tokens (left
-  `1^n` with `n` of about 251,000 bits).
-- Before it, the moves that cost most were CHILD (`c-child-h`, index
-  42: 147 s at move 32,552, 21 calls 212 s in all), ABSORB
-  (`mac-absorb3`, 41: 50 s twice, 42 calls 130 s) and DEATH (42 calls
-  16 s, 6.7 s at most). The profile is under "The wall at move
-  32,554, profiled".
-- The peak RSS before move 32,554 was about 7.2 GB, from move 32,552 on.
+- Move 368,973: ABSORB (`mac-absorb3`, index 41) took 365 s, and the
+  next move, ABSORB again, 430 s; RSS reached about 7.3 GB during them.
+  The right side then holds about 850,000 runs, among them the marker
+  train `MkRg 433776 433775`, which `af-loop` seems to read one marker
+  at a time through `rv-list`. Rocq's train-level ABSORB (lin3r17's
+  `trainStepA`, after lin3r14's `trainChk`) takes such a train in one
+  step; nothing here implements it yet.
+- A text checkpoint of move 368,972 (about 158 MB) is in the session's
+  scratchpad, not in the repository.
 
-## The wall at move 32,554, profiled
+## The wall at move 32,554 with 43 after 42 and 30, profiled
 
 Text checkpoints (`show-cfg`, read back by `rd-cfg`) of moves 32,500,
 32,548, 32,551 and 32,553 of this run are in the session's scratchpad,
