@@ -67,20 +67,36 @@ single runs on a shared 4-core, 15 GB container unless stated.
   a nested token run and two marker trains printed, read back and
   printed again to the same text.
 
-## FDESCB
+## FDESC with a token run (`c-fdesct`)
 
-- `c-fdescb` (`bb/l3c10-ctok.sl`) is the whole blank-frontier descent
-  of `phi_O(q, s)` (`q >= 3`, right side blank after the register) in
-  one move, after lin3s9's `try_fdescB`. It parses and checks the
-  register as `c-dlev` does, builds the closed-form descent `Dsc` of
-  `q - 1` levels in erased code only (`dsc-ex`), and writes the stack
-  as the first level's explicit runs under one forward token run of
-  `q - 2` blocks `0 11 0 1^(v_i)`, `v_0 = 128 = 2^7`, `v_(i+1) = 4 v_i`.
+- `c-fdesct K` (`bb/l3c10-ctok.sl`) is `K` levels (`2 <= K <= q`) of the
+  frontier descent of `phi_O(q, s)` in one move, after lin3s14's
+  `try_fdescS`: it parses and checks the register as `c-dlev` does,
+  builds the closed-form descent `Dsc` of `K` levels in erased code only
+  (`dsc-ex`), and writes the stack as the first level's explicit runs
+  under one forward token run of `K - 1` blocks `0 11 0 1^(v_i)`,
+  `v_0 = 2^(2r+5)` (`r = q - K`, the level it stops at),
+  `v_(i+1) = 4 v_i`. The right side need not be blank: the gap the
+  descent uses comes from the right runs as in `c-dlev` (`rest-take`).
+- `dsc-fin` (`bb/l3c10-uniform.sl`) is that common tail of `c-dlev` and
+  `c-fdesct`: given the descent's `Dsc`, its stack and the numbers
+  `nout`, `so` and `g`, it takes the gap and builds the move.
+- `g`, the cells the descent adds (Rocq's sum of the levels' budgets),
+  is computed in closed form rather than level by level: `dsc-trn` also
+  gives, for the inner levels, `3 h + v_0 = 4 v_f` (`D3`, `X4`) with
+  `g_inner = h + 4 (K - 1)`, so `c-fdesct` needs two `shl`, one
+  subtraction and one division by 3, plus the top level's
+  `12 + 3 s`. This seems to be what lin3s14's `fdescS` sums with
+  `flevelB10`.
 - `dsc-trn` turns the inner levels of a `Dsc` into that token run:
   `lvl-val` shows that a level of index `j` at `s = 2 Top(j)`, `n = 2`
   pushes `2^(2j+3)` ones (from `top-pow`), and `pow2-mul` gives the
   factor 4 between levels. The step count and the run come from
   `dch-mk` and `dch-run`, as for `c-dlev`.
+- `c-fdesc-t` is `c-fdesct (q - 1)`, the whole descent but the last
+  level. Rocq's `fdescS` instead stops where its budget runs out; here a
+  descent whose gap does not fit is refused, and the capped FDESC6 takes
+  it as before.
 
 ## WALKN over a token run
 
@@ -90,7 +106,7 @@ single runs on a shared 4-core, 15 GB container unless stated.
 - `stk-all-c` collects the walked items, each an explicit token or such
   a token run, with the erased token list (`TkC`, `tkl-ls`) and the
   `Ls` relation the walk proof (`wk-ok`) uses unchanged.
-- `stk-all-c` takes a token run only in the shape FDESCB writes: blocks
+- `stk-all-c` takes a token run only in the shape `c-fdesct` writes: blocks
   `0 11 0 1^(v_i)`, `v_(i+1) = 4 v_i`, `v_0 = 2^(2q+3)` for some `q >= 1`
   (found from the bit length of `v_0` and checked with `shl`). Other
   shapes stop the walk there, as any non-token does.
@@ -106,7 +122,7 @@ single runs on a shared 4-core, 15 GB container unless stated.
 ## The probe
 
 A `Program` harness outside the repository (the probe's
-`probe-h.sl` with three more indices: 43 `c-fdescb`, 44 `c-peel`, 45
+`probe-h.sl` with three more indices: 43 `c-fdesc-t`, 44 `c-peel`, 45
 `c-wr-c`), over the load list of `bb/l3c10bound-110012-bstr.sh` with
 `bb/l3c10-ctok.sl` after `bb/l3c10-uniform.sl`, from the byte-string
 form of `bb/l3c10-bstr-data/q10597.sl`, with the order
@@ -115,7 +131,7 @@ CHAIN8V or ABSORB8), that is the probe's order with 45 for 6, 43 before
 the capped FDESC6 and 44 last. Move numbers count from the checkpoint
 (move 10,597 of the probe's numbering).
 
-- Move 10,634: FDESCB of `FO182725/tE` in about 0.34 s (the explicit
+- Move 10,634: `c-fdesc-t` on `FO182725/tE` in about 0.34 s (the explicit
   run took 179 capped FDESC6 moves and about 9 GB). The left side then
   holds one token run of 182,723 blocks.
 - Move 10,737 (the explicit run's move 10,914, 178 moves earlier

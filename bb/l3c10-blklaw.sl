@@ -101,18 +101,6 @@
     (many SdwC : (erased (Ps) x) (erased (List (Ps)) w) (erased (Nat) d D E) (erased (Dlt x d) p) (erased (Sdw w D) q) (erased (Add d D E) a)
        -> (Sdw (Cons (Ps) x w) E))))
 
-(def-adts
-  ((X4 : ((Nat) a) ((Nat) b) -> Type)
-    enum
-    (many X4Z : -> (X4 (Zero) (Zero)))
-    (many X4S : (erased (Nat) a b) (erased (X4 a b) p) -> (X4 (Succ a) (Succ (Succ (Succ (Succ b))))))))
-
-(def-fns _ $ (erased x4-fn : (erased (Nat) a b c) (subterm erased (X4 a b) p) (erased (X4 a c) q) -> (erased (Eq (Nat) b c) e))
-  (let-match erased p (X4S a1 b1 p1) ((X4Z) (let-match erased q (X4Z)) (Refl _ b)))
-  (let-match erased q (X4S _ c1 q1))
-  (let-match erased (x4-fn a1 b1 c1 p1 q1) (Refl _ _))
-  (Refl _ b))
-
 (def-fns _ $ (erased x4-add : (erased (Nat) a b c A B) (subterm erased (Add a b c) ad) (erased (X4 a A) xa) (erased (X4 b B) xb)
     -> (erased (Nat) C) (erased (X4 c C) xc) (erased (Add A B C) r))
   (let-match erased ad (AddSucc a1 _ c1 ad1) ((AddZero _) (let-match erased xa (X4Z)) (values B xb (AddZero B))))
@@ -479,11 +467,6 @@
     -> (erased (Rva (Ps) (Cons (Ps) (PrDp) acc) (Nil (Ps)) w2) q))
   (RvC (Ps) (PrDp) acc (Nil (Ps)) w2
     (rva-gen acc (Nil (Ps)) w (Cons (Ps) (PrDp) (Nil (Ps))) (Cons (Ps) (PrDp) (Nil (Ps))) w2 r (CatN (Ps) _) (sn-cat w w2 s))))
-
-(def-fns _ $ (erased mul-x4 : (erased (Nat) a b) (subterm erased (Mul a n4 b) m) -> (erased (X4 a b) x))
-  (let-match erased m (MulSucc a1 _ c _ m1 ad) ((MulZero _) (X4Z)))
-  (let-match erased (add-fn c n4 _ _ ad (add-comm n4 c _ (AddSucc _ _ _ $ AddSucc _ _ _ $ AddSucc _ _ _ $ AddSucc _ _ _ $ AddZero c))) (Refl _ _))
-  (X4S a1 c (mul-x4 a1 c m1)))
 
 (def-fns _ $ (many dlt-run : (many (Ps) x) -> (many (Nat) d) (erased (Dlt x d) p))
   (match many x _
@@ -1362,27 +1345,6 @@
   (let ((erased M1) (erased M2) (erased m1) (erased m2) (erased q)) (mul-dist A1 n4 A K1 M ad mm))
   (let-match erased (mul-fn n4 K1 M2 K m2 mk) (Refl _ _))
   (MulSucc a1 K M1 M (mul-sc a1 A1 K1 M1 K ma1 m1 mk) q))
-
-(def-fns _ $ (erased d3-add : (erased (Nat) a b c x y) (subterm erased (Add a b c) p) (erased (D3 a x) da) (erased (D3 b y) db)
-    -> (erased (Nat) z) (erased (D3 c z) dc) (erased (Add x y z) q))
-  (let-match erased p (AddSucc a1 _ c1 p1) ((AddZero _) (let-match erased da (D3Z)) (values y db (AddZero y))))
-  (let-match erased da (D3S _ x1 da1))
-  (let ((erased z1) (erased dc1) (erased q1)) (d3-add a1 b c1 x1 y p1 da1 db))
-  (values (Succ (Succ (Succ z1))) (D3S c1 z1 dc1) (AddSucc _ _ _ $ AddSucc _ _ _ $ AddSucc _ _ _ q1)))
-
-(def-fns _ $ (erased d3-ex : (subterm erased (Nat) a) -> (erased (Nat) x) (erased (D3 a x) d))
-  (let-match erased a (Succ a1) ((Zero) (values (Zero) (D3Z))))
-  (let ((erased x1) (erased d1)) (d3-ex a1))
-  (values (Succ (Succ (Succ x1))) (D3S a1 x1 d1)))
-
-(def-fns _ $ (erased d3-fn : (erased (Nat) a x y) (subterm erased (D3 a x) p) (erased (D3 a y) q) -> (erased (Eq (Nat) x y) e))
-  (let-match erased p (D3S a1 x1 p1) ((D3Z) (let-match erased q (D3Z)) (Refl _ x)))
-  (let-match erased q (D3S _ y1 q1))
-  (let-match erased (d3-fn a1 x1 y1 p1 q1) (Refl _ _))
-  (Refl _ x))
-
-(def-fns _ $ (erased add-k4 : (erased (Nat) x) -> (erased (Add x n4 (Succ (Succ (Succ (Succ x))))) p))
-  (add-succ-right _ _ _ (add-3r x)))
 
 (def-fns _ $ (erased add-ss : (erased (Nat) a b c) (erased (Add (Succ a) (Succ b) c) p) -> (erased (Nat) c1) (erased (Eq (Nat) c (Succ (Succ c1))) e) (erased (Add a b c1) q))
   (let-match erased p (AddSucc _ _ c2 p1))
