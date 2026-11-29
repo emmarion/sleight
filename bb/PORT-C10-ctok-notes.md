@@ -124,30 +124,42 @@ the capped FDESC6 and 44 last. Move numbers count from the checkpoint
   the base's token run has blocks. CPU and memory are under
   Measurements.
 
+## The probe with `mac-chainx`
+
+The same harness over the goals' load list (with `bb/l3c10-tlaw.sl`)
+and index 46 `mac-chainx` before 40 in both orders, from the same
+checkpoint, single runs, alone.
+
+- Move 10,739: `mac-chainx` on `FO251050/tE` in front of `0^G 1^6`
+  (`G + 2` not a power of 2) and `MkRg 182724 182723`, in about 11 s
+  user: the list step for the first marker, the fold of the next one
+  into the train, one `cx-train` over 182,722 markers, and a marker
+  step for the last. It leaves `FO433774/tE` in front of
+  `0^30 1^6 0^6 1^6 ...`, which seems to be what lin3e47's notes report
+  for the same place. Plain
+  `mac-chain3g` fails there (`zjump` takes only `b = pDp`, and the list
+  step does not seem to read past the train).
+- The probe ran to move 32,553 (21,956 moves) in 908 s user, about
+  41 ms a move, and was stopped by its 11.5 GB guard during move
+  32,554. No other move took `mac-chainx`.
+
 ## The next wall
 
-- M9 reads the marker train's near end through `rg-blk`. The base reads
-  a backward token run's nearest block with `it-run` over all its
-  blocks, and has M9 moves of 2 to 7 s there that this code does not
-  seem to have.
-- What is left seems to be about every 16 moves an M9 move of about
-  1 to 1.5 s, which the run with the backward token run also has, and
-  `c-wr-c` every 23 moves or so (0.15 s, a walk of about 1.0 million
-  runs). Both seem to be linear in the length of a side (the left side
-  has about 2.36 million runs, the right about 0.47 million after a
-  walk); that is a guess from their sizes, not a profile.
-- The marker train still loses about one marker every 38 moves, read
-  through by single M9 steps; at that rate it would seem to take of the
-  order of 7 million moves. lin3s9's log has a CHAIN of the level-9
-  register over the walked train here; Rocq's `trainStep` (lin3s11,
-  over `TReg`) and lin3e47's `try_chainX` seem to be what crosses it in
-  one move, and are not ported.
+- Move 32,554: DEATH (`c-death-u`, index 30) grew the probe from about
+  7 GB to over 12 GB, on a register of about 502,000 tokens (left
+  `1^n` with `n` of about 251,000 bits).
+- Before it, the moves that cost most were CHILD (`c-child-h`, index
+  42: 147 s at move 32,552, 21 calls 212 s in all), ABSORB
+  (`mac-absorb3`, 41: 50 s twice, 42 calls 130 s) and DEATH (42 calls
+  16 s, 6.7 s at most). They seem to grow with the register's size; that
+  is a guess from the sizes at which they were slow, not a profile.
+- The peak RSS before move 32,554 was about 7.2 GB, from move 32,552 on.
 
 ## The register law (`bb/l3c10-tlaw.sl`, part of step 2)
 
-No goal loads the file; it elaborates after the goal's whole load list
-(after `bb/l3c10-bstr.sl`), and after the list up to
-`bb/l3c10-blklaw.sl`. What it holds seems to be the parts of lin3r13_tlaw.v
+The goals load the file after `bb/l3c10-junc.sl` (and `bb/l3c10-ctok.sl`
+right after `bb/l3c10-uniform.sl`), since `s15-ent` (`bb/l3c10-far2.sl`)
+calls `mac-chainx`. What it holds seems to be the parts of lin3r13_tlaw.v
 that do not depend on `fastStep8` itself, stated in Rocq's coordinate
 `T = 3 rho - D`:
 
@@ -318,18 +330,51 @@ well (`trainChk` is sufficient, not necessary); the second seem to be
 windows at a level `critb8` does not try, which the dropped upper bound
 allows. No test has yet run on a train of the probe.
 
-## Not yet ported (the owner's plan, in order)
+## The train step (`bb/l3c10-tlaw.sl`, step 4)
 
-2. The rest of the register law in Rocq's own coordinate: lin3s7 `FInv`,
-   lin3s8 `fastStep8` with `fastStep8_core` / `fastStep8_ok`
-   (lin3s8_bor.v), and lin3r13's `InvB_word`, not restated over
-   `bb/l3c10-blklaw.sl`'s block words (the rest of step 2 is above).
-4. lin3s11 `trainStep` over `MkRg` (`trainStep_chRun`,
-   `trainStep_items`; `trainChkN`, `regStateF` and `sDT` are its
-   extraction-friendly forms).
-5. A `try_chainX`-style loop (lin3e47_chain.v) with its own soundness,
-   in the probe's dispatcher and as a new entry of `s15-ent`
-   (`bb/l3c10-far2.sl`).
+What follows seems to be lin3s11_train.v's `trainStep` with
+`trainStep_chRun` and `trainStep_items`, its soundness checked by
+elaboration. It is stated over `cf-one`'s CHAIN state rather than over
+Rocq's `fstate`: `cx-train` reads lin3s7's `InvB` off the `Fs` of the
+register (its `Fb` and the reversed word that `WrL` holds, whose head is
+`b`), so Rocq's `FInv` seems not to be needed as a definition of its own.
+
+- `trg-split` splits a `Trg` after `k` markers (Rocq's `regRuns_add`),
+  and `rsc-run` folds `step-w` over a train's `Rsc` and the `Trg` of
+  its markers: the run of `3 kr` ones on the left, the next family
+  (`FNk`, `k` applications of `FNx`) and its `Phi` reading the rest.
+- `sc-node` is one marker's `3 kq + D1 + bD b = (G + 2) + D`, from
+  StepCore's cell relation, `inv-cb` and `cw-nf`; `rsc-kr` sums it over
+  the train (`Gsm`, the sum of the `g_i + 2`), which seems to be Rocq's
+  `gS2C p0 k + Dv - Dv' - bD b`. `gs-run` computes the sum with one
+  `shl` and one addition per marker (Rocq has a closed form).
+- `word-of-t` is `regStateF` / `sDT`: from the `T` after the train
+  (`reg-t`) it decodes the word with `low-dec`, as `invb-word` does, and
+  gives `D2` (`sd-run`) and `rho2 = (T + D2) / 3`. `fs-w` builds the next
+  `Fs` from that word with `ana-tail`, so the register after the train is
+  not rebuilt from `rho2` (lin3e47 notes that its fast block walk can
+  fail on such words).
+- `cx-train` takes `MkRg p M` at the head of the right runs, crosses
+  `k = min(M - 1, p - 1)` markers when `train-chk` accepts, and leaves
+  `MkRg (p - k) (M - k)`.
+
+## The CHAIN over the train (`bb/l3c10-tlaw.sl`, step 5)
+
+What follows seems to be lin3e47_chain.v's `sstepX`, `chainLoopSX` and
+`try_chainX`, its soundness checked by elaboration.
+
+- `cx-one` is `sstepX`: `cx-fold` folds `0^(g_(p+1)) 1^6` in front of
+  `MkRg p M` into `MkRg (p + 1) (M + 1)` (Rocq's fold case), then
+  `cx-train`; otherwise `cx-unf` makes the first four items explicit
+  (as `unfold1` until `len4`), and `cf-one` takes the marker step
+  (`cf-step`, for `b = pDp`) or the list step (`ms-loop`).
+- `cx-loop` is `cf-loop` over `cx-one`, and `mac-chainx` is
+  `mac-chain3g` over `cx-loop`, started from `cs-of` rather than from no
+  CHAIN state. It is index 46 of `s15-ent`, tried before 40.
+- Departures from Rocq, as far as this session can tell: the sum of the
+  gaps is computed marker by marker, and `cf-one`'s list step is tried
+  whenever its marker step fails, not only while there is no CHAIN
+  state.
 
 ## Measurements
 
@@ -348,11 +393,10 @@ these checks.
   38 s (34 s); 358 SWEEP3 take 14 s (12 s). The rest of the CPU, about
   30 ms a move, is the harness's own work between moves.
 
-The goal load list's warnings seem the same as the base's.
-
-With `bb/l3c10-tlaw.sl` added (which no goal loads), single runs, the
-second sharing the machine with some short elaborations:
-`bb/l3c10bound.sl` PASS, 94.3 s user, 0.74 GB;
-`bb/l3c10bound-110012-bstr.sh` PASS, exit 0, 9:53 wall, 1,993 s user,
-3.44 GB. The goals' inputs are unchanged, so these seem to be noise
-around the figures above.
+With `bb/l3c10-ctok.sl` and `bb/l3c10-tlaw.sl` in the goals' list and
+index 46 in `s15-ent`: `bb/l3c10bound.sl` PASS, 102.7 s user, 0.79 GB,
+side by side with `011f4a81` (100.1 s, 0.73 GB);
+`bb/l3c10bound-110012-bstr.sh` PASS, exit 0, 9:02 wall, 1,984.5 s user,
+3.45 GB, alone. The goals' inputs are unchanged, so these seem to be
+noise around the figures above. The two files add shadowing warnings
+of their own to the list's.
