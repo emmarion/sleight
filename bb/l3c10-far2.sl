@@ -272,9 +272,7 @@
   (let-match many (c-junc-w c0 e ch lm (nlen U) (rns-cells W) K z (c-enc Ld) T2) (RsNo _ _ _ _) ((RsOk _ _ e1 ch1) (RsOk l3 c0 e1 ch1)))
   (c-certify-c c0 e ch 100000 0 (jx-prop e lm pl)))
 
-(def-fns _ $ (many s15-ent : (many (Nat) i) (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) -> (many (Rs l3 c0) res))
-  (let-match erased ch (MkRch _ _ _ c _ _ _ dc _))
-  (let ((many lm)) (c-lm e c dc))
+(def-fns _ $ (many s15-lm : (many (Nat) i) (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (LmR e) lm) -> (many (Rs l3 c0) res))
   (let-match many (nat-is i 0) (BFalse) ((BTrue) (c-move9-at c0 e ch lm)))
   (let-match many (nat-is i 1) (BFalse) ((BTrue) (c-vdesc-u (BFalse) c0 e ch)))
   (let-match many (nat-is i 6) (BFalse) ((BTrue) (c-wr (BFalse) c0 e ch)))
@@ -287,6 +285,10 @@
   (let-match many (nat-is i 33) (BFalse) ((BTrue) (try-iterV c0 e ch)))
   (let-match many (nat-is i 35) (BFalse) ((BTrue) (c-junc c0 e ch lm)))
   (let-match many (nat-is i 37) (BFalse) ((BTrue) (c-fdesc-k 4294967296 c0 e ch)))
+  (let-match many (nat-is i 137) (BFalse) ((BTrue) (c-fdesc-k 1024 c0 e ch)))
+  (let-match many (nat-is i 43) (BFalse) ((BTrue) (c-fdesc-t c0 e ch)))
+  (let-match many (nat-is i 44) (BFalse) ((BTrue) (c-peel c0 e ch)))
+  (let-match many (nat-is i 45) (BFalse) ((BTrue) (c-wr-c c0 e ch)))
   (let-match many (or (nat-is i 38) (or (nat-is i 39) (nat-is i 42))) (BFalse)
     ((BTrue)
       (let ((many lc)) (lc-of e lm))
@@ -296,6 +298,10 @@
   (let-match many (nat-is i 40) (BFalse) ((BTrue) (mac-chain3g (BFalse) c0 e ch)))
   (let-match many (nat-is i 41) (BFalse) ((BTrue) (mac-absorb3 c0 e ch)))
   (RsNo l3 c0 e ch))
+
+(def-fns _ $ (many s15-ent : (many (Nat) i) (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) -> (many (Rs l3 c0) res))
+  (let-match erased ch (MkRch _ _ _ c _ _ _ dc _))
+  (s15-lm i c0 e ch (c-lm e c dc)))
 
 (def-fns _ $ (many s15-move : (many (Nat) i) (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) -> (many (Rs l3 c0) res))
   (fired c0 e ch (s15-ent i c0 e ch)))
