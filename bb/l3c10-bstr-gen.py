@@ -1,4 +1,4 @@
-import sys,os,importlib.util
+import sys,os,re,importlib.util
 sys.set_int_max_str_digits(0); sys.setrecursionlimit(1000000)
 def load(name,file):
     spec=importlib.util.spec_from_file_location(name,os.path.join(os.path.dirname(os.path.abspath(__file__)),file))
@@ -186,8 +186,6 @@ def goal(exp,script,cks,order=None):
     N="1"+"0"*exp; sc=open(script).read().split()
     pts=[(0,0,None)]+[tuple(map(int,c.split('=')[0].split(':')))+(c.split('=')[1] if '=' in c else None,) for c in cks]
     k=len(pts)-1; out=[]
-    for i,(_,_,src) in enumerate(pts):
-        if src: out.append(f"(let ((many g{i})) {lit(ckbytes(src))})")
     for i in range(k):
         (m0,s0,_),(m1,s1,_)=pts[i],pts[i+1]; assert s0==0 or m1==m0
         xs=sc[s0:s1]; scr=f'(rd-nats {len(xs)} "{" ".join(xs)}")' if xs else "(values (Nil (Nat)) \"\")"
@@ -209,11 +207,45 @@ def goal(exp,script,cks,order=None):
 (goal erased (NoHaltBelow l3 {BL} {N}))
 (qed (MkNHB l3 _ {N} (level-of bound) bound))""")
     return "\n".join(out)+"\n"
+def extend(old,exp,moves,cks,order=None):
+    blocks=re.findall(r"\(def-fns _ \$ \(many piece\d+ :.*?\n  \(r[bc]-[a-z]+ [^\n]*\)\)\n",open(old).read(),re.S)
+    K=len(blocks)-1; old_g=re.search(r"\(rb-span \d+ sc \d+ (g\d+)\)",blocks[K]).group(1)
+    sc=open(moves).read().split()
+    pts=[(0,old_g)]+[(int(m),n) for m,n in (c.split('=') for c in cks)]
+    out=["(let ((many N)) 1"+"0"*exp+")"]+blocks[:K]
+    for j in range(1,len(pts)):
+        (m0,g0),(m1,g1)=pts[j-1],pts[j]; xs=sc[m0:m1]
+        call=f"(rbc-run 0 sc {g0} {g1})" if j==1 else f"(rc-span 0 sc N {g0})" if j==len(pts)-1 else f"(rc-run 0 sc {g0} {g1})"
+        ty=f"(ReachBC l3 {g0} {g1})" if j==1 else f"(SpanC l3 {g0} N)" if j==len(pts)-1 else f"(ReachC l3 {g0} {g1})"
+        out.append(f"(def-fns _ $ (many piece{K+j-1} : -> (many (Res {ty}) r))\n  (let ((many sc) (many _)) (rd-nats {len(xs)} \"{' '.join(xs)}\"))\n  {call})\n")
+    k=K+len(pts)-1; od=order or list(range(k)); assert sorted(od)==list(range(k))
+    out.append(f"(let ({' '.join(f'(many r{i})' for i in od)}) (native-compute {' '.join(f'piece{i}' for i in od)}))")
+    out+=[f"(comptime-match many r{i} (ROk _ q{i}))" for i in range(k)]
+    out.append(f"(let-match erased q{k-1} (MkSpanC _ _ _ lv span-last))")
+    ch="q0"
+    for i in range(1,K): ch=f"(rchb-cat l3 _ g{i} g{i+1} {ch} q{i})"
+    for j in range(1,len(pts)-1): ch=f"({'rchbc' if j==1 else 'rchc'}-cat l3 _ {pts[j-1][1]} {pts[j][1]} {ch} q{K+j-1})"
+    out.append(f"(let ((erased span)) (span-last {ch}))")
+    Nl="1"+"0"*exp
+    out.append(f"""
+(def-fns _ $ (erased bound : (erased (Nat) k) (erased (HaltsAt l3 {BL} k) h) -> (erased (Lt N k) p))
+  (span-bound l3 _ N k span h))
+
+(goal erased (NoHaltBelow l3 {BL} {Nl}))
+(qed (MkNHB l3 _ {Nl} (level-of bound) bound))""")
+    return "\n".join(out)+"\n"
+def cdata(name,path):
+    return f"(let ((many {name})) {lit(cenc(crd(path)))})\n"
 if __name__=='__main__' and sys.argv[1]=='--fit':
     print(fitq(sys.argv[2],int(sys.argv[3]),sys.argv[4]))
 elif __name__=='__main__' and sys.argv[1]=='--goal':
     a=sys.argv[4:]; od=[int(x) for x in a.pop(0)[8:].split(',')] if a[0].startswith('--order=') else None
     sys.stdout.write(goal(int(sys.argv[2]),sys.argv[3],a,od))
+elif __name__=='__main__' and sys.argv[1]=='--extend':
+    a=sys.argv[5:]; od=[int(x) for x in a.pop(0)[8:].split(',')] if a[0].startswith('--order=') else None
+    sys.stdout.write(extend(sys.argv[2],int(sys.argv[3]),sys.argv[4],a,od))
+elif __name__=='__main__' and sys.argv[1]=='--cdata':
+    sys.setrecursionlimit(50000000); sys.stdout.write(cdata(sys.argv[2],sys.argv[3]))
 elif __name__=='__main__':
     for arg in sys.argv[1:]:
         name,src=arg.split('=')
