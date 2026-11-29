@@ -774,21 +774,6 @@
       ((Nil _) (Nil _)))
     (match many b _ ((MkBranch _ _ d ids body) (Cons _ (MkBranch _ _ d ids $ notail $ recast _ ns ms same body) $ notail $ recast-branches _ ns ms same rest)))))
 
-(def-fns _ $ (many func-params : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (List $ Nat) ps))
-  (match many f _ ((MkFunc _ _ _ _ _ ps _ _ _) ps) ((MkAlias _ _ _ _ _) (Nil _))))
-
-(def-fns _ $ (many func-name : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (String) b))
-  (match many f _ ((MkFunc _ _ _ n _ _ _ _ _) n) ((MkAlias _ _ n _ _) n)))
-
-(def-fns _ $ (many func-id : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (Nat) b))
-  (match many f _ ((MkFunc _ _ _ _ id _ _ _ _) id) ((MkAlias _ _ _ id _) id)))
-
-(def-fns _ $ (many func-impl : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (Maybe $ Impl) b))
-  (match many f _ ((MkFunc _ _ _ _ _ _ _ impl _) impl) ((MkAlias _ _ _ _ _) (None _))))
-
-(def-fns _ $ (many func-top : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (Bool) b))
-  (match many f _ ((MkFunc _ _ _ _ _ _ _ _ top) top) ((MkAlias _ _ _ _ _) (BFalse))))
-
 ; ---- Apartness of ids (the prelude's Apart), the order either way, so a refuted branch stays refutable.
 
 (def-fns _ $ (erased absurd le-lt-absurd : (erased (Nat) a) (erased (Nat) b) (erased (Lt a (Succ b)) p) (erased (Lt b a) q) -> (erased (False) f))
@@ -2449,9 +2434,6 @@
   (match many e _ ((MkEnv _ _ _ _ nf ff fr tb _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) (values nf ff fr tb))))
 (def-fns _ $ (many env-fresh-bound : (many (Env) e) -> (many (Nat) r))
   (match many e _ ((MkEnv _ _ _ _ _ _ fr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fr)))
-(def-fns _ $ (many env-facts : (many (Env) e) -> (erased (Nat) n) (many (Facts n) f))
-  (let ((erased _) (erased _) (many _) (many tb)) $ env-table e)
-  (match many tb _ ((MkTable n0 f0 _ _ _ _ _ _ _ _ _ _) (values n0 f0))))
 (def-fns _ $ (many env-run-pos : (many (Env) e) -> (many (Bool) r))
   (let-match many e (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
   (match many rp _ ((TrustHere) (BTrue)) (else (BFalse))))
@@ -3170,8 +3152,6 @@
     ((BFalse) env)
     ((BTrue) (env-set-tracking env $ MkTracking on bs $ idmap-set _ x (RefLevel want) rf))))
 
-(def-fns _ $ (many entry-word : (many (Env) env) (many (Nat) x) -> (many (Bool) r))
-  (list-mem-bin (env-words env) x))
 (def-fns _ $ (many insert-desc : (many (Nat) x) (subterm many (List $ Nat) xs) -> (many (List $ Nat) r))
   (let-match many xs (Cons _ y rest)
     ((Nil _) (Cons _ x xs)))
@@ -3591,11 +3571,6 @@
 (def-fns _ $ (many metaless : (many (Env) env) (many (Term) t) -> (many (Term) r))
   (mapv t (OpMeta env) 0))
 
-(def-fns _ $ (many abstract-sg : (many (List $ Nat) ids) (many (Sg) sg) -> (many (Sg) r))
-  (match many sg _
-    ((SgTy t) (SgTy $ abstract ids t))
-    ((SgIs t ty) (SgIs (abstract ids t) $ abstract ids ty))))
-
 
 (def-fns _ $ (many type-of : (many (Env) env) (many (Nat) x) -> (many (Term) r))
   (let ((erased _) (erased _) (erased bnd) (many tb)) $ env-table env)
@@ -3617,7 +3592,6 @@
   (let ((many env2) (many _)) $ bind-token env (Some _ $ NSrc name) (None _) (BFalse) (Erased) ty rule delegate-id)
   env2)
 
-(let ((many special-adt-stub)) (MkAdt "Special" (BTrue) (Nil _) (None _) (BFalse)))
 
 ; Binds each form's %-constructor (ASSUMPTIONS 5) and the form's own entry holding that constructor's value;
 ; returns the constructors for the Special Matchable.
@@ -4110,8 +4084,6 @@
     ((Refuted _) fe))
   (match many (unify-in env a b $ BTrue) _ ((UOk env2) (Forcing env2)) ((UContra m) (Refuted m))))
 
-(let ((many nat-adt)) (MkAdt "Nat" (BTrue) (Nil _) (Some _ (ExtNat)) (BFalse)))
-(let ((many str-adt)) (MkAdt "String" (BTrue) (Nil _) (Some _ (ExtString)) (BFalse)))
 
 (def-fns _ $ (many shadow-covered : (many (Env) env) (many (Nat) prior) (many (Nat) x) -> (many (Bool) r))
   (let ((many ids)) $ scope-ids $ env-scope env)

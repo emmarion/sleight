@@ -119,7 +119,7 @@
   (let ((many writes)) $ list-rev _ $ flag-values flags "--confine-write")
   (let ((many sources)) $ list-rev-onto _ (flag-values flags "--comptime-unconfine") $ list-drop _ (match many prelude (((Nat) _)) ((BTrue) 1) ((BFalse) 0)) $ src-paths srcs)
   (let ((many fuel)) $ flag-value flags "--eval-fuel")
-  (let-match many (match many fuel (((Bool) _)) ((Some _ f) (is-some _ $ str-nat f)) ((None _) (BTrue))) (BTrue) ((BFalse) (failed "--eval-fuel takes a number of steps" w)))
+  (let-match many (match many fuel (((Bool) _)) ((Some _ f) (is-some _ $ str-nat f)) ((None _) (BTrue))) (BTrue) ((BFalse) (failed "--eval-fuel takes a number" w)))
   (let ((many inline)) $ flag-value flags "--inline")
   (let-match many (match many inline (((Bool) _)) ((Some _ n) (is-some _ $ str-nat n)) ((None _) (BTrue))) (BTrue) ((BFalse) (failed "--inline must be a non-negative integer" w)))
   (let-match many (and (has-flag flags "--byte") $ not $ has-flag flags "--build") (BFalse) ((BTrue) (failed "--byte needs --build" w)))

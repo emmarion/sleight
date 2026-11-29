@@ -98,7 +98,6 @@ let widest ns = List.fold_left max 0 ns
 
 let field_names n = List.init n (fun i -> Printf.sprintf "f%d" i)
 let fields c = field_names c.V.arity
-let spaced parts = Printf.sprintf "\"(\" ^ %s ^ \")\"" (concat " ^ \" \" ^ " parts)
 let pattern_at name fs = if fs = [] then name else Printf.sprintf "%s (%s)" name (concat ", " fs)
 let field_binds fs = concat "; " (List.mapi (fun i f -> Printf.sprintf "f%d = %s" i f) fs)
 let mutable_fields fs = "{ " ^ field_binds fs ^ " }"

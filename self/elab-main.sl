@@ -456,13 +456,6 @@
     (let ((erased _) (many h3)) $ set-field-states _ h2 ids ms vs)
     (env-with-heap e _ h3))
 
-  ; A run-position let-match: the scrutinee's code run and its fields bound (section 27).
-  ((many env-run-fields : (subterm erased (Nat) xf) (subterm erased (Nat) callbacks) (subterm erased hop-2 is _) (many (Env) e) (many (Code (Nil (List (Nat))) many-one) code) (many (Ctor) ct) (many (List $ Nat) fids) (many (List $ Multiplicity) mults) -> (many (Env) r))
-    (let ((erased _) (many h)) $ env-heap e)
-    (let ((erased _) (many h1) (erased _) (many vs) (erased pk)) $ notail $ run-code xf callbacks _ (env-fuel e) _ h _ code)
-    (let ((erased _) (many h2) (erased _) (many _) (many fs)) $ destruct _ h1 ct $ vals-one _ vs pk)
-    (let ((erased _) (many h3)) $ set-field-states _ h2 fids mults fs)
-    (env-with-heap e _ h3))
 
   ((many apply-answer : (subterm many (Nat) fuel) (subterm erased (Nat) callbacks) (subterm erased hop-9 is _) (erased (Slot) s) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Bool) ty-apply) (many (List $ Ref Block hs) args) (unique (MacroState s) w) ->
       (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) v) (unique (MacroState s) w2 at w))
@@ -1791,9 +1784,11 @@
       (match many mode _
         ((MMDeclared) (match many smult (((Env) _) ((Multiplicity) m0) ((MultsMode) md0)) ((None _) (values (env-error env0 $ str-cat3 "entry " (tick $ spell-binder name) " needs a multiplicity") (Many) mode)) ((Some _ m) (values env0 m mode))))
         ((MMErased) (match many smult (((Env) _) ((Multiplicity) m0) ((MultsMode) md0)) ((None _) (values env0 (Erased) mode)) ((Some _ m) (values (no-mult env0 epos "a type constructor's parameters" m) (Erased) mode))))
-        ((MMExpect ms)
+        ((MMExpect loc n ms)
           (let ((many env0b)) $ match many smult (((Env) _)) ((None _) env0) ((Some _ m) (no-mult env0 epos "a match annotation's entries" m)))
-          (match many ms (((Env) _) ((Multiplicity) m0) ((MultsMode) md0)) ((Nil _) (values env0b (Erased) mode)) ((Cons _ m more) (values env0b m $ MMExpect more))))))
+          (match many ms (((Env) _) ((Multiplicity) m0) ((MultsMode) md0))
+            ((Nil _) (values (match many smult (((Env) _)) ((None _) (env-back env0b $ env-error (env-at-loc env0b loc) $ str-cat3 "match annotation has more than the " (nat-str n) " entries the position needs")) (else env0b)) (Erased) mode))
+            ((Cons _ m more) (values env0b m $ MMExpect loc n more))))))
     (let ((unique ew1) (many (Env) env2s) (many (Sg) sg))
       (match many ssg (((ElabWorld) _ at ew) ((Env) env2) ((Sg) sg))
         ((None _) (values ew (env-error env1 $ str-cat3 "entry " (tick $ spell-binder name) (say env1 " needs a type or an `is` clause")) $ SgTy $ TErr "no type"))
@@ -2910,7 +2905,7 @@
               ((Nil _) (values items0 (prove-subterm items0 ann) $ BFalse))))
           (let-match many (first-atom aitems) (None _)
             ((Some _ a) (values ew (error-at env (raw-pos a) $ str-cat "expected a telescope or `_`, got " $ qraw a) (Nil $ Entry) $ BFalse)))
-          (let ((unique ew2) (many env3) (many _) (many t)) $ notail $ elab-tele ew fuel callbacks _ sugar (subterm pa) aitems one-step (subs-all aitems) env (MMExpect expect) (Nil _) (BFalse) (BTrue) (BTrue) $ BFalse)
+          (let ((unique ew2) (many env3) (many _) (many t)) $ notail $ elab-tele ew fuel callbacks _ sugar (subterm pa) aitems one-step (subs-all aitems) env (MMExpect (env-loc env) (list-length _ expect) expect) (Nil _) (BFalse) (BTrue) (BTrue) $ BFalse)
           (let ((many env3b)) $ env-restore env env3)
           (let ((many (Env) env3c))
             (match many tele _
@@ -2929,10 +2924,6 @@
     (let ((many env5)) $ refuse-when env4 (and atmatch $ has-runtime t) "an at-match's annotation entries are erased or `at`")
     (values ew1 env5 t inner bridge atmatch))
 
-  ((many elab-branch-body : (unique (ElabWorld) ew) (subterm many (Nat) fuel) (subterm erased (Nat) callbacks) (subterm erased hop-8 is _) (subterm many (Nat) sugar) (subterm erased (Syn) braw) (many (List $ Syn) body) (erased (Subterm (List $ Syn) body (Syn) braw) p) (many (Env) env) (many (List $ List $ Nat) bctx) (many (List $ Multiplicity) ex) (many (List $ Entry) ann-tele) -> (unique (ElabWorld) ewr at ew)
-      (many (Env) r) (many (Code bctx ex) code))
-    (let ((unique ew1) (many envb) (many ress) (many code) (erased _)) $ notail $ elab-body ew fuel callbacks _ sugar (subterm p) body body (WHere _) (Nil _) env bctx ex (Some _ ann-tele) $ None _)
-    (values ew1 (check-results-count envb body ann-tele ress $ Nil _) code))
 
   ; [atmatch]: the branch of an at-match must erase to nothing, dispatch and loads included (section 40).
   ((many elab-pattern-body : (unique (ElabWorld) ew) (subterm many (Nat) fuel) (subterm erased (Nat) callbacks) (subterm erased hop-8 is _) (subterm many (Nat) sugar) (subterm erased (Syn) braw) (many (List $ Syn) body) (erased (Subterm (List $ Syn) body (Syn) braw) p) (many (Env) env) (many (List $ List $ Nat) bctx) (many (List $ Multiplicity) ex) (many (List $ Entry) ann-tele) (many (Nat) saved) (many (Maybe $ Nat) alias) (many (Maybe $ Sink) sink) (many (Bool) atmatch) (many (Spot) bpos) (many (Maybe $ Pair (Nat) $ List $ Nat) lead) -> (unique (ElabWorld) ewr at ew) (many (Env) r) (many (Code bctx ex) code))
@@ -2941,10 +2932,10 @@
     (let ((unique ew1) (many env3b) (many code))
       (match many alias (((ElabWorld) _ at ew) ((Env) _) ((Code bctx ex) _))
         ((None _)
-          (let ((unique ew2) (many env2) (many ress) (many code) (erased _)) (notail $ elab-body ew fuel callbacks _ sugar (subterm p) body body (WHere _) frames envs bctx ex (Some _ ann-tele) sink))
+          (let ((unique ew2) (many env2) (many ress) (many code) (erased _)) (notail $ elab-body ew fuel callbacks _ sugar (subterm p) body body (WHere _) frames (env-at envs bpos) bctx ex (Some _ ann-tele) sink))
           (values ew2 (check-results-count env2 body ann-tele ress (Nil _)) code))
         ((Some _ x)
-          (let ((unique ew3) (many env2) (many ress) (many code) (erased _)) (notail $ elab-body ew fuel callbacks _ sugar (subterm p) body body (WHere _) frames envs (Cons _ (Cons _ x (Nil _)) bctx) ex (Some _ ann-tele) sink))
+          (let ((unique ew3) (many env2) (many ress) (many code) (erased _)) (notail $ elab-body ew fuel callbacks _ sugar (subterm p) body body (WHere _) frames (env-at envs bpos) (Cons _ (Cons _ x (Nil _)) bctx) ex (Some _ ann-tele) sink))
           (values ew3 (check-results-count env2 body ann-tele ress (Nil _)) (CLet _ many-one ex (Cons _ x (Nil _)) (PkMany _ (Nil _) x (Nil _) (PkNil _)) (var-code env bctx saved) code)))))
     (let ((many env3s)) $ env-in-expansion env3b $ env-expansion env)
     (let ((many env3)) $ env-set-unwarned env3s $ env-unwarned env)
@@ -2959,8 +2950,9 @@
     (let ((many envl)) (env-at (env-set-uses (env-entering env bf) $ uses-fork incoming) (raw-pos braw)))
     (let-match many (is-else-branch envl braw) (BFalse)
       ((BTrue) (tail $ elab-branches ew fuel callbacks _ sugar brest env ctx tid sres smult mctors ann-tele expect acc seen extra saved incoming joined refute form bsink remap atmatch deep bfs lead)))
-    (let-match many (branch-parts envl braw) (Some _ bp)
-      ((None _) (tail $ elab-branches ew fuel callbacks _ sugar brest (env-back env $ env-error envl $ str-cat "malformed branch" $ sp-hints envl "branch") ctx tid sres smult mctors ann-tele expect acc seen extra saved incoming joined refute form bsink remap atmatch deep bfs $ None _)))
+    (let ((many bpr) (many bad-pattern)) $ branch-parts envl braw)
+    (let-match many bpr (Some _ bp)
+      ((None _) (tail $ elab-branches ew fuel callbacks _ sugar brest (env-back env $ match many bad-pattern _ ((BTrue) (env-error (env-at envl $ pattern-pos envl braw) $ str-cat "malformed pattern" $ sp-hints envl "branch")) ((BFalse) (env-error envl $ str-cat "malformed branch" $ sp-hints envl "branch"))) ctx tid sres smult mctors ann-tele expect acc seen extra saved incoming joined refute form bsink remap atmatch deep bfs $ None _)))
     (let ((many (Syn) craw) (many (List $ Syn) fields) (many (Bool) refuted))
       (match many bp _
         ((BPresent _ c fs _ _) (values c fs (BFalse)))
@@ -3012,7 +3004,7 @@
             ((BAbsurd _ _ _ body p)
               (let ((erased q)) (subterm-trans p $ prove-subterm braw branches))
               (let ((many actx)) (match many alias (((List $ List $ Nat) _)) ((None _) bctx) ((Some _ x) (Cons _ (Cons _ x (Nil _)) bctx))))
-              (let ((unique ew4) (many envb3)) (notail $ elab-refute ew fuel callbacks _ sugar (subterm q) body body (WHere _) (Nil _) envb2b actx))
+              (let ((unique ew4) (many envb3)) (notail $ elab-refute ew fuel callbacks _ sugar (subterm q) body body (WHere _) (Nil _) (env-at envb2b ppos) actx))
               (values ew4 (env-discard env3 envb3) acc $ deepen envb2b body (None _) deep))))))
     (tail $ elab-branches ew1 fuel callbacks _ sugar brest (env-back env env4) ctx tid sres smult mctors ann-tele expect acc2 (Cons _ c seen) extra saved incoming (uses-join joined $ env-uses env4) refute form bsink remap atmatch deep2 bfs $ None _))
 
@@ -3231,10 +3223,6 @@
             (let ((many env4)) $ check env3 "value" p2 $ TVar cur)
             (def-fns msg-lvl $ (many msg-level : -> (many (String) s)) (str-cat3 (qshow env4 $ res-term pres) " : " $ str-cat3 (qshow env4 $ res-ty pres) " does not relate the callee's level " $ qshow env4 lv))
             (values ew3 (error-unless-msg env4 (equal-env env4 p1 lv) msg-level))))))))
-
-(def-fns _ $ (many elab-expr : (unique (ElabWorld) ew) (many (Nat) fuel) (many (Nat) sugar) (many (Syn) raw) (many (Env) env) (many (List $ List $ Nat) ctx) (many (List $ Multiplicity) expect) (many (Maybe $ List $ Entry) tele) (many (CC) cc) -> (unique (ElabWorld) ewr at ew)
-    (many (Env) r) (many (List $ Res) ress) (many (Hoisted ctx expect) code) (erased (Lockstep (Multiplicity) (Res) expect ress) lock))
-  (elab-expr-demand ew fuel 0 _ sugar raw env ctx expect tele cc (Fixed _)))
 
 ; ---- The top level (section 27): statements run as they are elaborated, the final expression consumed;
 ; every form but the last must be a statement.

@@ -103,13 +103,6 @@
           (let-match erased l2 (LenAdd _ _ _ n0 l2b)) (lt-irrefl n (suffix-len _ rest s1 q n l1 n0 l2b)))
         ((SfThere _ _ _ _ q2) (suffix-unique _ rest s1 s2 n q q2 l1 l2))))))
 
-(def-fns _ $ (erased ref-unique : (erased (TyCtor (Type R) -> Type) B) (erased (Hist B) l)
-    (erased (Hist B) s1) (erased (Value B s1) v1) (erased (Suffix B l (HAdd B s1 v1)) p1)
-    (erased (Hist B) s2) (erased (Value B s2) v2) (erased (Suffix B l (HAdd B s2 v2)) p2)
-    (erased (Nat) n) (erased (Len B s1 n) n1) (erased (Len B s2 n) n2) ->
-    (erased (Eq (Hist B) (HAdd B s1 v1) (HAdd B s2 v2)) e))
-  (suffix-unique _ l (HAdd B s1 v1) (HAdd B s2 v2) (Succ n) p1 p2 (LenAdd _ s1 v1 n n1) (LenAdd _ s2 v2 n n2)))
-
 ; ---- the operations
 
 (def-fns _ $ (erased suffix-trans : (erased (TyCtor (Type R) -> Type) B) (erased (Hist B) a) (erased (Hist B) b)

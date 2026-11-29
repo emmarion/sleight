@@ -320,11 +320,6 @@
   (let-match many arm (MkArm d _ _))
   (match many (nat-eqb d i) _ ((BTrue) (Some _ arm)) ((BFalse) (tail $ arm-at rest i))))
 
-(def-fns _ $ (many nat-mem : (subterm many (List $ Nat) xs) (many (Nat) x) -> (many (Bool) r))
-  (match many xs _
-    ((Nil _) (BFalse))
-    ((Cons _ y rest) (or (nat-eqb x y) $ tail $ nat-mem rest x))))
-
 (def-fns _ $ (many fill-hole : (many (Filling) f) (many (Hole) h) -> (many (Rope) r))
   (let-match many f (MkFilling scrut prefix arms live dflt args))
   (match many h _
@@ -334,7 +329,7 @@
     ((HBody i)
       (match many (arm-at arms i) _
         ((Some _ arm) (match many arm _ ((MkArm _ _ body) body)))
-        ((None _) (match many (nat-mem live i) _ ((BTrue) dflt) ((BFalse) (RStr "(absurd ())"))))))
+        ((None _) (match many (list-mem-bin live i) _ ((BTrue) dflt) ((BFalse) (RStr "(absurd ())"))))))
     ((HField i j)
       (let-match many (arm-at arms i) (Some _ arm)
         ((None _) (RStr $ str-cat3 prefix "_f" $ str-cat3 (nat-str i) "_" $ nat-str j)))
@@ -398,7 +393,7 @@
 (def-fns _ $ (many count-defaulted : (subterm many (Nat) n) (many (Nat) i) (many (List $ Arm) arms) (many (List $ Nat) live) -> (many (Nat) r))
   (let-match many n (Succ k) ((Zero) 0))
   (let ((many rest)) $ notail $ count-defaulted k (Succ i) arms live)
-  (match many (and (nat-mem live i) $ match many (arm-at arms i) (((Bool) _)) ((None _) (BTrue)) ((Some _ _) (BFalse))) _
+  (match many (and (list-mem-bin live i) $ match many (arm-at arms i) (((Bool) _)) ((None _) (BTrue)) ((Some _ _) (BFalse))) _
     ((BTrue) (Succ rest))
     ((BFalse) rest)))
 
@@ -408,7 +403,7 @@
   (let-match many (arm-at arms i) (None _)
     ((Some _ arm) (match many arm _ ((MkArm _ fs body) (Cons _ (MkArm i fs $ untuple-rope (Cons _ x $ Nil _) (tagged-build d s i fs) body) later)))))
   (let-match many dflt (Some _ dd) ((None _) later))
-  (let-match many (nat-mem live i) (BTrue) ((BFalse) later))
+  (let-match many (list-mem-bin live i) (BTrue) ((BFalse) later))
   (let ((many fs)) $ dummy-fields prefix i n 0)
   (let ((many v)) $ tagged-build d s i fs)
   (Cons _ (MkArm i fs $ match many shared (((Rope) _)) ((BTrue) (rcat3 (RStr $ str-cat3 "(" prefix "_d ") v $ RStr ")")) ((BFalse) (untuple-rope (Cons _ x $ Nil _) v dd))) later))
@@ -856,7 +851,7 @@
   (let-match many indices (Cons _ i rest) ((Nil _) (values (Nil _) (Nil _) (Nil _) $ Nil _)))
   (let-match many names (Cons _ n more) ((Nil _) (values (Nil _) (Nil _) (Nil _) $ Nil _)))
   (let ((many bi) (many bn) (many ii) (many iname)) $ notail $ split-imm imms rest more)
-  (match many (nat-mem imms i) _
+  (match many (list-mem-bin imms i) _
     ((BTrue) (values bi bn (Cons _ i ii) $ Cons _ n iname))
     ((BFalse) (values (Cons _ i bi) (Cons _ n bn) ii iname))))
 
@@ -1065,11 +1060,6 @@
     ((BTrue) (decl-narrow d (adt-shape adt) $ live-key live))
     ((BFalse) (decl-shape d $ adt-shape adt))))
 
-(def-fns _ $ (many nat-list-mem : (subterm many (List $ Nat) xs) (many (Nat) x) -> (many (Bool) r))
-  (match many xs _
-    ((Nil _) (BFalse))
-    ((Cons _ y rest) (or (nat-eqb x y) $ tail $ nat-list-mem rest x))))
-
 (def-fns _
   ((many collect-code : (erased (List $ List $ Nat) ctx) (erased (List $ Multiplicity) ms) (subterm many (Code ctx ms) code) (many (Env) env) (many (Decls) d) -> (many (Decls) r))
     (let-match many code (CMatch _ _ scrut shape branches dfl live)
@@ -1156,7 +1146,7 @@
 (def-fns _ $ (many narrow-ctors : (many (Decls) d) (many (List $ Nat) s) (many (List $ Nat) live) (many (String) name) (subterm many (List $ Nat) arities) (many (Nat) i) -> (many (Rope) r))
   (let-match many arities (Cons _ n rest) ((Nil _) (REmpty)))
   (let ((many (Rope) sep)) $ match many rest _ ((Nil _) (REmpty)) ((Cons _ _ _) (RStr " | ")))
-  (let ((many (String) idx)) $ match many (nat-list-mem live i) _ ((BTrue) "yes ") ((BFalse) "no "))
+  (let ((many (String) idx)) $ match many (list-mem-bin live i) _ ((BTrue) "yes ") ((BFalse) "no "))
   (let ((many (Rope) fields)) $ match many n _ ((Zero) (REmpty)) ((Succ _) (rcat3 (RStr "{ ") (rjoin (record-types n 0) "; ") $ RStr " } -> ")))
   (rcat5 (RStr $ str-cat (ctor-name-at d s i) " : ") fields (RStr $ str-cat idx name) sep $ notail $ narrow-ctors d s live name rest $ Succ i))
 

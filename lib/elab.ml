@@ -33,7 +33,6 @@ let not_name loc what raw = match raw with
   | Handle (_, x, MintedIs, Many, _) when Hashtbl.mem literal_of x -> error loc "%s is a literal, not a name" (Reader.show raw)
   | Handle _ -> error loc "a handle to %s is not a name" (tick (Reader.show raw))
   | _ -> error loc "expected %s, got %s" what (tick (Reader.show raw))
-let atom_or loc raw what = match atom raw with Some n -> n | None -> not_name loc what raw
 let binder = function Atom (_, n) -> Some (Some n) | Wild _ -> Some None | _ -> None
 let binder_or loc raw what = match binder raw with Some b -> b | None -> not_name loc what raw
 
@@ -86,8 +85,6 @@ let reference env loc raw what = match raw with
   | _ -> not_name loc what raw
 let handle_made = function Handle (_, _, _, m, _) -> Some m | _ -> None
 let made env raw x = Option.value (handle_made raw) ~default:(entry env x).mult
-
-let resolve env x = match canon env (Var x) with Var y -> y | _ -> x
 
 (* An atom naming an entry, read through any alias rule the fact table holds for it (section 19). *)
 let named_of env loc what x = match canon env (Var x) with Var x -> x | t -> error loc "%s is not %s" (qshow env t) what
@@ -722,7 +719,6 @@ let rec splicing ~all pos env = function
   | [] -> (env, [], [])
 let expand_seq = splicing ~all:false
 let spliced_framed = splicing ~all:true Erased
-let spliced env items = let env, items, _ = spliced_framed env (unframed items) in (env, List.map snd items)
 
 let erased_reads f env x = let env', r = f { env with usage_erased = true } x in ({ env' with usage_erased = env.usage_erased }, r)
 
@@ -901,7 +897,6 @@ let pragma env l = function
           | Some (pl, _) -> error_with l [ (pl, "the first is here") ] "second `;! warn` for %s" (tick_name n)
           | None -> { env with warned = IntMap.add c (l, msg) env.warned })
       | _ -> error nl "`;! warn` names %s, which is neither a constructor nor a function" (tick_name n))
-  | [ Atom (_, Src "warn") ] -> error l "`;! warn` needs a name and a message"
   | [ Atom (_, Src "warn"); _ ] -> error l "`;! warn` needs a message after the name"
   | _ -> error l "`;! warn` needs a name and a message"
 

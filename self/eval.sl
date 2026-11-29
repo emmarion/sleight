@@ -444,9 +444,6 @@
 (def-fns _ $ (many ctor-at : (many (Adt) adt) (many (Nat) i) -> (many (Maybe $ Ctor) c))
   (match many (list-nth _ (adt-ctors adt) i) _ ((NthHit _ _ _ c _) (Some _ c)) ((NthMiss _ _ _ _) (None _))))
 
-(def-fns _ $ (many vnat : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Nat) n) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) sf) (many (Ref Block hs2) a))
-  (alloc-ext _ hp $ PNat n))
-
 (def-fns _ $ (many rope-of-payload : (many (Payload) pp) -> (many (Result $ Rope) r))
   (let-match many pp (PNat m) ((PStr str) (Ok _ $ RStr str)) (else (Ok _ $ REmpty)))
   (match many (char-of-nat m) _ ((Some _ c) (Ok _ $ RChar c)) ((None _) (Fail _ "flatten: a code above 255"))))
@@ -848,10 +845,6 @@
 (def-fns _ $ (many widen-ref : (erased (Hist Block) a) (erased (Hist Block) b) (erased (Suffix Block b a) le) (many (Ref Block a) r) -> (many (Ref Block b) r2))
   (let ((erased _) (erased p)) (ref-widen _ _ _ le r))
   (coerce r p))
-
-(def-fns _ $ (many widen-refs : (erased (Hist Block) a) (erased (Hist Block) b) (erased (Suffix Block b a) le) (many (List $ Ref Block a) rs) -> (many (List $ Ref Block b) rs2))
-  (let ((erased _) (erased p)) (refs-widen _ _ _ le rs))
-  (coerce rs p))
 
 ; ---- The prelude's constructors the answers are built from, found by name among those the interpreter hands over.
 
@@ -1641,10 +1634,6 @@
   (match many ids _
     ((Nil _) e)
     ((Cons _ x rest) (tail $ env-set-tokens (set-state-closed e x $ BToken _) rest))))
-
-(def-fns _ $ (many widen-en : (erased (Hist Block) a) (erased (Hist Block) b) (erased (Suffix Block b a) le) (many (IdMap $ EInfo a) en) -> (many (IdMap $ EInfo b) en2))
-  (let ((many en2) (many _)) (store-grow _ _ le en (Nil _)))
-  en2)
 
 (def-fns _ $ (many error-of : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v) -> (many (Maybe $ String) m))
   (let ((erased _) (many b) (erased _)) (hread hs hp v))
