@@ -65,10 +65,13 @@ single runs on a shared 4-core, 15 GB container unless stated.
   piece 30 ending at the checkpoint of move 368,972 and piece 31 running
   from there to move 768,972 and checking the span against 10^615501.
 - Pieces 26 and 28 hold the CHILD moves 10,558 and 32,552 at their
-  starts, each at about 7 to 8 GB in the runs here. The order runs 28
-  first and 26 last so that the two do not overlap on four workers; on a
-  machine with more workers they might, and `OMP_NUM_THREADS` lowers
-  the number of workers (MANUAL.md, `Exec`).
+  starts, each at about 7 to 7.5 GB in the runs here, held for the
+  piece's whole run. The order runs 28 first and 26 last so that the two
+  seem not to overlap. On this machine a run of the 10^615501 goal with
+  four workers had piece 28 killed for lack of memory (with pieces 24,
+  30 and 31 beside it); with `OMP_NUM_THREADS=3`, which lowers the number
+  of workers (MANUAL.md, `Exec`), it passed. On a machine with more
+  workers the two might overlap.
 
 ## Measurements
 
@@ -76,10 +79,15 @@ single runs on a shared 4-core, 15 GB container unless stated.
 |---|---|
 | `bb/l3c10bound.sl`, `--goal proved` | PASS, 88.2 s user, 0.83 GB |
 | `bb/l3c10bound-110012-bstr.sh` under `/usr/bin/time -v`, alone, data in `g110.sl` | PASS, exit 0, 9:48 wall, 2,168 s user, 3.45 GB |
-| `bb/l3c10bound-261160.sh` under `/usr/bin/time -v`, alone | PASS, exit 0, 21:19 wall, 3,801 s user, 7.70 GB peak (one piece); up to about 14.1 GB in use on the machine (samples every 10 s) |
+| `bb/l3c10bound-261160.sh` under `/usr/bin/time -v`, alone | PASS, exit 0, 21:19 wall, 3,801 s user, 7.70 GB peak (one piece); up to about 14.1 GB in use on the machine (samples every 10 s), so four workers seem near this machine's limit |
 
 Single pieces run alone (each with the file list's elaboration, about
 25 s): piece 24 282 s user, 2.9 GB; piece 28 393 s user, 7.3 GB;
 piece 30 275 s user, 0.85 GB. In scratch runs, `rc-span` with no moves
 took about 90 s user at move 768,972 (10^615501 accepted, 10^615502
 refused) and about 55 s plus the run at move 368,972.
+
+| run | result |
+|---|---|
+| `OMP_NUM_THREADS=3 bb/l3c10bound-615501.sh` under `/usr/bin/time -v`, alone | PASS, exit 0, 23:59 wall, 3,463 s user, 7.46 GB peak (one piece); up to about 13.9 GB in use on the machine |
+| four workers, an earlier order (28, 24, 30, 31, 27, …) | piece 28 killed for lack of memory (about 7.45 GB); the run was stopped |
