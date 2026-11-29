@@ -221,13 +221,25 @@ that do not depend on `fastStep8` itself, stated in Rocq's coordinate
   `StepCore P rho G kr rho2 D1` with `3 kr + z = G` (so `kr = 2 L_p` or
   `2 L_p - 1`), the value change coming from `tv-rel` on both words and
   the cell relation from `inv-cb` and `cw-nf`.
-- In a scratch test (not committed), `critb8` agreed with a hand check
-  of `okW` on seven words of two to six pairs under `comptime-match`.
+- `fast-step8` is `fastStep8` without lin3s7's `fastStep` (that is
+  `fastStepC`, else `fastStepZ`, with `fastStep8_core` built in): from
+  `InvB P rho D b`, the level `p >= 1` and the gap as in `Rsc` (no
+  `isP4`), it reads `h = (3 rho - D) / 4`, picks the block length from
+  the digits of `h / 4^p` (uncertified: one pair for a digit `2` or `3`,
+  else the zero digits above it plus two, as `borrowC` / `borrowZ`
+  scan), decodes the block with `low-dec`, checks its shape with
+  `jb-chk`, and then runs `jump-word`, `critb8` and `jump-sc`, giving
+  `kr`, `rho2`, `D2` and the `StepCore`.
+- In scratch tests (not committed), `critb8` agreed with a hand check
+  of `okW` on seven words of two to six pairs, and `fast-step8` with a
+  Python transcription of Rocq's `fastStepC` / `fastStepZ` on 80 random
+  canonical blocks of three to seven pairs (64 steps, 16 refusals),
+  under `comptime-match`.
 
-Not in the file: `fastStep8`'s pattern part, that is reading the `Jb`
-block and its place off the digits of `T` (`patOK8` with `borrowC`,
-`borrowZ`, `isP4`; for the train, lin3r14's `scanCZ` in `fs8_some`);
-`stepW`'s certified run; and `InvB_word`.
+Not in the file: an erased form of the pattern part for the train
+(lin3r14's `scanCZ` in `fs8_some`, which proves that some variant's
+pattern holds rather than running the scan); `stepW`'s certified run;
+and `InvB_word`.
 lin3r14's `fs8_some` reaches `fastStep8` only through `fs8_of_CZ`, that
 is through `fastStepC` or `fastStepZ`, and `fsRun_regW` and
 `trainChk_sound` only through `fs8_some`, `fastStep8_T`, `fastStep8_ok`
