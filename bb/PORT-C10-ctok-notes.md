@@ -143,13 +143,57 @@ the capped FDESC6 and 44 last. Move numbers count from the checkpoint
   over `TReg`) and lin3e47's `try_chainX` seem to be what crosses it in
   one move, and are not ported.
 
+## The register law (`bb/l3c10-tlaw.sl`, part of step 2)
+
+No goal loads the file; it elaborates after the goal's whole load list
+(after `bb/l3c10-bstr.sl`), and after the list up to
+`bb/l3c10-blklaw.sl`. What it holds seems to be the parts of lin3r13_tlaw.v
+that do not depend on `fastStep8` itself, stated in Rocq's coordinate
+`T = 3 rho - D`:
+
+- `InvB P rho D b` is lin3s7's invariant: a block `w ++ [b]` (`Cat`)
+  that is the `PBlk` of `rho` at `P` levels, `w` frozen-free (`Nfw`),
+  `D` its `Sdw`, and `b` `pDp` or `pD` (`Bd b bD`, with Rocq's `bD`).
+  `PBlk` with `Nfw` seems to stand for Rocq's `okW` here.
+- `StepCore P rho G k1 rho2 D2` is lin3s8's `StepCore`: the words
+  before and after the jump (`PBlk`), `rho2` the `PBlk` of the jumped
+  word with `pDp` appended, and the cell relation
+  `3 k1 + cellsW W' + 2 = G + cellsW W` with `Cw` as Rocq's `cellsW`
+  (`Dig2`'s two digits summed). The two side conditions `6 <= G` and
+  `1 <= k1` are not in it.
+- `stepcore-t` is `fastStep8_T` from `StepCore` (Rocq's proof goes
+  through `fastStep8_core`): `T + bD b = (G + 2) + U` and
+  `T2 = 4 U`. `stepcore-inv` is the `InvB (S P) rho2 D2 pDp` half of
+  `stepW`. They use `trel` (`T_rel`), `cw-nf` (`cellsW_nf`) and
+  `inv-cb` (`cellsW W + bD b + 2 P = D + 4` under `InvB`).
+- `Rsc` is a run of `StepCore`s over the gaps of a regular train
+  (`g_p + 2 = 2^(2p+3)` as in `Trg`, then `Prd p`), and `rsc-t` is
+  `fsRun_T` for it: a `Ttr`, the `InvB` at the end and Rocq's
+  `lastB` (`Lst`).
+- `Ttr p M T T2` is `tFold` over `regGaps p M`, and `ttr-closed` is
+  `tFold_reg` with `tSub_closed` in N: for `M + e = p + 1`,
+  `4^M T = T2 + 2^(2e+5) S` with `S16 M S`, `S = sum_(i<M) 16^i`, which
+  seems to be Rocq's `tSub p M = 2 4^(p+3-M) S`. `s16-closed` gives
+  `15 S + 1 = 16^M`, `s16-run` computes `S` with one division, and
+  `reg-t` is `regT`: the `T` after the train, from one `shl`, one
+  division by 15 and one subtraction.
+- In a scratch test (not committed), `reg-t` agreed with a step-by-step
+  `Ttr` on four small trains under `comptime-match`.
+
+Not in the file: `fastStep8` (with `isP4`, `patOK8`, `borrowC`,
+`borrowZ`, `critb8`) and `fastStep8_core`, that is the proof that a
+successful `fastStep8` gives a `StepCore`; `stepW`'s certified run;
+and `InvB_word` (the word from `T` alone). Rocq has `fastStep8` try
+lin3s7's `fastStep` before `fastStepC`; lin3r14's `fs8_some` seems to
+need only `fastStepC` and `fastStepZ`, so a port might leave the first
+out.
+
 ## Not yet ported (the owner's plan, in order)
 
-2. The register law in Rocq's own coordinate: lin3s7 `InvB`
-   (`okW`, `NF`, `valW`, `sD`) and `FInv`, lin3s8 `fastStep8` with
-   `fastStep8_core` / `fastStep8_ok` (lin3s8_bor.v), and lin3r13's T law
-   `T' = 4^M (T0 + bD b) - tSubC p0 M` (lin3r13_tlaw.v), not restated
-   over `bb/l3c10-blklaw.sl`'s block words.
+2. The rest of the register law in Rocq's own coordinate: lin3s7 `FInv`,
+   lin3s8 `fastStep8` with `fastStep8_core` / `fastStep8_ok`
+   (lin3s8_bor.v), and lin3r13's `InvB_word`, not restated over
+   `bb/l3c10-blklaw.sl`'s block words (the rest of step 2 is above).
 3. lin3r14 `trainChk` and `trainChk_sound` (lin3r14_train.v, with the
    window checks of lin3r14_win.v).
 4. lin3s11 `trainStep` over `MkRg` (`trainStep_chRun`,
@@ -177,3 +221,10 @@ these checks.
   30 ms a move, is the harness's own work between moves.
 
 The goal load list's warnings seem the same as the base's.
+
+With `bb/l3c10-tlaw.sl` added (which no goal loads), single runs, the
+second sharing the machine with some short elaborations:
+`bb/l3c10bound.sl` PASS, 94.3 s user, 0.74 GB;
+`bb/l3c10bound-110012-bstr.sh` PASS, exit 0, 9:53 wall, 1,993 s user,
+3.44 GB. The goals' inputs are unchanged, so these seem to be noise
+around the figures above.
