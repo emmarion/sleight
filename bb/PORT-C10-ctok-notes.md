@@ -236,10 +236,26 @@ that do not depend on `fastStep8` itself, stated in Rocq's coordinate
   canonical blocks of three to seven pairs (64 steps, 16 refusals),
   under `comptime-match`.
 
+- `step-w` is `stepW`'s machine run, stated over the CHAIN register of
+  `cf-step` (`bb/l3c10-blklaw2.sl`) rather than over lin3d31's `stepb`,
+  which has no counterpart here: from `Phi F s X (TtE)` of an `FE` or
+  `FO` family at `Q` levels (`FQ F Q`), a `StepCore Q s G kr rho2 D2`, the
+  right tape `0^G 1^6 y` read by `X` (`Xb X rc xr`) and the left tape
+  `00 1^nn lz`, it gives the `Run` of `kr` rounds to `00 1^(nn + 3 kr) lz`
+  and `Phi F2 rho2 X2 (TtE)` of the next family (`FNx F F2`, at `Q + 1`),
+  with `X2` reading `y`. It needs no runtime check. The rounds are
+  `phi-chain` / `rdk-run` (`rdk-of` also takes `kr = 0`); the zeros they
+  use, `G - 2`, come from `rdk-cells` and StepCore's cell relation through
+  `phi-cw2` (`dg-cw`: the cells of `Phi`'s tokens minus Rocq's `cellsW`
+  depend only on the family and the length); the contact `00 1^6` is the
+  tokens `Tp T1 T0` that the next family's encoding appends (`dg-ex3`,
+  `enc-ap3`), as in `cf-step`. `blk-max` (`rho <= Top p` for a `PBlk`) and
+  `blk-max-o` (the `FO` bound, from a top pair with high digit 0) stand
+  for Rocq's `okW_blk` there.
+
 Not in the file: an erased form of the pattern part for the train
 (lin3r14's `scanCZ` in `fs8_some`, which proves that some variant's
-pattern holds rather than running the scan); `stepW`'s certified run;
-and `InvB_word`.
+pattern holds rather than running the scan), and `InvB_word`.
 lin3r14's `fs8_some` reaches `fastStep8` only through `fs8_of_CZ`, that
 is through `fastStepC` or `fastStepZ`, and `fsRun_regW` and
 `trainChk_sound` only through `fs8_some`, `fastStep8_T`, `fastStep8_ok`
