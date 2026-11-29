@@ -264,16 +264,59 @@ that do not depend on `fastStep8` itself, stated in Rocq's coordinate
   `pDp`, and returns the word with its `PBlk`. In a scratch test it gave
   back each of four words (zero to four pairs above `pDp`).
 
-Not in the file: an erased form of the pattern part for the train
-(lin3r14's `scanCZ` in `fs8_some`, which proves that some variant's
-pattern holds rather than running the scan).
-lin3r14's `fs8_some` reaches `fastStep8` only through `fs8_of_CZ`, that
-is through `fastStepC` or `fastStepZ`, and `fsRun_regW` and
-`trainChk_sound` only through `fs8_some`, `fastStep8_T`, `fastStep8_ok`
-and `fastStep8_D`, which hold of any successful variant; so lin3s7's
-`fastStep` seems safe to leave out of a port of the train. For the
-regular train `isP4` seems unneeded as well: lin3r14 gets `Lj = L_p`
-from `isP4_reg`, and `Rsc` already states the gap as `g_p`.
+## The train check (`bb/l3c10-tlaw.sl`, step 3)
+
+What follows seems to be lin3r14_win.v's `trainChk` and `trainChk_sound`,
+with the soundness checked by elaboration: `train-chk` returns, on
+success, the erased `Rsc` of the whole train, so no soundness lemma is
+stated separately.
+
+- `Wnd lo hi j h` is a window certificate at level `j` on the number `h`
+  (Hp coordinates, that is Rocq's `Tv / 4`): the low `j` pairs of
+  `h mod 4^j` decoded (`low-dec`), canonical (`okr`, a `PBlk`), the top
+  one not `pA`, `j < lo` and `4 hi + 7 < 4^j`. `win-chk` makes one,
+  `win-any` tries the levels `jl(hi) .. jl(hi) + 3` as `winAny` does.
+- `win-blk` stands for `critb8_win` / `winAt_critb8`: from a `Wnd` on the
+  value of a frozen-free word of length `n`, `lo <= n <= hi`, it gives the
+  word's `PBlk` (as `critbh` does, with `sd-le4` for Rocq's
+  `sD_NF_bnd`). It gives the canonicity directly, so Rocq's upper bound
+  `4^j <= 256 (Dlo + 7)` and its `fastStep8_D` lower bound seem not to
+  be needed and are left out.
+- `scan-jb` is `scanCZ` over the word: when the part of the word above
+  the jump level has value at least 2, one of `Jb`'s shapes is there.
+  `fs8-some` is `fs8_some`: from `InvB`, the size bound and a `Wnd` on
+  the jump value it gives a `StepCore`, without running `fast-step8`.
+- `Trw` is a train's `Ttr` with a `Wnd` on each marker's jump value, and
+  `fsrun-w` (`fsRun_regW`) turns it into the train's `Rsc`.
+- `ttr-open` is the converse of `ttr-closed`: when the closed form of the
+  train's last value is a natural number, `Ttr` holds (Rocq's
+  `Uz_nonneg` with the check `UzC (M-1) >= 0`).
+- `inv-step` carries the closed form `u_k + 2 4^(p_k + 2) S16(k) = 4^k H0`
+  along a `Ttr` (Rocq's `Uz` / `SzC`); `s16-split`, `res-cong`,
+  `wnd-mod` (`winOK_mod`), `far-zero` (`vwin_zero`) and `far-vw`
+  (`Uz_far`, with Rocq's `vwin p J` as `2 4^p S16(J+1)` modulo `4^J`)
+  move a window to a marker `k >= J`; `Vws` holds the windows on
+  `vwin p` for `p` from `p0 - M + 1` up to `min(J, p0 - J + 1)` (or none),
+  and `trw-far` builds the `Trw` of the markers from `J` on.
+- `train-chk P rho D p M b` checks `1 <= M <= p`, the first marker's size
+  bound `2^(2p+3) <= 3 rho - D`, the closed form (`ttr-open`), the windows
+  of the first `min(M, J)` markers (`trw-near`, which computes their
+  values one subtraction at a time along the certified `Ttr`, where Rocq
+  evaluates `UzC k` for each `k`), and, when `M > J`, the zero window and
+  the `vwin` windows (`far-run`, `vws-run`), with `J = jl(P + M) + 4`.
+
+In a scratch test (not committed), over the 16,320 canonical words
+`w ++ [pD]` of 8 pairs and every train with `1 <= M <= p <= 6`,
+`train-chk` accepted exactly the trains on which a chain of `fast-step8`
+succeeded (320,013 of 342,720). Over 2,988 sampled canonical words of 14
+pairs and `1 <= M <= p <= 12` (so that the `M > J` part also runs),
+225,319 trains were accepted by both and 7,158 by neither; 445 were
+accepted by `fast-step8` only and 142 by `train-chk` only, all with
+`M <= 7`, so in the first-`J` part. The first seem to be trains whose
+windows would need a level below `jl(n)`, which Rocq's check refuses as
+well (`trainChk` is sufficient, not necessary); the second seem to be
+windows at a level `critb8` does not try, which the dropped upper bound
+allows. No test has yet run on a train of the probe.
 
 ## Not yet ported (the owner's plan, in order)
 
@@ -281,8 +324,6 @@ from `isP4_reg`, and `Rsc` already states the gap as `g_p`.
    lin3s8 `fastStep8` with `fastStep8_core` / `fastStep8_ok`
    (lin3s8_bor.v), and lin3r13's `InvB_word`, not restated over
    `bb/l3c10-blklaw.sl`'s block words (the rest of step 2 is above).
-3. lin3r14 `trainChk` and `trainChk_sound` (lin3r14_train.v, with the
-   window checks of lin3r14_win.v).
 4. lin3s11 `trainStep` over `MkRg` (`trainStep_chRun`,
    `trainStep_items`; `trainChkN`, `regStateF` and `sDT` are its
    extraction-friendly forms).
