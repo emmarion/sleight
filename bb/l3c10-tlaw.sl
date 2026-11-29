@@ -2810,22 +2810,7 @@
   (let ((many R2) (erased d2)) (cx-unf 4 R1 rc d1))
   (cf-one F s n ok mx bn X T ph e a b ra tbn ae cs R2 rc v xr d2 tb xb nn lz x0 p0 hz he hd))
 
-(def-fns _ $ (many cx-loop : (subterm many (Nat) fuel) (many (Fam) F) (many (Nat) s n) (erased (FamOK F) ok) (erased (MaxS F n) mx) (erased (Lt s (Succ n)) bn)
-    (erased (List (Tk)) X) (many (Tt) T) (erased (Phi F s X T) ph) (many (Nat) e) (erased (Nat) a b) (erased (Rl X (Zero) a) ra) (erased (Tn T (Zero) b) tbn)
-    (erased (Add a b e) ae) (many (Cs F s) cs) (many (List (Rn)) Rt) (erased (List (Bool)) rc v xr) (erased (Den Rt rc) dr) (erased (Tb T rc v) tb) (erased (Xb X v xr) xb)
-    (erased (Nat) nn) (erased (List (Bool)) lz x0) (erased (Rp (BTrue) nn lz x0) p0) (many (Nat) hz he hd st0) -> (many (CfL F s X xr x0) r))
-  (let ((many stop)) (MkCfL F s X xr x0 F s n ok mx bn X T ph Rt rc v xr dr tb xb (Zero) st0 x0 (RpZ _ x0) (Zero) (RNil l3 _)))
-  (let-match many fuel (Succ f) ((Zero) stop))
-  (let-match many (cx-one F s n ok mx bn X T ph e a b ra tbn ae cs Rt rc v xr dr tb xb nn lz x0 p0 hz he hd)
-    (SrOk _ _ _ _ _ F2 s2 nb2 ok2 mx2 bn2 X2 T2 ph2 e2 a2 b2 ra2 tbn2 ae2 cs2 Rt2 rc2 v2 xr2 dr2 tb2 xb2 m x3 p1 t1 run1 hz2 he2 hd2)
-    ((SrNo _ _ _ _ _) stop))
-  (let ((erased nn1) (erased an1)) (add-ex m nn))
-  (let-match many (notail $ cx-loop f F2 s2 nb2 ok2 mx2 bn2 X2 T2 ph2 e2 a2 b2 ra2 tbn2 ae2 cs2 Rt2 rc2 v2 xr2 dr2 tb2 xb2 nn1 lz x3
-      (rp-add (BTrue) m nn nn1 lz x0 x3 p1 p0 an1) hz2 he2 hd2 (Succ st0))
-    (MkCfL _ _ _ _ _ F3 s3 n3v ok3 mx3 bn3 Xl Tlp ph3 Rt3 rc3 v3 xr3 dr3 tb3 xb3 M st x4 pm t2 run2))
-  (let ((many M2) (erased aM)) (add M m))
-  (let ((erased u) (erased run3)) (run-cat l3 _ _ _ t1 t2 run1 run2))
-  (MkCfL F s X xr x0 F3 s3 n3v ok3 mx3 bn3 Xl Tlp ph3 Rt3 rc3 v3 xr3 dr3 tb3 xb3 M2 st x4 (rp-add (BTrue) M m M2 x0 x3 x4 pm p1 aM) u run3))
+(let ((erased CXL) (many cx-loop)) (cf-loop-of (level-of cx-one) cx-one))
 
 (def-fns _ $ (many mac-chainx : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) -> (many (Rs l3 c0) res))
   (let ((many no)) (RsNo l3 c0 e ch))

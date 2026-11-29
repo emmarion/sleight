@@ -368,7 +368,9 @@ What follows seems to be lin3e47_chain.v's `sstepX`, `chainLoopSX` and
   `cx-train`; otherwise `cx-unf` makes the first four items explicit
   (as `unfold1` until `len4`), and `cf-one` takes the marker step
   (`cf-step`, for `b = pDp`) or the list step (`ms-loop`).
-- `cx-loop` is `cf-loop` over `cx-one`, and `mac-chainx` is
+- `cf-loop-of` (`bb/l3c10-blklaw2.sl`) builds the CHAIN loop over a
+  given step, at a level above the step's: `cf-loop` is it over
+  `cf-one`, `cx-loop` over `cx-one`. `mac-chainx` is
   `mac-chain3g` over `cx-loop`, started from `cs-of` rather than from no
   CHAIN state. It is index 46 of `s15-ent`, tried before 40.
 - Departures from Rocq, as far as this session can tell: the sum of the
