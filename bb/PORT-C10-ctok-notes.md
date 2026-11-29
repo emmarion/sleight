@@ -180,13 +180,37 @@ that do not depend on `fastStep8` itself, stated in Rocq's coordinate
 - In a scratch test (not committed), `reg-t` agreed with a step-by-step
   `Ttr` on four small trains under `comptime-match`.
 
-Not in the file: `fastStep8` (with `isP4`, `patOK8`, `borrowC`,
-`borrowZ`, `critb8`) and `fastStep8_core`, that is the proof that a
-successful `fastStep8` gives a `StepCore`; `stepW`'s certified run;
-and `InvB_word` (the word from `T` alone). Rocq has `fastStep8` try
-lin3s7's `fastStep` before `fastStepC`; lin3r14's `fs8_some` seems to
-need only `fastStepC` and `fastStepZ`, so a port might leave the first
-out.
+- `critb8` is lin3s8's canonicity criterion, after `critb8_ok`: for an
+  erased frozen-free word `W` of `P` pairs with `Hp W 0 h` (so Rocq's
+  `Tv W = 4 h`) and `Sdw W D`, from the numbers `P`, `h` and `D` it
+  either gives `PBlk P rho W` for some `rho` (`OcY`) or fails (`OcN`).
+  It tries the levels `k .. k + 3`, `k = log2(D + 7) / 2 + 1`, as Rocq
+  does; the level is not certified and seems not to need to be.
+  `critbh` is `critbH`: it reads the low `k` pairs off `h mod 4^k`
+  (`low-dec`, with `hp-inj` for Rocq's `lowW_eq`), checks them with
+  `okr` (Rocq's `okb` and `okb_ok`, giving a `PBlk` of the low word),
+  and, when `k < P`, checks that the top low pair is not `pA` and that
+  `D + 7 <= 4^k`, and lifts the low block to `W` with `okw-crit`
+  (`okW_crit`). `okr` also checks `v <= Top n` at a non-`pA` pair, which
+  Rocq's `okb` does not; it seems always to hold for a canonical rest.
+- `okw-crit`'s arithmetic is `crit-bnd` (the rest above a lifted pair
+  has value `< Top n`, from `tv-rel`, the digit bound `hp-bnd2` and
+  `top-pow`). `P4 k Q` is `Q = 4^k`; `hp-acc`, `hp-lt` and `hp-shift`
+  split an `Hp` value at a pair boundary.
+- In a scratch test (not committed), `critb8` agreed with a hand check
+  of `okW` on seven words of two to six pairs under `comptime-match`.
+
+Not in the file: `fastStep8`'s pattern part (`patOK8` with `borrowC`,
+`borrowZ`, `isP4`) and `fastStep8_core`'s word lemmas (`jump_core8`,
+`jump_coreZ`, with `dec_val`, `bor_val`, `bor2_val` and their `NF`,
+`sD` and `cellsW` companions); `stepW`'s certified run; and `InvB_word`.
+lin3r14's `fs8_some` reaches `fastStep8` only through `fs8_of_CZ`, that
+is through `fastStepC` or `fastStepZ`, and `fsRun_regW` and
+`trainChk_sound` only through `fs8_some`, `fastStep8_T`, `fastStep8_ok`
+and `fastStep8_D`, which hold of any successful variant; so lin3s7's
+`fastStep` seems safe to leave out of a port of the train. For the
+regular train `isP4` seems unneeded as well: lin3r14 gets `Lj = L_p`
+from `isP4_reg`, and `Rsc` already states the gap as `g_p`.
 
 ## Not yet ported (the owner's plan, in order)
 
