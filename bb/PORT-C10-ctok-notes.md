@@ -209,14 +209,25 @@ that do not depend on `fastStep8` itself, stated in Rocq's coordinate
   value change `k1` seems to need no lemma of its own here: it would
   follow from `tv-rel` on both words, and the `cellsW` change from
   `cw-nf`, as in `stepcore-t`.
+- `jump-word` is the word part of `jump_core8` / `jump_coreZ`: for
+  `W = w ++ [b]` with `w = u ++ M ++ v`, `|v| = p - 1`, and `Jb M M2 z`,
+  it builds `W1 = u ++ M2 ++ v ++ [inc b]` (frozen-free, of the same
+  length) with `h1 + 2 Q = h + bq` for the `Hp` values (`Q = 4^p`,
+  `bz = 4 bq`, Rocq's `bD b`) and `D1 + bz = D + z + 2` for the `Sdw`
+  sums (Rocq's `D' = Dnext b D (+ 3)`).
+- `jump-sc` is `fastStepC_core` / `fastStepZ_core` from there: given
+  `InvB`, the gap as in `Rsc` (`G + 2 = 2^(2p+3)`) and a canonicity
+  proof `PBlk P r1 W1` (Rocq's `critb8` result), it gives
+  `StepCore P rho G kr rho2 D1` with `3 kr + z = G` (so `kr = 2 L_p` or
+  `2 L_p - 1`), the value change coming from `tv-rel` on both words and
+  the cell relation from `inv-cb` and `cw-nf`.
 - In a scratch test (not committed), `critb8` agreed with a hand check
   of `okW` on seven words of two to six pairs under `comptime-match`.
 
-Not in the file: `fastStep8`'s pattern part (`patOK8` with `borrowC`,
-`borrowZ`, `isP4`); `fastStep8_core`'s assembly (`jump_core8` and
-`jump_coreZ` over a whole word: the `Jb` block inside `w ++ [b]`, with
-`b -> inc b`, and the `StepCore` from it and `critb8`); `stepW`'s
-certified run; and `InvB_word`.
+Not in the file: `fastStep8`'s pattern part, that is reading the `Jb`
+block and its place off the digits of `T` (`patOK8` with `borrowC`,
+`borrowZ`, `isP4`; for the train, lin3r14's `scanCZ` in `fs8_some`);
+`stepW`'s certified run; and `InvB_word`.
 lin3r14's `fs8_some` reaches `fastStep8` only through `fs8_of_CZ`, that
 is through `fastStepC` or `fastStepZ`, and `fsRun_regW` and
 `trainChk_sound` only through `fs8_some`, `fastStep8_T`, `fastStep8_ok`
