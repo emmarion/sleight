@@ -68,7 +68,7 @@ a `U8` or a `Char`, both newtypes, is its `Nat` (section 33).
   `Cmp`, so a match on `CEq` forces the two equal; a trie lookup returns
   `Hit` with a `MapsTo` proof or `Miss` with an `Absent` one; `list-nth`
   returns `Nth` or `OutOfRange` evidence, `length` a `Length` proof and
-  `list-append` a `Concat` proof. `nat-eq`, `str-eq`,
+  `list-append` a `Concat` proof. `nat-eqb`, `str-eqb`,
   `list-length` and friends are forgetful wrappers over those, for the
   sites that combine several decisions with `and`/`or`.
 - `escape.sl` — how a string or a name is spelled as source, and how a
@@ -82,13 +82,11 @@ a `U8` or a `Char`, both newtypes, is its `Nat` (section 33).
   passes build an `EscRun`, the decoding steps over the source's
   characters, and the decoder's writes are bounded by the scan's count
   through it. Every read and write of both is in bounds by proof.
-- `heap.sl` — a store for the compile-time interpreter, parametric in
-  its block type: addresses below a bound, carried as their bijective
-  spelling with erased `Numeral` and `Lt` proofs, widened by a `coerce`;
-  and a Braun tree of blocks sized by its count (the LSB-first trie on
-  the spelling), whose `alloc` and `deref` the session reads as total by
-  the size alone, the lemmas over the prelude's `Double` and `Numeral`
-  doing the work.
+- `heap.sl` — the compile-time store, parametric in its block type: a
+  value is stamped with its position in an erased ghost history and
+  refers to other values directly rather than through an address; the
+  history makes position-to-value a function, which is what lets the
+  emitter name a value it has already written.
 - `reader.sl` — s-expressions with `$` (sections 1-2): a structural
   tokenizer, a word being a slice of the source cut by the prelude's
   `str-split` under an `Add` invariant counting the characters taken
@@ -194,15 +192,12 @@ the test's stdin and arguments, its stdout, stderr and exit code
 compared with the reference interpreter run on the same files. It runs
 every test again under `slc --interpret` and compares it the same way, and
 each test that writes `native-compute` again under `slc --no-native`,
-unless it says `; native: only`.
+unless it says `; native: only`, and the extern, thunk, main, char, nat
+and bytes tests again under `--no-templates`.
 And it compiles `slc` with
 `slc`, then compiles `slc` again with the compiler that produced, and
 requires the two outputs to be byte-for-byte identical, which is the
-self-hosting fixpoint. At the time of writing all 151 runnable tests
-match, all 98 error tests are refused with the expected text, and the
-fixpoint holds; the whole script took under half a minute on the
-machine the last session measured it on, most of it the bytecode
-compiles of the tests' output.
+self-hosting fixpoint.
 
 ## Choices, and where they differ from the reference
 
