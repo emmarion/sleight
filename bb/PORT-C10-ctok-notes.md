@@ -95,6 +95,10 @@ the capped FDESC6 and 44 last. Move numbers count from the checkpoint
 - 1,000 moves (to move 11,597) take about 216 s of CPU in all, at a
   peak RSS of about 0.5 GB: 905 M9 (178 s), 39 WALKN (5.7 s), 54
   SWEEP3, one ITERV and one FDESCB. PEEL never fires.
+- 6,000 moves (to move 16,597) take about 1,367 s of CPU, still at
+  about 0.50 GB: 5,384 M9 (1,171 s, of which 300 moves of over 1 s
+  take 1,099 s), 256 WALKN (34 s), 358 SWEEP3 (12 s). The backward
+  token run still has 182,573 blocks at the end.
 
 ## The next wall
 
