@@ -119,6 +119,68 @@ def fitq(path,mv,tmpl):
         out.append(('(BTrue)' if V and b0 else '(BFalse)',p110.emit(p110.terms(refit(items,b0,V)))))
     (bl,gl),(br,gr)=out
     return f"(let ((many g)) (MkPQ {q} ({'BTrue' if h else 'BFalse'}) {bl} {gl} {br} {gr}))"
+def crd(path):
+    tk=open(path,'rb').read().split(); i=3 if tk[0]==b'C' else 0
+    def runs(n):
+        nonlocal i
+        out=[]
+        for _ in range(n):
+            b=int(tk[i]); i+=1
+            if b==2:
+                fw,k,v,a,c,x,np_=map(int,tk[i:i+7]); i+=7; P=runs(np_); nq=int(tk[i]); i+=1
+                out.append(('T',fw,k,v,a,c,P,x,runs(nq)))
+            elif b==3: out.append(('G',int(tk[i]),int(tk[i+1]))); i+=2
+            else: out.append((b,int(tk[i]))); i+=1
+        return out
+    q,h=int(tk[i]),int(tk[i+1]); i+=2
+    nL=int(tk[i]); i+=1; L=runs(nL); nR=int(tk[i]); i+=1; R=runs(nR); assert i==len(tk)
+    return q,h,L,R
+def flatgen(S):
+    g=p110.emit(p110.terms([('lit',S)])); e=pg.parse(g); assert p110.side_ev(S[0][0],e)==S; return e
+def cside(S,out):
+    j=0
+    while j<len(S):
+        x=S[j]
+        if x[0]=='G': out+=bytes([2]); bnum(x[1],out); bnum(x[2],out); j+=1; continue
+        if x[0]=='T':
+            _,fw,k,v,a,c,P,b,Q=x; out+=bytes([3,fw])
+            for n in (k,v,a,c): bnum(n,out)
+            cside(P,out); out.append(b); cside(Q,out); j+=1; continue
+        k=j+1
+        while k<len(S) and S[k][0] in (0,1) and S[k][0]!=S[k-1][0]: k+=1
+        out+=bytes([1,S[j][0]]); out+=benc(flatgen(S[j:k])); j=k
+    out.append(0)
+def cenc(cfg):
+    q,h,L,R=cfg; out=bytearray(); bnum(q,out); out.append(h); cside(L,out); cside(R,out); b=bytes(out); assert cdec(b)==cfg; return b
+def cdec(b):
+    pos=0
+    def byte():
+        nonlocal pos
+        pos+=1; return b[pos-1]
+    def num():
+        ds=[]
+        while (d:=byte()): ds.append(d-1)
+        n=0
+        for d in reversed(ds): n=n*255+d
+        return n
+    def gen(p):
+        t=byte(); hs=(['PNil','PDig','PG'] if p else ['GNil','GCons','GRep','GTrn'])[t]
+        if hs=='PDig': return [hs,str(num()),str(num()),str(num()),gen(1)]
+        if hs=='PG': return [hs,gen(0),gen(1)]
+        if hs=='GCons': return [hs,str(num()),gen(0)]
+        if hs=='GRep': return [hs,str(num()),gen(0),gen(0)]
+        if hs=='GTrn': ns=[str(num()) for _ in range(5)]; bf=gen(0); af=gen(0); return [hs]+ns+[['MkGBlk',bf,af],gen(0)]
+        return [hs]
+    def side():
+        out=[]
+        while True:
+            t=byte()
+            if t==0: return out
+            if t==1: bt=byte(); out+=[tuple(x) for x in p110.side_ev(bt,gen(1))]
+            elif t==2: out.append(('G',num(),num()))
+            else:
+                fw=byte(); k,v,a,c=num(),num(),num(),num(); P=side(); bt=byte(); out.append(('T',fw,k,v,a,c,P,bt,side()))
+    q=num(); h=byte(); L=side(); R=side(); assert pos==len(b); return q,h,L,R
 BL="(MkConf (Zero) (Nil (Bool)) (BFalse) (Nil (Bool)))"
 def goal(exp,script,cks,order=None):
     N="1"+"0"*exp; sc=open(script).read().split()
