@@ -247,6 +247,50 @@ load the file after `bb/l3c10-tlaw.sl`.
 - A text checkpoint of move 368,972 (about 158 MB) is in the session's
   scratchpad, not in the repository.
 
+## The probe with `mac-absorbx`
+
+The same harness, its own dispatch replaced by `s15-lm`, over the goals'
+load list, with the order 45 39 20 23 24 26 1 28 43 42 30 137 46 40 33
+47 41 0 44 (35 before 0 after CHAIN8V or ABSORB8), that is 47 before
+41, from the text checkpoint of move 368,972. Single runs, alone; the
+second picks up from a text checkpoint of the first.
+
+- To move 768,972: 2,987 s user in all, about 7.5 ms a move, peak RSS
+  about 0.74 GB. Index 47 took 552 moves, 15 s in all; the slowest move
+  was `mac-chainx` at move 368,976 (58 s). From move 768,972 to move
+  2,768,972: 8,349 s user, about 4.2 ms a move, peak RSS about 1.56 GB,
+  no move over 1 s. Most of the CPU seems to be the harness's own work
+  between moves (M9 took 1.81 million moves and 139 s).
+- No wall within those 2.4 million moves. Text checkpoints of moves
+  768,972 and 2,768,972 (about 9 MB each) are in the session's
+  scratchpad.
+
+## The span at the probe's positions
+
+The bound the goals state is the span of `span-all`: the tape's length
+without its blank ends, which no run of `t` steps can exceed beyond
+`t + 1` (`span-bound`). For a probe configuration it was computed here
+by a Python script outside the repository, from the text checkpoint,
+with a marker train `MkRg p M` counted as `sum (g_q + 6)` and a token
+run from its closed form; `span-all` itself refuses token runs and
+marker trains, so no goal states these numbers yet.
+
+| move | log10 of the span |
+|---|---|
+| 368,972 | about 261,160.68 |
+| 768,972 | about 615,501.88 |
+| 2,768,972 | about 615,501.88 |
+
+- At move 368,972 the register sits at level about 251,048 (in front
+  of explicit markers of levels 251,047 down to 250,025, then
+  `MkRg 250024 250023`), and the span is about that of busycoq's
+  counted bound 10^261160 (lin3c5, `2^867555`), whose reach starts at
+  the newborn of climber 63 at level 251,048. This session has not
+  checked that the two configurations are the same.
+- At move 768,972 the longest run has 2,044,653 bits, which seems to
+  be the block that bb6-notes' STATUS.md names as the next bound
+  (about 10^615,501).
+
 ## The wall at move 32,554 with 43 after 42 and 30, profiled
 
 Text checkpoints (`show-cfg`, read back by `rd-cfg`) of moves 32,500,
@@ -540,3 +584,10 @@ side by side with `011f4a81` (100.1 s, 0.73 GB);
 3.45 GB, alone. The goals' inputs are unchanged, so these seem to be
 noise around the figures above. The two files add shadowing warnings
 of their own to the list's.
+
+With `bb/l3c10-atrain.sl` in the goals' list and indices 43, 44, 45, 47
+and 137 in `s15-lm`: `bb/l3c10bound.sl` PASS, 95.0 s user, 0.84 GB;
+`bb/l3c10bound-110012-bstr.sh` PASS, exit 0, three runs alone: 9:37,
+9:46 and 8:50 wall, 2,128, 2,147 and 1,945 s user, 3.45 GB. The base
+`5738d0b0` once alone: 9:18 wall, 1,991 s user. The goals' inputs are
+unchanged, so the spread seems to be noise.
