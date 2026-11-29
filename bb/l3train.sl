@@ -236,10 +236,10 @@
 
 (def-fns _ $ (many train-ahead : (many (List (Rn)) R) -> (many (Maybe (Nat)) g))
   (let-match many R (Cons _ r0 R1) ((Nil _) (None _)))
-  (let-match many r0 (MkRn b0 G))
+  (let-match many r0 (MkRn b0 G) (else (None _)))
   (let-match many b0 (BFalse) ((BTrue) (None _)))
   (let-match many R1 (Cons _ r1 _) ((Nil _) (None _)))
-  (let-match many r1 (MkRn b1 k))
+  (let-match many r1 (MkRn b1 k) (else (None _)))
   (let-match many b1 (BTrue) ((BFalse) (None _)))
   (let-match many (nat-eq k 6) (Equal _ _ _) (else (None _)))
   (match many (lt-dec 1000 G) _ ((Yes _ _ _ _ _) (Some _ G)) ((No _ _ _ _ _) (None _))))

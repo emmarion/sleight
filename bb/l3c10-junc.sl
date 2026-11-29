@@ -38,7 +38,7 @@
 
 (def-fns _ $ (many rns-cells : (subterm many (List (Rn)) W) -> (many (Nat) n))
   (let-match many W (Cons _ rn W1) ((Nil _) 0))
-  (let-match many rn (MkRn _ k))
+  (let-match many rn (MkRn _ k) (else (tail $ rns-cells W1)))
   (nat-add k (notail $ rns-cells W1)))
 
 (def-fns _ $ (many tk-split : (subterm many (Nat) a) (many (List (Tk)) X) -> (many (List (Tk)) U V) (erased (Cat (Tk) U V X) c))

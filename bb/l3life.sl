@@ -91,7 +91,7 @@
 
 (def-fns _ $ (many gap-of : (many (List (Rn)) rest) -> (many (Gap) g))
   (let-match many rest (Cons _ rn R3) ((Nil _) (GFront)))
-  (let-match many rn (MkRn b g))
+  (let-match many rn (MkRn b g) (else (GLen (Zero))))
   (let-match many b (BFalse) ((BTrue) (GLen (Zero))))
   (let-match many R3 (Cons _ _ _) ((Nil _) (GFront)))
   (GLen g))
@@ -133,7 +133,7 @@
 (def-fns _ $ (many try-jump : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (PX) px) -> (many (Rs l3 c0) res))
   (let-match many e (MkRq q L h R))
   (let-match many R (Cons _ rn R1) ((Nil _) (RsNo l3 c0 e ch)))
-  (let-match many rn (MkRn b a0))
+  (let-match many rn (MkRn b a0) (else (RsNo l3 c0 e ch)))
   (let-match many b (BFalse) ((BTrue) (RsNo l3 c0 e ch)))
   (let-match many a0 (Succ a) ((Zero) (RsNo l3 c0 e ch)))
   (let-match many px (MkPX X0 T0 rest) ((NoPX) (RsNo l3 c0 e ch)))
@@ -153,7 +153,7 @@
   (let-match many h (BTrue) ((BFalse) (BFalse)))
   (let-match many (nat-eq q 2) (Equal _ _ _) (else (BFalse)))
   (let-match many L (Cons _ rn _) ((Nil _) (BFalse)))
-  (let-match many rn (MkRn b n))
+  (let-match many rn (MkRn b n) (else (BFalse)))
   (let-match many b (BFalse) ((BTrue) (BFalse)))
   (match many (lt-dec 1 n) _ ((Yes _ _ _ _ _) (BTrue)) ((No _ _ _ _ _) (BFalse))))
 

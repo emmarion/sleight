@@ -61,14 +61,19 @@
 (def-fns _ $ (many sp : (many (Rope) a) (many (Nat) n) -> (many (Rope) r))
   (RCat a (RCat (RChar #\space) (RStr (nat-str n)))))
 
-(def-fns _ $ (many show-runs : (subterm many (List (Rn)) L) (many (Rope) acc) -> (many (Rope) r))
-  (let-match many L (Cons _ rn L1) ((Nil _) acc))
-  (let-match many rn (MkRn b n))
-  (tail $ show-runs L1 (sp (sp acc (bit-nat b)) n)))
-
 (def-fns _ $ (many nlen-runs : (subterm many (List (Rn)) L) (many (Nat) acc) -> (many (Nat) n))
   (let-match many L (Cons _ _ L1) ((Nil _) acc))
   (tail $ nlen-runs L1 (Succ acc)))
+
+(def-fns _ $ (many show-runs : (subterm many (List (Rn)) L) (many (Rope) acc) -> (many (Rope) r))
+  (let-match many L (Cons _ rn L1) ((Nil _) acc))
+  (let-match many rn (MkRn b n)
+    ((MkRt d k v p c P x Q)
+      (let ((many a1)) (sp (sp (sp (sp (sp (sp (sp (sp acc 2) (bit-nat d)) k) v) p) c) (bit-nat x)) (nlen-runs P 0)))
+      (let ((many a2)) (notail $ show-runs P a1))
+      (let ((many a3)) (notail $ show-runs Q (sp a2 (nlen-runs Q 0))))
+      (tail $ show-runs L1 a3)))
+  (tail $ show-runs L1 (sp (sp acc (bit-nat b)) n)))
 
 (def-fns _ $ (many show-side : (many (List (Rn)) L) -> (many (Rope) r))
   (RCat (show-runs L (RStr (nat-str (nlen-runs L (Zero))))) (RChar #\newline)))
@@ -80,7 +85,7 @@
 
 (def-fns _ $ (many first-ok : (many (List (Rn)) L) (many (Nat) b) (many (Nat) n) -> (many (Bool) ok))
   (let-match many L (Cons _ rn _) ((Nil _) (match many (nat-eq b 2) _ ((Equal _ _ _) (BTrue)) (else (BFalse)))))
-  (let-match many rn (MkRn x k))
+  (let-match many rn (MkRn x k) (else (BFalse)))
   (let-match many (nat-eq (bit-nat x) b) (Equal _ _ _) (else (BFalse)))
   (match many (nat-eq k n) _ ((Equal _ _ _) (BTrue)) (else (BFalse))))
 

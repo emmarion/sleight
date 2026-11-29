@@ -72,7 +72,7 @@
 
 (def-fns _ $ (many jx-runs : (subterm many (List (Rn)) W) (many (List (Bool)) tl) -> (many (List (Bool)) cs))
   (let-match many W (Cons _ rn W1) ((Nil _) tl))
-  (let-match many rn (MkRn b k))
+  (let-match many rn (MkRn b k) (else tl))
   (let ((many r)) (notail $ jx-runs W1 tl))
   (match many b _ ((BFalse) (jx-zeros k r)) ((BTrue) (jx-ones k r))))
 
@@ -240,7 +240,7 @@
 
 (def-fns _ $ (many jx-rest : (many (List (Rn)) R) (many (Nat) u) -> (many (Maybe (List (Rn))) r))
   (let-match many R (Cons _ rn R1) ((Nil _) (Some _ R)))
-  (let-match many rn (MkRn b g))
+  (let-match many rn (MkRn b g) (else (None _)))
   (let-match many b (BFalse) ((BTrue) (match many (nat-is u 0) _ ((BTrue) (Some _ R)) ((BFalse) (None _)))))
   (let-match many (nle u g) (BFalse) ((BTrue) (Some _ (rpushn (BFalse) (monus g u) R1))))
   (match many R1 _ ((Nil _) (Some _ R1)) (else (None _))))

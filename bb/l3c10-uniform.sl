@@ -464,7 +464,7 @@
         (let-match many (c-parse R) (MkPDg Dq _) ((NoPDg) (values 0 (BFalse))))
         (values (nat-shl 1 (nat-add 8 (nat-add (nlen Dq) (nlen Dq)))) (BTrue)))
       ((Cons _ rn _)
-        (let-match many rn (MkRn b g))
+        (let-match many rn (MkRn b g) (else (values 0 (BFalse))))
         (match many b _ ((BFalse) (values g (BTrue))) ((BTrue) (values 0 (BFalse)))))))
   (let-match many ok (BTrue) ((BFalse) no))
   (let ((many cx) (erased _)) (rl-run X))

@@ -178,7 +178,7 @@
 
 (def-fns _ $ (many wbits : (subterm many (List (Rn)) R) -> (many (Maybe (List (Bool))) w))
   (let-match many R (Cons _ rn R1) ((Nil _) (None _)))
-  (let-match many rn (MkRn b n))
+  (let-match many rn (MkRn b n) (else (None _)))
   (let-match many n (Succ _) ((Zero) (None _)))
   (match many b _
     ((BFalse)
@@ -313,7 +313,7 @@
   (let ((many stop)) (MkMsL F s X T xr x0 F s X T ph Rt rc v xr dr tb xb (Zero) (Zero) x0 (RpZ _ x0) (Zero) (RNil l3 _) cz ce dd))
   (let-match many fuel (Succ f) ((Zero) stop))
   (let-match many Rt (Cons _ rg _) ((Nil _) stop))
-  (let-match many rg (MkRn bg G))
+  (let-match many rg (MkRn bg G) (else stop))
   (let-match many bg (BFalse) ((BTrue) stop))
   (let ((many k0) (erased _) (erased _) (erased _) (erased _) (erased _)) (div (monus (nat-add G ce) (nat-add cz 2)) (Succ (Succ (Succ (Zero)))) (LtZ _)))
   (let-match many (ms-jk 8 (match many ab (((Nat) lo)) ((BTrue) 2) ((BFalse) (Zero))) G k0 F s n ok mx bn X T ph e a b ra tbn ae Rt rc v xr dr tb xb nn lz x0 p0)
@@ -348,7 +348,7 @@
 (def-fns _ $ (many rshort : (subterm many (Nat) n) (many (List (Rn)) R) -> (many (Bool) b))
   (let-match many n (Succ n1) ((Zero) (BFalse)))
   (let-match many R (Cons _ rn R1) ((Nil _) (BTrue)))
-  (let-match many rn (MkRn b g))
+  (let-match many rn (MkRn b g) (else (BFalse)))
   (let-match many b (BFalse) ((BTrue) (tail $ rshort n1 R1)))
   (match many (lt-dec 8 g) _ ((Yes _ _ _ _ _) (BTrue)) ((No _ _ _ _ _) (tail $ rshort n1 R1))))
 
@@ -393,8 +393,8 @@
 (def-fns _ $ (many runs-eq : (subterm many (List (Rn)) A) (many (List (Rn)) B) -> (many (Bool) r))
   (let-match many A (Cons _ ra A1) ((Nil _) (match many B _ ((Nil _) (BTrue)) (else (BFalse)))))
   (let-match many B (Cons _ rb B1) ((Nil _) (BFalse)))
-  (let-match many ra (MkRn x m))
-  (let-match many rb (MkRn y k))
+  (let-match many ra (MkRn x m) (else (let-match many (rn-same ra rb) (ESome _ _) ((ENone _) (BFalse))) (tail $ runs-eq A1 B1)))
+  (let-match many rb (MkRn y k) (else (BFalse)))
   (let-match many (eq-bit x y) (ESome _ _) ((ENone _) (BFalse)))
   (let-match many (nat-eq m k) (Equal _ _ _) (else (BFalse)))
   (tail $ runs-eq A1 B1))

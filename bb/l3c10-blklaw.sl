@@ -1328,12 +1328,6 @@
     ((PrA) (values n3 (TgA))) ((PrB) (values n2 (TgB))) ((PrBp) (values n2 (TgBp)))
     ((PrC) (values n1 (TgC))) ((PrD) (values (Zero) (TgD))) ((PrDp) (values (Zero) (TgDp)))))
 
-(def-fns _ $ (erased mul-ex : (subterm erased (Nat) a) (erased (Nat) b) -> (erased (Nat) c) (erased (Mul a b c) m))
-  (let-match erased a (Succ a1) ((Zero) (values (Zero) (MulZero b))))
-  (let ((erased c1) (erased m1)) (mul-ex a1 b))
-  (let ((erased c) (erased q)) (add-ex c1 b))
-  (values c (MulSucc a1 b c1 c m1 q)))
-
 (def-fns _ $ (erased hp-ex : (subterm erased (List (Ps)) w) (erased (Nat) a) -> (erased (Nat) b) (erased (Hp w a b) h))
   (let-match erased w (Cons _ x w1) ((Nil _) (values a (HpN a))))
   (let ((erased a4) (erased ma)) (mul-ex a n4))
@@ -1993,7 +1987,7 @@
     (many (List (Rn)) Rt) (erased (List (Bool)) rc v xr) (erased (Den Rt rc) dr) (erased (Tb (Tt1) rc v) tb) (erased (Xb X v xr) xb)
     (erased (Nat) nn) (erased (List (Bool)) lz x0) (erased (Rp (BTrue) nn lz x0) p0) (many (Nat) da db) -> (many (AfR F s Q X xr x0) r))
   (let-match many Rt (Cons _ r0 _) ((Nil _) (AfNo F s Q X xr x0 1)))
-  (let-match many r0 (MkRn b0 G))
+  (let-match many r0 (MkRn b0 G) (else (AfNo F s Q X xr x0 1)))
   (let-match many b0 (BFalse) ((BTrue) (AfNo F s Q X xr x0 2)))
   (let ((many L) (erased _) (erased _) (erased _) (erased _) (erased _)) (div (nat-add G 4) (Succ five) (LtZ _)))
   (let ((many h) (erased _) (erased _) (erased _) (erased _) (erased _)) (div (monus (nat-bit-length (nat-add (nat-mul L 3) 1)) 1) two (LtZ _)))

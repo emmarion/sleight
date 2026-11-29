@@ -62,14 +62,14 @@
 
 (def-fns _ $ (many rn-at : (many (List (Rn)) R) (many (Bool) b) -> (many (Nat) n) (many (List (Rn)) R1))
   (let-match many R (Cons _ rn R1) ((Nil _) (values 0 R)))
-  (let-match many rn (MkRn c n))
+  (let-match many rn (MkRn c n) (else (values 0 R)))
   (match many (eq-bit b c) _ ((ESome _ _) (values n R1)) ((ENone _) (values 0 R))))
 
 (def-fns _ $ (many nmk : (subterm many (List (Rn)) R) -> (many (Nat) k))
   (let-match many R (Cons _ r1 R1) ((Nil _) 0))
   (let-match many R1 (Cons _ r2 R2) ((Nil _) 0))
-  (let-match many r1 (MkRn b1 m))
-  (let-match many r2 (MkRn b2 _))
+  (let-match many r1 (MkRn b1 m) (else 0))
+  (let-match many r2 (MkRn b2 _) (else 0))
   (let-match many b1 (BTrue) ((BFalse) 0))
   (let-match many b2 (BFalse) ((BTrue) 0))
   (let-match many (nat-eq m 6) (Equal _ _ _) (else 0))

@@ -373,7 +373,7 @@
 
 (def-fns _ $ (many unalt : (many (Bool) b) (subterm many (List (Rn)) L) -> (many (List (Nat)) xs) (many (ErasedMaybe (AltEv b xs L)) r))
   (let-match many L (Cons _ rn L1) ((Nil _) (values (Nil _) (ESome _ (AltN b)))))
-  (let-match many rn (MkRn b2 n))
+  (let-match many rn (MkRn b2 n) (else (values (Nil _) (ENone _))))
   (let-match many (eq-bit b2 b) (ESome _ e) ((ENone _) (values (Nil _) (ENone _))))
   (let-match erased e (Refl _ _))
   (match many b _

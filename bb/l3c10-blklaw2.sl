@@ -75,7 +75,7 @@
     (many (List (Rn)) Rt) (erased (List (Bool)) rc v xr) (erased (Den Rt rc) dr) (erased (Tb (TtE) rc v) tb) (erased (Xb X v xr) xb)
     (erased (Nat) nn) (erased (List (Bool)) lz x0) (erased (Rp (BTrue) nn lz x0) p0) -> (many (CfR F s X xr x0) r))
   (let-match many Rt (Cons _ r0 _) ((Nil _) (CfNo F s X xr x0 1)))
-  (let-match many r0 (MkRn b0 G))
+  (let-match many r0 (MkRn b0 G) (else (CfNo F s X xr x0 1)))
   (let-match many b0 (BFalse) ((BTrue) (CfNo F s X xr x0 2)))
   (let ((many L) (erased _) (erased _) (erased _) (erased _) (erased _)) (div (nat-add G 4) (Succ five) (LtZ _)))
   (let ((many h) (erased _) (erased _) (erased _) (erased _) (erased _)) (div (monus (nat-bit-length (nat-add (nat-mul L 3) 1)) 1) two (LtZ _)))

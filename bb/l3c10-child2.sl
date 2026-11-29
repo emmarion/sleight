@@ -42,7 +42,7 @@
   (let-match many T2 (Tt1) (else (None _)))
   (let-match many (nle u budget) (BTrue) ((BFalse) (None _)))
   (let-match many R1 (Cons _ r0 Rt) ((Nil _) (None _)))
-  (let-match many r0 (MkRn b G))
+  (let-match many r0 (MkRn b G) (else (None _)))
   (let-match many b (BFalse) ((BTrue) (None _)))
   (let-match many (nle u G) (BTrue) ((BFalse) (None _)))
   (Some _ (lm-out L0 (nat-add n (nat-mul 3 k)) (c-enc d) (Tt1) (rpushn (BFalse) (monus G u) Rt))))
