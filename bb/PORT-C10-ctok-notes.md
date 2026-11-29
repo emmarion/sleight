@@ -60,7 +60,12 @@ single runs on a shared 4-core, 15 GB container unless stated.
 - `rtrim` and `rsum` take a `Fln` proof that the list has no token run;
   the two span checks get it from `flat-dec` and fail without it.
 - `show-runs` prints a token run as `2 fwd k v a c b`, the length and
-  runs of `pre`, then the length and runs of `post`.
+  runs of `pre`, then the length and runs of `post`, and `rd-runs`
+  (so `rd-cfg`) reads both node syntaxes back. Its nesting fuel is the
+  length of the string it reads, which seems always to be enough for
+  printed input. In a scratch test (not committed) a configuration with
+  a nested token run and two marker trains printed, read back and
+  printed again to the same text.
 
 ## FDESCB
 
@@ -151,9 +156,55 @@ checkpoint, single runs, alone.
 - Before it, the moves that cost most were CHILD (`c-child-h`, index
   42: 147 s at move 32,552, 21 calls 212 s in all), ABSORB
   (`mac-absorb3`, 41: 50 s twice, 42 calls 130 s) and DEATH (42 calls
-  16 s, 6.7 s at most). They seem to grow with the register's size; that
-  is a guess from the sizes at which they were slow, not a profile.
+  16 s, 6.7 s at most). The profile is under "The wall at move
+  32,554, profiled".
 - The peak RSS before move 32,554 was about 7.2 GB, from move 32,552 on.
+
+## The wall at move 32,554, profiled
+
+Text checkpoints (`show-cfg`, read back by `rd-cfg`) of moves 32,500,
+32,548, 32,551 and 32,553 of this run are in the session's scratchpad,
+not in the repository; the one of move 32,548 is about 1.2 GB, mostly
+big numbers on the right. The profile is a stack sample with `gdb`
+every two seconds or so, from those checkpoints, one move at a time;
+the attributions below are this session's reading of the samples.
+
+- DEATH (`c-death-u`) at move 32,554: within about 30 s the samples
+  are all in `death-tail`, under `m-death`, which builds the target
+  configuration's death train explicitly: one run pair per level, each
+  run a number of about `2j` bits at level `j`, so about `P^2` bits in
+  all, with `P` the register's level (in the hundreds of thousands
+  here). RSS passed 11 GB before the target was complete. After it,
+  `c-dlev` would write the descent explicitly as well (`dsc-run`).
+  Rocq's `try_death` (lin3m2_rcfg.v, `deathRuns`) also writes the
+  death train run by run, in 0 steps; lin3s9 seems to have run it with
+  `nz.ml`'s compact integers, and lin3s16's DEATH_B met only a small
+  register, after FDESC_S had written the descent as a left node
+  (lin3s14). Here DEATH fires one move after a capped FDESC6 (index
+  137) took 1,024 levels of a frontier register whose right side is not
+  blank, so FDESCB (index 43) does not apply.
+- CHILD (`c-child-h`) at move 32,552, 147 s and the 7.2 GB peak: about
+  30 s are `dsc-run` (via `reach-c`, `c-casc`, `c-dlev`), during which
+  RSS grows from 0.5 GB to 7 GB, which seems to be the explicit death
+  cascade of the child; the rest is `cl-loop`, one `cl-step` per marker
+  of that cascade (`zjump`, `vjump`, `vwalk`, `vdig`, and `maxs-run` /
+  `top-run` at each step). Rocq's lin3s15 reads the gaps from the index
+  (`chainG`) rather than building them, and lin3s16 climbs them with
+  lin3r14's `trainChk` (`try_childTF_v`).
+- ABSORB (`mac-absorb3`) at move 32,549, 54 s: `af-loop`, one `af-step`
+  per absorbed marker (about 43,000 here), each with `zjump` /
+  `vjump` / `vwalk` over the register's digits and `maxs-run`. The
+  markers are explicit runs on the right. Rocq's train-level ABSORB
+  (lin3s16, lin3r17) takes a TReg node.
+- Reading the 1.2 GB checkpoint with `rd-cfg` takes about 70 s
+  (`dcnt`, `str-nat`), the 160 MB one about 10 s.
+
+So the three seem to share one cause: a death cascade or descent of a
+register at a large level is written as explicit runs (`dsc-run`,
+`death-tail`), and the climbs over it walk it marker by marker. The
+shape it would take as a node seems to be the marker train `MkRg`
+(Rocq's TReg) once walked, or a token run before. Nothing here
+implements that yet.
 
 ## The register law (`bb/l3c10-tlaw.sl`, part of step 2)
 
