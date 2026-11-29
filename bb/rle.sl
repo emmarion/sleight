@@ -1,7 +1,8 @@
 (def-adts $ (Rn : -> Type)
   enum
   (many MkRn : (many (Bool) b) (many (Nat) n) -> (Rn))
-  (many MkRt : (many (Bool) fwd) (many (Nat) k v a c) (many (List (Rn)) pre) (many (Bool) b) (many (List (Rn)) post) -> (Rn)))
+  (many MkRt : (many (Bool) fwd) (many (Nat) k v a c) (many (List (Rn)) pre) (many (Bool) b) (many (List (Rn)) post) -> (Rn))
+  (many MkRg : (many (Nat) p M) -> (Rn)))
 
 (def-adts
   ((Rp : ((Bool) b) ((Nat) n) ((List (Bool)) t x) -> Type)
@@ -20,6 +21,21 @@
        (erased (Mul a v av) m) (erased (Add av c v2) ad) (erased (Cat (Bool) qx t t1) c1) (erased (Rp b v t1 t2) p) (erased (Cat (Bool) px t2 t3) c2)
        (erased (Trn (BFalse) k v2 a c px b qx t3 x) tr) -> (Trn (BFalse) (Succ k) v a c px b qx t x))))
 
+(let ((many rg6)) (Succ (Succ (Succ (Succ (Succ (Succ (Zero))))))))
+
+(def-adts $ (Prd : ((Nat) p) ((Nat) q) -> Type)
+  enum
+  (many PrdZ : -> (Prd (Zero) (Zero)))
+  (many PrdS : (erased (Nat) q) -> (Prd (Succ q) q)))
+
+(def-adts
+  ((Trg : ((Nat) p M) ((List (Bool)) t x) -> Type)
+    enum
+    (many TgZ : (erased (Nat) p) (erased (List (Bool)) t) -> (Trg p (Zero) t t))
+    (many TgS : (erased (Nat) p p1 M dp g) (erased (List (Bool)) t y y1 x) (erased (Prd p p1) pd) (erased (Double p dp) dd)
+       (erased (Pow2 (Succ (Succ (Succ dp))) (Succ (Succ g))) pw) (erased (Trg p1 M t y) tr) (erased (Rp (BTrue) rg6 y y1) p6) (erased (Rp (BFalse) g y1 x) pg)
+       -> (Trg p (Succ M) t x))))
+
 (def-adts
   ((Den : ((List (Rn)) L) ((List (Bool)) x) -> Type)
     enum
@@ -28,7 +44,9 @@
        -> (Den (Cons (Rn) (MkRn b n) L) x))
     (many DeT : (erased (Bool) fwd b) (erased (Nat) k v a c) (erased (List (Rn)) pre post L) (erased (List (Bool)) px qx t x)
        (erased (Den pre px) dp) (erased (Den post qx) dq) (erased (Den L t) d) (erased (Trn fwd k v a c px b qx t x) tr)
-       -> (Den (Cons (Rn) (MkRt fwd k v a c pre b post) L) x))))
+       -> (Den (Cons (Rn) (MkRt fwd k v a c pre b post) L) x))
+    (many DeG : (erased (Nat) p M) (erased (List (Rn)) L) (erased (List (Bool)) t x) (erased (Den L t) d) (erased (Trg p M t x) tr)
+       -> (Den (Cons (Rn) (MkRg p M) L) x))))
 
 (def-adts $ (Rq : -> Type)
   enum
@@ -122,6 +140,33 @@
       (let-match erased (cat-fn (Bool) px t2 t3 u3 c2 d2) (Refl _ _))
       (trn-fn (BFalse) b km v2 a c px qx t3 x y tr tr'))))
 
+(def-fns _ $ (erased prd-ex : (erased (Nat) p) -> (erased (Nat) q) (erased (Prd p q) d))
+  (match erased p _ ((Zero) (values (Zero) (PrdZ))) ((Succ q) (values q (PrdS q)))))
+
+(def-fns _ $ (erased prd-fn : (erased (Nat) p q q2) (erased (Prd p q) a) (erased (Prd p q2) b) -> (erased (Eq (Nat) q q2) e))
+  (match erased a _ ((PrdZ) (let-match erased b (PrdZ)) (Refl _ q)) ((PrdS _) (let-match erased b (PrdS _)) (Refl _ q))))
+
+(def-fns _ $ (erased pow2-ss : (erased (Nat) dp v) (erased (Pow2 (Succ (Succ (Succ dp))) v) pw) -> (erased (Nat) g) (erased (Eq (Nat) v (Succ (Succ (Succ (Succ g))))) e))
+  (let-match erased pw (PS _ a _ pa da))
+  (let-match erased pa (PS _ b _ pb db))
+  (let-match erased (pow2-pos _ b pb) (LtZ _))
+  (let-match erased db (DS _ _ _))
+  (let-match erased da (DS _ _ da1))
+  (let-match erased da1 (DS _ g _))
+  (values g (Refl _ v)))
+
+(def-fns _ $ (erased trg-fn : (erased (Nat) p M) (erased (List (Bool)) t x y) (subterm erased (Trg p M t x) a) (erased (Trg p M t y) b) -> (erased (Eq (List (Bool)) x y) e))
+  (match erased a _
+    ((TgZ _ _) (let-match erased b (TgZ _ _)) (Refl _ x))
+    ((TgS _ p1 M1 dp g _ y0 y1 _ pd dd pw tr p6 pg)
+      (let-match erased b (TgS _ p2 _ dp2 g2 _ z0 z1 _ pd2 dd2 pw2 tr2 q6 qg))
+      (let-match erased (prd-fn p p1 p2 pd pd2) (Refl _ _))
+      (let-match erased (double-fn p dp dp2 dd dd2) (Refl _ _))
+      (let-match erased (pow2-fn _ _ _ pw pw2) (Refl _ _))
+      (let-match erased (trg-fn p1 M1 t y0 z0 tr tr2) (Refl _ _))
+      (let-match erased (rp-fn (BTrue) rg6 y0 y1 z1 p6 q6) (Refl _ _))
+      (rp-fn (BFalse) g y1 x y pg qg))))
+
 (def-fns _ $ (erased den-fn : (erased (List (Rn)) L) (erased (List (Bool)) x y) (subterm erased (Den L x) p) (erased (Den L y) q)
     -> (erased (Eq (List (Bool)) x y) e))
   (match erased p _
@@ -135,7 +180,11 @@
       (let-match erased (den-fn pre px px2 dp dp2) (Refl _ _))
       (let-match erased (den-fn post qx qx2 dq dq2) (Refl _ _))
       (let-match erased (den-fn L1 t t2 d1 d2) (Refl _ _))
-      (trn-fn fwd b k v a c px qx t x y tr tr2))))
+      (trn-fn fwd b k v a c px qx t x y tr tr2))
+    ((DeG pg M L1 t _ d1 tr)
+      (let-match erased q (DeG _ _ _ t2 _ d2 tr2))
+      (let-match erased (den-fn L1 t t2 d1 d2) (Refl _ _))
+      (trg-fn pg M t x y tr tr2))))
 
 (def-fns _ $ (erased dc-fn : (erased (Rq) e) (erased (Conf) c d) (erased (Dc e c) p) (erased (Dc e d) q) -> (erased (Eq (Conf) c d) r))
   (let-match erased p (MkDc q0 L R h l r dl dr))
@@ -173,6 +222,18 @@
   (let-match erased n (Succ n1) ((Zero) (values t (RpZ b t))))
   (let ((erased x1) (erased p1)) (rp-ex b n1 t))
   (values (Cons (Bool) b x1) (RpS b n1 t x1 p1)))
+
+(def-fns _ $ (erased trg-ex : (erased (Nat) p) (subterm erased (Nat) M) (erased (List (Bool)) t) -> (erased (List (Bool)) x) (erased (Trg p M t x) tr))
+  (let-match erased M (Succ M1) ((Zero) (values t (TgZ p t))))
+  (let ((erased p1) (erased pd)) (prd-ex p))
+  (let ((erased dp) (erased dd)) (double p))
+  (let ((erased v) (erased pw)) (pow2-ex (Succ (Succ (Succ dp)))))
+  (let ((erased g) (erased e)) (pow2-ss dp v pw))
+  (let-match erased e (Refl _ _))
+  (let ((erased y) (erased tr)) (trg-ex p1 M1 t))
+  (let ((erased y1) (erased p6)) (rp-ex (BTrue) rg6 y))
+  (let ((erased x) (erased pg)) (rp-ex (BFalse) (Succ (Succ g)) y1))
+  (values x (TgS p p1 M1 dp (Succ (Succ g)) t y y1 x pd dd pw tr p6 pg)))
 
 (def-fns _ $ (erased rp-cat : (erased (Bool) b) (erased (Nat) k) (erased (List (Bool)) u1 u y x1 x) (subterm erased (Rp b k u1 u) p) (erased (Rp b k x1 x) q)
     (erased (Cat (Bool) u1 y x1) c) -> (erased (Cat (Bool) u y x) r))
@@ -216,26 +277,30 @@
       (let ((erased px) (erased dp)) (den-ex pre))
       (let ((erased qx) (erased dq)) (den-ex post))
       (let ((erased x) (erased tr)) (trn-ex fwd k v a c px b qx t))
-      (values x (DeT fwd b k v a c pre post L1 px qx t x dp dq d1 tr)))))
+      (values x (DeT fwd b k v a c pre post L1 px qx t x dp dq d1 tr)))
+    ((MkRg p M) (let ((erased x) (erased tr)) (trg-ex p M t)) (values x (DeG p M L1 t x d1 tr)))))
 
 (def-adts
   ((Hd : ((Rn) rn) ((List (Bool)) t x) -> Type)
     enum
     (many HdC : (erased (Bool) b) (erased (Nat) n) (erased (List (Bool)) t x) (erased (Rp b n t x) p) -> (Hd (MkRn b n) t x))
     (many HdT : (erased (Bool) fwd b) (erased (Nat) k v a c) (erased (List (Rn)) pre post) (erased (List (Bool)) px qx t x)
-       (erased (Den pre px) dp) (erased (Den post qx) dq) (erased (Trn fwd k v a c px b qx t x) tr) -> (Hd (MkRt fwd k v a c pre b post) t x))))
+       (erased (Den pre px) dp) (erased (Den post qx) dq) (erased (Trn fwd k v a c px b qx t x) tr) -> (Hd (MkRt fwd k v a c pre b post) t x))
+    (many HdG : (erased (Nat) p M) (erased (List (Bool)) t x) (erased (Trg p M t x) tr) -> (Hd (MkRg p M) t x))))
 
 (def-fns _ $ (erased den-uncons : (erased (Rn) rn) (erased (List (Rn)) L) (erased (List (Bool)) x) (erased (Den (Cons (Rn) rn L) x) d)
     -> (erased (List (Bool)) t) (erased (Den L t) d1) (erased (Hd rn t x) h))
   (match erased d _
     ((DeC b n _ t _ d1 p) (values t d1 (HdC b n t x p)))
-    ((DeT fwd b k v a c pre post _ px qx t _ dp dq d1 tr) (values t d1 (HdT fwd b k v a c pre post px qx t x dp dq tr)))))
+    ((DeT fwd b k v a c pre post _ px qx t _ dp dq d1 tr) (values t d1 (HdT fwd b k v a c pre post px qx t x dp dq tr)))
+    ((DeG p M _ t _ d1 tr) (values t d1 (HdG p M t x tr)))))
 
 (def-fns _ $ (erased den-recons : (erased (Rn) rn) (erased (List (Rn)) L) (erased (List (Bool)) t x) (erased (Den L t) d) (erased (Hd rn t x) h)
     -> (erased (Den (Cons (Rn) rn L) x) d2))
   (match erased h _
     ((HdC b n _ _ p) (DeC b n L t x d p))
-    ((HdT fwd b k v a c pre post px qx _ _ dp dq tr) (DeT fwd b k v a c pre post L px qx t x dp dq d tr))))
+    ((HdT fwd b k v a c pre post px qx _ _ dp dq tr) (DeT fwd b k v a c pre post L px qx t x dp dq d tr))
+    ((HdG p M _ _ tr) (DeG p M L t x d tr))))
 
 (def-fns _ $ (erased cat-push : (erased (List (Bool)) a y ay w yw) (erased (Cat (Bool) a y ay) ca) (erased (Cat (Bool) y w yw) cw)
     -> (erased (List (Bool)) ayw) (erased (Cat (Bool) ay w ayw) c1) (erased (Cat (Bool) a yw ayw) c2))
@@ -266,13 +331,22 @@
       (let ((erased xw) (erased trw) (erased c8)) (trn-cat (BFalse) b km v2 a c px qx t3 x w t3w tr1 c6))
       (values xw (TnB km v a c av v2 px b qx tw t1w t2w t3w xw m ad c4 q c7 trw) c8))))
 
+(def-fns _ $ (erased trg-cat : (erased (Nat) p M) (erased (List (Bool)) t x w tw) (subterm erased (Trg p M t x) tr) (erased (Cat (Bool) t w tw) cw)
+    -> (erased (List (Bool)) xw) (erased (Trg p M tw xw) tr2) (erased (Cat (Bool) x w xw) cx))
+  (let-match erased tr (TgS _ p1 M1 dp g _ y y1 _ pd dd pw tr1 p6 pg) ((TgZ _ _) (values tw (TgZ p tw) cw)))
+  (let ((erased yw) (erased trw) (erased cy)) (trg-cat p1 M1 t y w tw tr1 cw))
+  (let ((erased y1w) (erased q6) (erased c1)) (rp-push (BTrue) rg6 y y1 w yw p6 cy))
+  (let ((erased xw) (erased qg) (erased c2)) (rp-push (BFalse) g y1 x w y1w pg c1))
+  (values xw (TgS p p1 M1 dp g tw yw y1w xw pd dd pw trw q6 qg) c2))
+
 (def-fns _ $ (erased hd-cat : (erased (Rn) rn) (erased (List (Bool)) t x w tw) (erased (Hd rn t x) h) (erased (Cat (Bool) t w tw) cw)
     -> (erased (List (Bool)) xw) (erased (Hd rn tw xw) h2) (erased (Cat (Bool) x w xw) cx))
   (match erased h _
     ((HdC b n _ _ p) (let ((erased xw) (erased q) (erased cx)) (rp-push b n t x w tw p cw)) (values xw (HdC b n tw xw q) cx))
     ((HdT fwd b k v a c pre post px qx _ _ dp dq tr)
       (let ((erased xw) (erased tr2) (erased cx)) (trn-cat fwd b k v a c px qx t x w tw tr cw))
-      (values xw (HdT fwd b k v a c pre post px qx tw xw dp dq tr2) cx))))
+      (values xw (HdT fwd b k v a c pre post px qx tw xw dp dq tr2) cx))
+    ((HdG p M _ _ tr) (let ((erased xw) (erased tr2) (erased cx)) (trg-cat p M t x w tw tr cw)) (values xw (HdG p M tw xw tr2) cx))))
 
 (def-fns _ $ (many rapp : (subterm many (List (Rn)) A) (erased (List (Bool)) a) (erased (Den A a) da) (many (List (Rn)) Bs) (erased (List (Bool)) b) (erased (Den Bs b) db)
     -> (many (List (Rn)) C) (erased (List (Bool)) c) (erased (Den C c) dc) (erased (Cat (Bool) a b c) ct))
@@ -373,6 +447,30 @@
   (let-match erased (cat-fn (Bool) qx y y1 z1 c1 cz1) (Refl _ _))
   (values w vn R0 R1 (Cons _ (MkRn b w) R1) px qx y y1 y2 dp dq d0 dz1 (DeC b w R1 y1 y2 dz1 p) c1 p c2))
 
+(def-fns _ $ (many rg-blk : (many (Nat) p M1) (many (List (Rn)) L1) (erased (List (Bool)) t x) (erased (Den L1 t) d1) (erased (Den (Cons (Rn) (MkRg p (Succ M1)) L1) x) d)
+    -> (many (Nat) n) (many (List (Rn)) R1) (erased (List (Bool)) y1) (erased (Den R1 y1) dr) (erased (Rp (BFalse) (Succ n) y1 x) pg))
+  (let-match erased d (DeG _ _ _ t2 _ d2 tr))
+  (let-match erased (den-fn L1 t t2 d1 d2) (Refl _ _))
+  (let-match erased tr (TgS _ p1 _ dp g _ y y1 _ pd dd pw tr1 p6 pg))
+  (let ((erased g2) (erased eg)) (pow2-ss dp _ pw))
+  (let-match erased eg (Refl _ _))
+  (let ((many dpr) (erased ddr)) (double p))
+  (let-match erased (double-fn p dp dpr dd ddr) (Refl _ _))
+  (let ((many V) (erased v) (erased pk) (erased mm)) (shl (Succ (Zero)) (Succ (Succ (Succ dpr)))))
+  (let-match erased mm (MulSucc _ _ _ _ m0 a0))
+  (let-match erased m0 (MulZero _))
+  (let-match erased a0 (AddZero _))
+  (let-match erased (pow2-fn _ _ _ pw pk) (Refl _ _))
+  (let-match many V (Succ V1))
+  (let-match many V1 (Succ gr))
+  (let-match many gr (Succ n))
+  (let ((many pr) (erased pdr)) (match many p (((Nat) q) ((Prd p q) e)) ((Zero) (values (Zero) (PrdZ))) ((Succ q) (values q (PrdS q)))))
+  (let-match erased (prd-fn p p1 pr pd pdr) (Refl _ _))
+  (let ((many R0) (erased dR0)) (match many M1 (((List (Rn)) R0) ((Den R0 y) dR0))
+    ((Zero) (let-match erased tr1 (TgZ _ _)) (values L1 d1))
+    ((Succ _) (values (Cons _ (MkRg pr M1) L1) (DeG pr M1 L1 t y d1 tr1)))))
+  (values n (Cons _ (MkRn (BTrue) rg6) R0) y1 (DeC (BTrue) rg6 R0 y y1 dR0 p6) pg))
+
 (def-fns _
   ((many rv-list : (subterm many (List (Rn)) L) (subterm many (Nat) f) (erased (List (Bool)) x) (erased (Den L x) d) -> (many (RnV x (Nil (Bool))) r))
     (let-match many L (Cons _ rn L1) ((Nil _) (let-match erased d (DeN)) (VwE (Nil (Bool)))))
@@ -382,7 +480,12 @@
         (let-match erased h (HdC _ _ _ _ p))
         (let-match many n (Succ n1) ((Zero) (let-match erased p (RpZ _ _)) (VwE t)))
         (VwC x t t b n1 L1 d1 p))
-      ((MkRt fwd k v a c pre b post) (notail $ rv-blk rn k v fwd b k v a c pre post (Refl (Rn) rn) L1 t x d1 d))))
+      ((MkRt fwd k v a c pre b post) (notail $ rv-blk rn k v fwd b k v a c pre post (Refl (Rn) rn) L1 t x d1 d))
+      ((MkRg p M)
+        (let-match erased h (HdG _ _ _ _ tr))
+        (let-match many M (Succ M1) ((Zero) (let-match erased tr (TgZ _ _)) (VwE t)))
+        (let ((many n) (many R1) (erased y1) (erased dr) (erased pg)) (rg-blk p M1 L1 t x d1 d))
+        (VwC x t y1 (BFalse) n R1 dr pg))))
     (match many r1 _ ((VwC _ _ y b n L2 d2 p) (VwC x (Nil (Bool)) y b n L2 d2 p)) ((VwE _) (tail $ rv-list L1 f t d1))))
   ((many rv-blk : (subterm many (Rn) T) (subterm many (Nat) k) (many (Nat) v) (erased (Bool) fwd b) (erased (Nat) kz v0 a c) (erased (List (Rn)) pre post)
       (erased (Eq (Rn) T (MkRt fwd kz v0 a c pre b post)) e) (many (List (Rn)) L1) (erased (List (Bool)) t x) (erased (Den L1 t) d1)
@@ -412,7 +515,12 @@
   (let-match many rn (MkRt dir k v a c P b Q)
     ((MkRn _ _)
       (let ((many ok) (many L3) (erased d3)) (notail $ rns-peel L1 t d1))
-      (values ok (Cons _ rn L3) (den-recons rn L3 t x d3 h))))
+      (values ok (Cons _ rn L3) (den-recons rn L3 t x d3 h)))
+    ((MkRg p M)
+      (let-match erased h (HdG _ _ _ _ tr))
+      (let-match many M (Succ M1) ((Zero) (let-match erased tr (TgZ _ _)) (values (BTrue) L1 d1)))
+      (let ((many n) (many R1) (erased y1) (erased dr) (erased pg)) (rg-blk p M1 L1 t x d1 d))
+      (values (BTrue) (Cons _ (MkRn (BFalse) (Succ n)) R1) (DeC (BFalse) (Succ n) R1 y1 x dr pg))))
   (let-match many k (Succ km)
     ((Zero)
       (let-match erased h (HdT _ _ _ _ _ _ _ _ _ _ _ _ _ _ tr))
@@ -444,7 +552,8 @@
       (let ((erased px) (erased dp)) (den-ex pre))
       (let ((erased qx) (erased dq)) (den-ex post))
       (let ((erased x) (erased tr)) (trn-ex fwd k v a c px b qx t))
-      (values x (HdT fwd b k v a c pre post px qx t x dp dq tr)))))
+      (values x (HdT fwd b k v a c pre post px qx t x dp dq tr)))
+    ((MkRg p M) (let ((erased x) (erased tr)) (trg-ex p M t)) (values x (HdG p M t x tr)))))
 
 (def-fns _ $ (erased hd-fn : (erased (Rn) rn) (erased (List (Bool)) t x y) (erased (Hd rn t x) h) (erased (Hd rn t y) h2) -> (erased (Eq (List (Bool)) x y) e))
   (match erased h _
@@ -453,7 +562,8 @@
       (let-match erased h2 (HdT _ _ _ _ _ _ _ _ px2 qx2 _ _ dp2 dq2 tr2))
       (let-match erased (den-fn pre px px2 dp dp2) (Refl _ _))
       (let-match erased (den-fn post qx qx2 dq dq2) (Refl _ _))
-      (trn-fn fwd b k v a c px qx t x y tr tr2))))
+      (trn-fn fwd b k v a c px qx t x y tr tr2))
+    ((HdG p M _ _ tr) (let-match erased h2 (HdG _ _ _ _ tr2)) (trg-fn p M t x y tr tr2))))
 
 (def-fns _ $ (erased hd-eqz : (erased (Rn) rn) (erased (List (Bool)) t x y1) (erased (Hd rn t x) h) (erased (Eqz t y1) e)
     -> (erased (List (Bool)) y) (erased (Hd rn y1 y) h2) (erased (Eqz x y) ez))
@@ -499,6 +609,13 @@
         (let-match erased e6 (Refl _ _))
         (let-match erased e7 (Refl _ _))
         (let-match erased e8 (Refl _ _))
+        (ESome _ (Refl _ a)))
+      ((MkRg p M)
+        (let-match many b (MkRg p2 M2) (else (ENone _)))
+        (let-match many (eq-nat p p2) (ESome _ e1) ((ENone _) (ENone _)))
+        (let-match many (eq-nat M M2) (ESome _ e2) ((ENone _) (ENone _)))
+        (let-match erased e1 (Refl _ _))
+        (let-match erased e2 (Refl _ _))
         (ESome _ (Refl _ a))))))
 
 (def-fns _ $ (many rpop-v : (many (List (Rn)) L) (erased (List (Bool)) x) (erased (Den L x) d) ->

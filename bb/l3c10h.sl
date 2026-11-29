@@ -72,7 +72,8 @@
       (let ((many a1)) (sp (sp (sp (sp (sp (sp (sp (sp acc 2) (bit-nat d)) k) v) p) c) (bit-nat x)) (nlen-runs P 0)))
       (let ((many a2)) (notail $ show-runs P a1))
       (let ((many a3)) (notail $ show-runs Q (sp a2 (nlen-runs Q 0))))
-      (tail $ show-runs L1 a3)))
+      (tail $ show-runs L1 a3))
+    ((MkRg p M) (tail $ show-runs L1 (sp (sp (sp acc 3) p) M))))
   (tail $ show-runs L1 (sp (sp acc (bit-nat b)) n)))
 
 (def-fns _ $ (many show-side : (many (List (Rn)) L) -> (many (Rope) r))

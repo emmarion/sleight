@@ -22,6 +22,28 @@ single runs on a shared 4-core, 15 GB container unless stated.
   order, nearest block) and `trn-far` (forward order, farthest block)
   split one block off.
 
+## The marker train
+
+- `Rn` has a third constructor, `MkRg p M`, after Rocq's `TReg p0 M`
+  (lin3s11_tape.v): the `M` markers `0^(g_p) 1^6` for `p`, `pred p`,
+  and so on down, nearest the head first, `g_p + 2 = 2^(2p+3)`, which
+  seems to be Rocq's `6 L_p` (`gap_pow`). The `pred` is Rocq's
+  `Nat.pred` (`Prd`), so every `MkRg` has a denotation.
+- `Den` unfolds it through `Trg`, a relation on bits (`TgZ`, `TgS`).
+  The gap is stated with `Double` and `Pow2` rather than through `Top`,
+  since `bb/rle.sl` loads before `bb/l3phi.sl`, where `Top` is.
+  `trg-ex`, `trg-fn` and `trg-cat` give it the laws `Trn` has, and
+  `den-ex`, `den-fn`, `den-uncons`, `den-recons`, `hd-ex`, `hd-fn` and
+  `hd-cat` cover it.
+- `rg-blk` is Rocq's `unfold1` for the nearest marker: it computes
+  `g_p` with one `shl` and returns the runs `0^(g_p) 1^6` in front of
+  `MkRg (pred p) (M - 1)`, or of nothing when `M = 1`. `rv-list`
+  (so `rpop`) and `rns-peel` read the marker train through it, so a
+  read of its near end seems to cost a few operations on numbers of
+  about `2p` bits, whatever `M` is.
+- `rn-same` compares `p` and `M`; `show-runs` prints `3 p M`;
+  `stk-all-c` stops at it, as at any item it does not walk.
+
 ## How existing code treats it
 
 - Code that reads only the ends never meets it. Code that would read
@@ -63,15 +85,18 @@ single runs on a shared 4-core, 15 GB container unless stated.
 - `stk-all-c` collects the walked items, each an explicit token or such
   a token run, with the erased token list (`TkC`, `tkl-ls`) and the
   `Ls` relation the walk proof (`wk-ok`) uses unchanged.
+- `stk-all-c` takes a token run only in the shape FDESCB writes: blocks
+  `0 11 0 1^(v_i)`, `v_(i+1) = 4 v_i`, `v_0 = 2^(2q+3)` for some `q >= 1`
+  (found from the bit length of `v_0` and checked with `shl`). Other
+  shapes stop the walk there, as any non-token does.
 - `rv-run-c` pushes an explicit token as `rv-run` does, and a token run
-  as one backward token run of blocks `0^(v_i - 2) 111 0^(t-2) 111`
-  with `w -> a w + (2a + c - 2)` (`ss-step`, `mul-ss`). `rv-node`
+  of `k` blocks as the marker train `MkRg (q + k - 1) k`. `rv-node`
   proves the walk of one token run by induction on its blocks, two
   token steps (`wk-tok`) each, through `WkS`, a walk to a given rest of
-  the stack (`wks-cat` joins it to `Wk`).
-- It handles only the block shape FDESCB writes (one constant token
-  before the varying one); other shapes stop the walk there, as any
-  non-token does.
+  the stack (`wks-cat` joins it to `Wk`), as a backward `Trn` with
+  `w -> 4 w + 6`; `trn-trg` turns that into a `Trg`, one marker at a
+  time (`trg-snoc`), with `gap-next` (`pow2-mul`, `mul-ss`) for
+  `g_(p+1) = 4 g_p + 6`.
 
 ## The probe
 
@@ -90,44 +115,65 @@ the capped FDESC6 and 44 last. Move numbers count from the checkpoint
   holds one token run of 182,723 blocks.
 - Move 10,737 (the explicit run's move 10,914, 178 moves earlier
   here): `c-wr-c` walks about 1.0 million runs, the token run among
-  them, in about 0.13 s. Plain WALKN stops at the token run, and the
-  run then seems to read the stack one block at a time.
-- 1,000 moves (to move 11,597) take about 216 s of CPU in all, at a
-  peak RSS of about 0.5 GB: 905 M9 (178 s), 39 WALKN (5.7 s), 54
-  SWEEP3, one ITERV and one FDESCB. PEEL never fires.
-- 6,000 moves (to move 16,597) take about 1,367 s of CPU, still at
-  about 0.50 GB: 5,384 M9 (1,171 s, of which 300 moves of over 1 s
-  take 1,099 s), 256 WALKN (34 s), 358 SWEEP3 (12 s). The backward
-  token run still has 182,573 blocks at the end.
+  them, in about 0.15 s, and leaves the marker train
+  `MkRg 182724 182723` on the right. Plain WALKN stops at the token
+  run.
+- Over 6,000 moves (to move 16,597) the probe picks the same index at
+  every move as the base `86473f2b` does (which writes a backward token
+  run there), and the marker train has 182,573 markers at the end, as
+  the base's token run has blocks. CPU and memory are under
+  Measurements.
 
 ## The next wall
 
-- After the walk the backward token run is on the right, behind about
-  0.47 million runs of walked explicit tokens. The run seems to go
-  back and forth: about every 230 moves `c-wr-c` walks the explicit
-  part of the stack to the right and an M9 move of about 7 s brings it
-  back, and the token run loses about one block every 38 moves (182,718
-  blocks at move 10,967, 182,702 at move 11,597), read through by
-  single steps. At that rate the token run alone would seem to take of
-  the order of 7 million moves.
-- The 7 s M9 moves seem to come from reading the nearest block of a
-  backward token run, whose value needs `it-run` over all its blocks
-  (about 182,700 multiplications of numbers up to about 365,000 bits).
-- lin3s9's log has a CHAIN of the level-9 register over the walked
-  182,725-marker train here (1,202 s there). CHAIN8V (index 40) does
-  not fire in this run. A CHAIN over a token run seems to be the next
-  macro to port.
+- M9 reads the marker train's near end through `rg-blk`. The base reads
+  a backward token run's nearest block with `it-run` over all its
+  blocks, and has M9 moves of 2 to 7 s there that this code does not
+  seem to have.
+- What is left seems to be about every 16 moves an M9 move of about
+  1 to 1.5 s, which the run with the backward token run also has, and
+  `c-wr-c` every 23 moves or so (0.15 s, a walk of about 1.0 million
+  runs). Both seem to be linear in the length of a side (the left side
+  has about 2.36 million runs, the right about 0.47 million after a
+  walk); that is a guess from their sizes, not a profile.
+- The marker train still loses about one marker every 38 moves, read
+  through by single M9 steps; at that rate it would seem to take of the
+  order of 7 million moves. lin3s9's log has a CHAIN of the level-9
+  register over the walked train here; Rocq's `trainStep` (lin3s11,
+  over `TReg`) and lin3e47's `try_chainX` seem to be what crosses it in
+  one move, and are not ported.
+
+## Not yet ported (the owner's plan, in order)
+
+2. The register law in Rocq's own coordinate: lin3s7 `InvB`
+   (`okW`, `NF`, `valW`, `sD`) and `FInv`, lin3s8 `fastStep8` with
+   `fastStep8_core` / `fastStep8_ok` (lin3s8_bor.v), and lin3r13's T law
+   `T' = 4^M (T0 + bD b) - tSubC p0 M` (lin3r13_tlaw.v), not restated
+   over `bb/l3c10-blklaw.sl`'s block words.
+3. lin3r14 `trainChk` and `trainChk_sound` (lin3r14_train.v, with the
+   window checks of lin3r14_win.v).
+4. lin3s11 `trainStep` over `MkRg` (`trainStep_chRun`,
+   `trainStep_items`; `trainChkN`, `regStateF` and `sDT` are its
+   extraction-friendly forms).
+5. A `try_chainX`-style loop (lin3e47_chain.v) with its own soundness,
+   in the probe's dispatcher and as a new entry of `s15-ent`
+   (`bb/l3c10-far2.sl`).
 
 ## Measurements
 
-Shared 4-core container, quiet, single runs unless stated; the base is
-`45b756e9`.
+Shared 4-core container, single runs; the base is `86473f2b`. Runs
+marked "with others" shared the machine with one to three other runs of
+these checks.
 
 | check | this code | base |
 |---|---|---|
-| `bb/l3c10bound.sl`, `--goal proved` (two pairs side by side) | PASS, 77.4 s and 79.9 s user, 0.76 and 0.67 GB | PASS, 78.2 s and 77.1 s user, 0.75 GB |
-| `bb/l3c10bound-110012-bstr.sh` under `/usr/bin/time -v` | PASS, exit 0, 7:46 wall, 1,746 s user, 3.44 GB | PASS, exit 0, 8:31 wall, 1,881 s user, 3.44 GB |
+| `bb/l3c10bound.sl`, `--goal proved`, side by side, with others | PASS, 86.9 s user, 0.74 GB | PASS, 84.4 s user, 0.68 GB |
+| `bb/l3c10bound-110012-bstr.sh` under `/usr/bin/time -v` | PASS, exit 0, 8:32 wall, 1,876 s user, 3.45 GB (alone) | PASS, exit 0, 10:06 wall, 1,880 s user, 3.45 GB (with others) |
+| probe, 6,000 moves from `q10597`, alone | 672 s CPU in all, 492 s in the macros' tries, 0.50 GB | 1,367 s, 1,218 s, 0.50 GB (the run of the base's notes) |
 
-The two load lists' warnings seem the same as the base's, apart from
-two shadowing warnings that moved from `bb/l3c10-child.sl` to
-`bb/rle.sl` with `rns-same`.
+- In the probe with this code: 5,384 M9 take 439 s (the base 1,171 s),
+  198 of them over 1 s (261 s, the longest 1.66 s); 256 WALKN take
+  38 s (34 s); 358 SWEEP3 take 14 s (12 s). The rest of the CPU, about
+  30 ms a move, is the harness's own work between moves.
+
+The goal load list's warnings seem the same as the base's.
