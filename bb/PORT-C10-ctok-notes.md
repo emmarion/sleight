@@ -185,15 +185,65 @@ runs, alone.
   moves, 49 s, at most 13 s; capped FDESC6 (137) 43 s; `mac-chainx`
   (46) 275 moves, 25 s; `c-fdesc-t` (43) 240 moves, 1.1 s.
 
-## The next wall
+## The ABSORB over the train (`bb/l3c10-atrain.sl`)
 
-- Move 368,973: ABSORB (`mac-absorb3`, index 41) took 365 s, and the
-  next move, ABSORB again, 430 s; RSS reached about 7.3 GB during them.
-  The right side then holds about 850,000 runs, among them the marker
-  train `MkRg 433776 433775`, which `af-loop` seems to read one marker
-  at a time through `rv-list`. Rocq's train-level ABSORB (lin3r17's
-  `trainStepA`, after lin3r14's `trainChk`) takes such a train in one
-  step; nothing here implements it yet.
+What follows seems to be lin3r17's `trainStepA` with `trainStepA_abRun`
+and `trainStepA_items`, its soundness checked by elaboration. The goals
+load the file after `bb/l3c10-tlaw.sl`.
+
+- `step-a` is one ABSORB marker from a `StepCore`, after lin3s8's
+  `absF_sound`: from `Phi F s X (Tt1)`, `InvB Q (s + 1) D pDp` (`Q >= 2`),
+  `StepCore Q (s + 1) (Gm + 4) kr rho2 D2` and the right tape
+  `0^Gm 1^6 0000 y`, it gives the `Run` of `3 kr` ones, the next family
+  and `Phi F2 s2 Y (Tt1)` reading `y`, with `rho2 = s2 + 1`. It needs no
+  runtime check. The `kr - 1` rounds are `rdk-of`, their zeros
+  (`Gm - 2`) come from `gap-eq` (shared with `step-w`) through
+  `phi-cw2` on the block of `s`; the contact round is `conj`, its four
+  blanks `c-four`, and its run `ct-core`, the erased part of `ct-run`.
+  `kr >= 1` follows from the gap; `rnd-dp` is Rocq's `blk_dec1` with
+  `decy_cellsW` (the round of a word `u ++ [y; pDp]`, `u ++ [y]`
+  frozen-free, has no carry out and one cell more), used both for the
+  block of `s` and for the contact. `fam-next` (`bb/l3c10-tlaw.sl`) is
+  the next family's `Phi` and `Ap3`, shared with `step-w`.
+- `rsa-run` folds `step-a` over a train's `Rsc` and a `Trg` whose first
+  four zeros are already eaten (`Rp (BFalse) n4 rc rcf`), as `rsc-run`
+  does for CHAIN; `pow2-ge4` gives the four zeros of each next marker
+  and `trg-4` those after the train.
+- `ax-train` takes `0^Gm 1^6 MkRg p M` at the head of the right runs,
+  with `Gm + 4 = g_(p+1)` and the block of `V = s + 1` ending in `pDp`
+  (`wr-v` reads that off either form of `Wr`), and crosses the explicit
+  marker and `k = min(M - 1, p)` markers of the train when `train-chk`
+  accepts, as Rocq's `sstepA` does. It leaves `0^(g_(p-k) - 4) 1^6` and
+  `MkRg (Prd (p - k)) (M - k - 1)`. The closed form after the train
+  (`reg-t`, `word-of-t`, the count of ones) is `tr-close`, shared with
+  `cx-train`; the next `Fs` comes from `fs-w`.
+- `af-loop-of` (`bb/l3c10-blklaw.sl`) builds the ABSORB loop over a
+  given step, `ab3-run-of` the ABSORB move over a given loop; `AfOk`
+  carries the family's level, so that a step may cross several markers.
+  `af-one` is the old step (`af-step`, else `am-slow`), `ax-one` tries
+  `ax-train` first. `mac-absorb3` is ABSORB over `af-one`,
+  `mac-absorbx` over `ax-one`, index 47 of `s15-lm`.
+- Departures from Rocq: none that this session found. As in `sstepA`, a
+  refused train step falls back to the marker step.
+
+## The ABSORB wall at move 368,973
+
+- With index 41 (`mac-absorb3`) the ABSORB at move 368,973 took 365 s
+  and the next move, ABSORB again, 430 s; RSS reached about 7.3 GB. The
+  right side then holds about 850,000 runs. A stack sample with `gdb`
+  every three seconds or so (63 samples, from the text checkpoint of
+  move 368,972) put all of them under `af-loop` / `af-step`: about half
+  in the minor collector scanning the stack (`caml_oldify_local_roots`,
+  the loop recursing once per marker), most of the rest in `zjump`'s
+  arithmetic (`vjump`, `vwalk`, `vdig`), and a few in `ct-run`'s strips
+  reading the marker train `MkRg 250024 250023` one marker at a time
+  (`rpop`, `rv-list`, `rg-blk`). In a scratch run (not committed) of
+  `mac-absorbx` with its refusals made distinct, the loop took the
+  1,022 explicit markers in front of that train one at a time and then
+  the train in one `ax-train` step.
+- With index 47 (`mac-absorbx`) tried before 41, the same move took
+  about 18 s and left the right side with 887,977 runs, as many as the
+  two moves of index 41 did.
 - A text checkpoint of move 368,972 (about 158 MB) is in the session's
   scratchpad, not in the repository.
 
