@@ -87,7 +87,6 @@ let length = spec ~needs:["Array"] 1 (unary (fun a -> int (Ffi_core.array_length
 let bytes_get = spec ~needs:["Bytes"] 2 (binary (fun b i -> int (Ffi_core.bytes_get (bytes b) (z i))))
 let blit_with ty get f = spec ~needs:[ty] 5 (function [ s; i; d; j; n ] -> f (get s) (z i) (get d) (z j) (z n); [] | _ -> raise arity)
 let blit = blit_with "Array" array Ffi_core.array_blit
-let blit_imm = blit_with "Array" array Ffi_core.array_blit_imm
 let bytes_blit = blit_with "Bytes" bytes Ffi_core.bytes_blit
 let length_dec ty = spec ~needs:[ ty; "Dec" ] ~decides:"Dec" 1 (unary (fun _ -> plain "Dec" 0 []))
 let bytes_le get = spec ~needs:["Bytes"] 2 (binary (fun b i -> int (get (bytes b) (z i))))
@@ -116,9 +115,9 @@ let fns : (string * fn_spec) list =
     ("array-blit", blit);
     ("array-blit-many", blit);
     ("array-move", blit);
-    ("array-blit-imm", blit_imm);
-    ("array-blit-many-imm", blit_imm);
-    ("array-move-imm", blit_imm);
+    ("array-blit-imm", blit);
+    ("array-blit-many-imm", blit);
+    ("array-move-imm", blit);
     ("bytes-sub", spec ~needs:["Bytes"] 3 (function [ b; i; n ] -> [ buf (Ffi_core.bytes_sub (bytes b) (z i) (z n)) ] | _ -> raise arity));
     ("bytes-blit", bytes_blit);
     ("bytes-blit-many", bytes_blit);

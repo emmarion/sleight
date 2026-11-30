@@ -247,10 +247,12 @@ the entry says otherwise, and recorded so it can be revisited.
   where a numeral literal is spelled into its `Numeral` proof. OCaml
   names carry the id in decimal: `v1234_length`.
 - **Termination is structural except in the interpreter and the
-  generated printer.** Those two take a `Nat` that decreases along the
-  call stack (not a step count), so a fuel of 1000000 or 100000 bounds
-  depth, not work; running out returns an error value, never a wrong
-  answer silently. The fuel decreases on a tail call too, so it, rather
+  printers.** Each takes a `Nat` that decreases along the call stack
+  (not a step count), so its fuel bounds depth, not work. The
+  interpreter's is 1000000000 unless `--eval-fuel` gives another, and
+  running out returns an error value. The generated printer's is 100000
+  and prints what it has not reached as `?`; the compile-time printer's
+  is also 100000 and prints it as `_`, with no report. The interpreter's fuel decreases on a tail call too, so it, rather
   than the host stack, is what a long compile-time loop now meets
   (ASSUMPTIONS 150). Everything else recurses on a constructor argument
   by the ordinary `subterm` decrease the reference checks: the reader on
@@ -377,8 +379,8 @@ the entry says otherwise, and recorded so it can be revisited.
   `Program`, `Request` and `Stopwatch`, found by name in the
   prelude's scope, so no name is looked up while a program runs. A
   prelude renaming those needs a changed emitter.
-- **The elaborator's group carries a budget of sugar expansions** as its
-  first `subterm` parameter, ahead of the raw. A `let-match` with
+- **The elaborator's group carries a budget of sugar expansions** as a
+  `subterm` parameter after its fuel, ahead of the raw. A `let-match` with
   branches (DESIGN.md section 52) is rewritten to a `match` when the form
   is reached, and the raw then elaborated is of the elaborator's own
   making, which is no descent into the form; spending one unit of the

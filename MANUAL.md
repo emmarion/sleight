@@ -160,8 +160,13 @@ run that would go further crashes with `out of fuel` (DESIGN.md section
 the reference and under `slc --interpret`, the program's own; the OCaml
 that `--extract` or slc writes out has no bound. Without the flag the
 reference has none and slc's is 1000000000. A run-position form whose
-evaluation crashes is refused, the reference naming the file alone, as
-for any runtime error, and slc the form. slc takes the same flag, and
+evaluation runs out of fuel, or meets any other runtime error, is
+refused, the reference naming the file alone and slc the form. One that
+meets a host limit instead, such as the depth of the host's stack or
+the largest array it can make, stops either implementation with an
+uncaught OCaml exception and exit code 2, naming neither, in the cases
+tried so far; DESIGN.md section 31 leaves how a crash is reported
+unspecified. slc takes the same flag, and
 the two count alike in every run compared so far
 (`tests/comptime_fuel.sl`).
 
