@@ -449,6 +449,11 @@ let open_results env ?ats ?mults ?ids tele = open_tele env ~word:false ~names:(a
    and never reaches Value.show's untyped rendering. *)
 let prelude_id env name = Env.lookup { env with scope = env.prelude } (Src name)
 
+let needs_prelude ?(form = true) env l what s = match prelude_id env s with
+  | Some i -> i
+  | None -> error l "%s needs the prelude's `%s`, which `--no-prelude` leaves out" (if form then tick (speller env what) else what) s
+let malformed env l what key = error l "malformed %s%s" (respell env what) (help env (Sp.hints key))
+
 let nullary env name ty = match (type_head env ty, prelude_id env name) with Some t, Some p -> t = p | _ -> false
 
 (* An extern Nat is its integer; the model's is the Peano chain, walked one constructor at a time. A Char and a
@@ -520,7 +525,7 @@ let rec intern env loc lit =
   | Some row -> enter env row
   | None ->
       let what, ty = match lit with Literal.Numeral _ -> ("a numeral", "Nat") | Char _ -> ("a character literal", "Char") | Str _ -> ("a string literal", "String") in
-      if prelude_id env ty = None then error loc "%s needs the prelude's %s, which `--no-prelude` leaves out" what (tick ty);
+      ignore (needs_prelude ~form:false env loc what ty);
       let token env ty = bind env ~literal:true None Erased (Settled V.VToken) ty in
       let value env ?rule v ty = bind env ~literal:true None Many (Settled v) ty ?rule in
       let env, x, lit_proof, own =
@@ -648,6 +653,7 @@ let atom_entry ?at env raw =
   | _ -> error l "expected a name or a literal, got %s" (tick (Reader.show raw))
 let atom_entry_or env l raw what = match raw with List _ -> error l "expected %s, got %s" what (tick (Reader.show raw)) | _ -> atom_entry ~at:l env raw
 let admitted env raw = match raw with Handle (_, _, MintedIs, _, _) -> fst (atom_entry env raw) | _ -> env
+let shared_entry env l raw = let env, x = atom_entry env raw in if made env raw x <> Unique then error_in env l "`share` needs a unique value"; (env, x)
 let entry_named env l raw what = match raw with Handle (_, _, MintedType, _, _) -> not_name l what raw | _ -> atom_entry_or env l raw what
 
 let read_special pos env raw =
@@ -655,9 +661,7 @@ let read_special pos env raw =
   | Atom (l, _) | Handle (l, _, _, _, _) | Nat (l, _) | Char (l, _) | Str (l, _) -> let env, x = atom_entry env raw in use env l ?made:(handle_made raw) Many x
   | List (l,[h;(Atom _ | Handle _ as a)]) when special_of env h = Some Sp.Share ->
       if pos = Erased then error_in env l "`share` in an erased position";
-      let env = admitted env a in
-      let x = reference env (loc a) a "a name" in
-      if made env a x <> Unique then error_in env l "`share` needs a unique value";
+      let env, x = shared_entry env l a in
       use env l ~sharing:true Many x
   | _ -> env
 
@@ -1009,7 +1013,7 @@ and compile_text head pos env l sp = function
             | env, List (_, [ Handle (_, x, _, m, _) ]) -> (env, x, m)
             | env, List (_, [ List (_, [ _; a ]) ]) -> let env = admitted env a in let x = reference env (loc a) a "a name" in (env, x, made env a x)
             | _ -> assert false) in
-      let str = match prelude_id env "String" with Some t -> App (Var t, []) | None -> error l "%s needs the prelude's `String`, which `--no-prelude` leaves out" (tick (speller env (Sp.name sp))) in
+      let str = App (Var (needs_prelude env l (Sp.name sp) "String"), []) in
       (match (if m = Erased then None else settled_value env x str) with
        | Some v -> (read_special pos env raw, str_host env l v)
        | None ->
@@ -1654,8 +1658,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       if pos = Erased then error_in env l "`share` in an erased position";
       let env, r, code = match a with
         | Atom (al, _) | Handle (al, _, _, _, _) | Nat (al, _) | Char (al, _) | Str (al, _) ->
-            let env, x = atom_entry env a in
-            if made env a x <> Unique then error_in env al "`share` needs a unique value";
+            let env, x = shared_entry env al a in
             (use env al ~sharing:true Many x, res_of env x, V.CVar x)
         | _ -> elab_expr1 env Unique a
       in
@@ -1665,7 +1668,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       let name = Sp.name sp and cells = sp = Sp.CellSame in
       if not (cells || !fn_same) then error l "`fn-same` needs `--fn-same` (OPEN.md 36B)";
       if pos = Erased then error_in env l "`%s` in an erased position" name;
-      let id s = match prelude_id env s with Some i -> Var i | None -> error l "`%s` needs the prelude's `%s`, which `--no-prelude` leaves out" name s in
+      let id s = Var (needs_prelude env l name s) in
       let arg env raw =
         let env, r, code = elab_expr1 env Many raw in
         (match cells, canon env r.ty with
@@ -1755,7 +1758,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       (env, List.rev ress, if pos = Erased then V.CErased else V.CValues (List.rev codes))
   | Sp.Match, _ -> elab_match ~demand ?final tele env expect l args
   | Sp.WorldDo, _ ->
-      let request = match prelude_id env "Request" with Some r -> r | None -> error l "`world-do` needs the prelude's `Request`" in
+      let request = needs_prelude env l (Sp.name sp) "Request" in
       let e ?place name mult t = { name = Some (Src name); subterm = false; mult; sg = Ty t; place; loc = Reader.nowhere } in
       let params = [ e "A" Erased type_term; e ~place:(slot_of Prelude.null) "w" Unique Prelude.world_term; e "req" Unique (App (Var request, [ Bound 1 ])) ] in
       let rets = [ e ~place:(SlotOf (Bound 1)) "w2" Unique Prelude.world_term; e "r" Many (Bound 3) ] in
@@ -1768,14 +1771,14 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       refer ~live:(mode <> Erased && not env.usage_erased) x;
       if (match (entry env x).state with Hypothetical -> true | Settled _ -> false) then error_in env (loc a) "%s is `Hypothetical`, and a handle names a `Settled` entry" (qname env x);
       if mode <> Erased && made env a x <> mode then error_in env (loc a) "%s is not declared `%s`" (qname env x) (speller env (mult_name mode));
-      let id s = match prelude_id env s with Some i -> Var i | None -> error l "`settled-of` needs the prelude's `%s`, which `--no-prelude` leaves out" s in
+      let id s = Var (needs_prelude env l (Sp.name sp) s) in
       let m = App (id (match mode with Erased -> "MErased" | Many -> "MMany" | Unique -> "MUnique"), []) in
       let h, env = bind env None (under pos Many) Hypothetical (App (id "Settled", [ m; minted_type env x; minted_is env x ])) in
       produced env [] "a handle and so many" (type_of env h) Many;
       (env, [ res_of env h ], if pos = Erased then V.CErased else V.CConst (V.VHandle ((entry env x).minted, MintedIs, mode, match (entry env x).state with Settled v when mode = Many -> v | _ -> V.VToken)))
   | (Sp.SettledTyApply | Sp.SettledValApply), mw :: (_ :: _ as hs) ->
       let shown () = tick (speller env (Sp.name sp)) in
-      let id s = match prelude_id env s with Some i -> Var i | None -> error l "%s needs the prelude's `%s`, which `--no-prelude` leaves out" (shown ()) s in
+      let id s = Var (needs_prelude env l (Sp.name sp) s) in
       let entry ?name ?place mult t = { name = Option.map (fun n -> Src n) name; subterm = false; mult; sg = Ty t; place; loc = Reader.nowhere } in
       let meta env ty = let x, env = bind env ~meta:true None Erased Hypothetical ty in (env, Var x) in
       let env, indices = List.fold_left_map (fun env _ ->
@@ -1950,7 +1953,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       mint env (proof_type Prelude.coercible [ s; instantiate src ret; App (Var c, List.rev src); s; instantiate tgt ret; App (Var c, List.rev tgt) ])
   | Sp.CoercibleTag, s :: c :: args ->
       let name () = tick (speller env (Sp.name sp)) in
-      let nat = match prelude_id env "Nat" with Some t -> t | None -> error l "%s needs the prelude's `Nat`, which `--no-prelude` leaves out" (name ()) in
+      let nat = needs_prelude env l (Sp.name sp) "Nat" in
       if not !V.use_externs then error l "%s needs the extern `Nat`, which `--no-extern` replaces with its model" (name ());
       let env, s = side env s in
       let c = ctor_var env l c in
@@ -1980,7 +1983,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
   | sp, _ -> error l "%s" (help env (Sp.misuse sp))
 
 and imm_proofs env l (o, n) old fresh =
-  let t = match prelude_id env "Imm" with Some t -> t | None -> error l "`imm` needs the prelude's `Imm`, which `--no-prelude` leaves out" in
+  let t = needs_prelude env l "imm" "Imm" in
   List.fold_left (fun env (raw, s) ->
     let ty = App (Var t, [ Prelude.slot_term; s ]) in
     let env, p, _ = elab_expr1 ~tele:[ { name = None; subterm = false; mult = Erased; place = None; loc = Reader.loc raw; sg = Ty ty } ] env Erased raw in
@@ -2115,10 +2118,10 @@ and elab_match ?(demand = Fixed) ?(refute = false) ?(form = "match") ?res ?cells
           | List (_, [ a; ((Atom _ | Handle _) as c) ]) when is_special env a Sp.Absurd -> (`Auto, c, [])
           | List (_, a :: pat :: body) when is_special env a Sp.Absurd -> (`Proof, pat, body)
           | List (_, pat :: body) -> (`Present, pat, body)
-          | _ -> error (loc raw) "malformed branch%s" (help env (Sp.hints "branch"))
+          | _ -> malformed env (loc raw) "branch" "branch"
         in
         let bl = loc pat in
-        let c, fs = match pat with Atom _ | Handle _ -> (pat, []) | List (_, c :: fs) -> (c, fs) | _ -> error bl "malformed pattern%s" (help env (Sp.hints "branch")) in
+        let c, fs = match pat with Atom _ | Handle _ -> (pat, []) | List (_, c :: fs) -> (c, fs) | _ -> malformed env bl "pattern" "branch" in
         let c = ctor_var env bl c in
         let extra = extra || (marker env bl tid ctors c = Erased && cells_allowed ~phantom:true env mid) in
         let fs, name = if kind = `Auto then (fs, if extra then Some (None, Reader.nowhere) else None) else pattern env ("a `" ^ form ^ "` branch") smult sres bl c (mults_of bl c) extra fs in
@@ -2248,7 +2251,7 @@ and result_tele ?(demand = Fixed) tele env expect l ann =
         let env = match tele with Some tele when List.length tele = List.length ann_tele -> solve_tele ~strict:true env l tele ann_tele | _ -> env in
         List.iter (fun e -> settle env l (sg_term e.sg)) ann_tele;
         (env, List.map (fun e -> { e with sg = map_sg (metaless env) e.sg }) ann_tele)
-    | _ -> error l "malformed match annotation%s" (help env (Sp.hints "annotation"))
+    | _ -> malformed env l "match annotation" "annotation"
   in
   if List.length ann_tele <> List.length expect then error l "match annotation has %d entries, position needs %d" (List.length ann_tele) (List.length expect);
   let ann_tele = List.map (fun e ->
@@ -2545,8 +2548,7 @@ and elab_comptime_match env l args =
       let env, x, sharing =
         match x with
         | List (_, [ h; (Atom _ | Handle _ as a) ]) when special_of env h = Some Sp.Share ->
-            let env, y = atom_entry env a in
-            if made env a y <> Unique then error_in env l "`share` needs a unique value";
+            let env, y = shared_entry env l a in
             if smult = Unique then error l "many value %s used at unique" (qname env y);
             (env, (y, a), true)
         | List _ ->
@@ -2610,8 +2612,8 @@ and elab_def_fns ?(unique = false) spos env l args =
                 if atfn && runtime (match ty with Fn (_, _, rs) | UniqueFn (_, _, rs) -> rs | _ -> []) <> [] then error_in env fl "an at-function's returns are erased or `at`";
                 let impl = if extern && not atfn then Some (Ffi.claim_fn fl (spell_binder name) many_params) else None in
                 (env, (fl, name, mult, List.mem Sp.Absurd marks, (impl, extern, atfn, delegates), ty, sig_ids, body))
-            | _ -> error fl "malformed function header%s" (help env (Sp.hints "function-header")))
-        | _ -> error (loc raw) "malformed function definition%s" (help env (Sp.hints "function-definition"))
+            | _ -> malformed env fl "function header" "function-header")
+        | _ -> malformed env (loc raw) "function definition" "function-definition"
       in
       let capture_uses = ref env.uses in
       (* each header sees the functions before it in the block (section 53); the `AtFn` and `Delegate` proofs are
@@ -2724,7 +2726,7 @@ and elab_def_opaque env l entries =
         let ps, ret = split_arrow env al sg in
         let env, ty = elab_tyctor env al ps ret in
         snd (bind env ~at:al (binder_or al n "a type constructor name") Erased (settled env V.VToken) ty)
-    | _ -> error_in env (loc raw) "malformed `def-opaque` entry%s" (help env (Sp.hints "def-opaque"))) env entries
+    | _ -> malformed env (loc raw) "`def-opaque` entry" "def-opaque") env entries
 
 and elab_def_prim env l entries =
   declares_trusted env l Sp.DefPrim;
@@ -2743,7 +2745,7 @@ and elab_def_prim env l entries =
           error fl "the compilers have no implementation of %s, so its returns must be erased or written `at`" (tick (Sp.name sp));
         Hashtbl.replace prims sp (mult, params, rets);
         carry env env'
-    | _ -> error_in env (loc raw) "malformed `def-prim` entry%s" (help env (Sp.hints "def-prim"))) env entries
+    | _ -> malformed env (loc raw) "`def-prim` entry" "def-prim") env entries
 
 and elab_def_adts env adts =
   let header env raw =
@@ -2753,7 +2755,7 @@ and elab_def_adts env adts =
         match ret with
         | [ ty ] -> let ms, ctors = def_marks env al [ Sp.NewtypeMark; Sp.Extern ] rest in let env, (ctors, splices) = erased_reads (fun env ctors -> let env, ctors, s = spliced_framed env (unframed ctors) in (env, (ctors, s))) env ctors in (env, (al, binder_or al n "a type constructor name", ps, ty, disc_of env al d, ms, (ctors, splices)))
         | _ -> error al "a type constructor declares one return")
-    | _ -> error_in env (loc raw) "malformed `def-adts` entry%s" (help env (Sp.hints "def-adts-entry"))
+    | _ -> malformed env (loc raw) "`def-adts` entry" "def-adts-entry"
   in
   let env, headers = List.fold_left_map header env adts in
   let env, tids =
@@ -2776,7 +2778,7 @@ and elab_def_adts env adts =
           if mult = Erased && List.exists (fun e -> e.mult <> Erased) tele then warn_at cl [] "phantom constructor %s has a non-erased field" (tick (spell_binder name));
           let c, env = bind (carry env env') ~at:cl name mult (if mult = Erased then settled env V.VToken else Hypothetical) ty in
           (env, (mult, c))
-      | _ -> error (loc raw) "malformed constructor%s" (help env (Sp.hints "constructor"))
+      | _ -> malformed env (loc raw) "constructor" "constructor"
     in
     let env, ctors = List.fold_left_map (fun env (frame, raw) -> Env.with_frame frame (fun () -> ctor env raw)) env ctors in
     let ctors = List.map (fun (m, c) -> (m, Var c)) ctors in

@@ -439,6 +439,9 @@
 (def-fns _ $ (many spell : (many (Env) env) (many (String) b) -> (many (String) r))
   (kw-spell (kws-of env) b))
 
+(def-fns _ $ (many form-missing : (many (Env) env) (many (String) form) (many (String) ty) -> (many (Maybe $ String) r))
+  (match many (prelude-missing env "" ty) _ ((None _) (None _)) ((Some _ msg) (Some _ $ str-cat (tick $ spell env form) msg))))
+
 ; A keyword deferred until a message is built on failure: [form], shown with every special form's use, is
 ; built whether or not anything is refused (lib/elab.ml's form).
 (def-fns _ $ (many kw-mark : (many (String) b) -> (many (String) r))
@@ -1166,9 +1169,10 @@
   (let ((many env1) (many y)) $ match many st (((Env) _) ((Nat) _)) ((SSettled _ _ m) (values env m)) ((SHypothetical _) (values (error-at env site $ str-cat (qname env x) " is `Hypothetical`, and a handle names a `Settled` entry") x)))
   (let ((many env2)) $ match many (or (mult-eq mode $ Erased) $ mult-eq mode $ made env1 araw x) (((Env) _)) ((BTrue) env1)
     ((BFalse) (error-at env1 site $ str-cat3 (qname env1 x) " is not declared " $ tick $ spell env1 $ mult-name mode)))
-  (let-match many (prelude-missing env2 "`settled-of`" "Settled") (None _) ((Some _ msg) (values (env-error env2 msg) y $ TErr "handle")))
+  (let ((many mname)) $ match many mode (((String) _)) ((Erased) "MErased") ((Many) "MMany") ((Once) "MUnique"))
+  (let-match many (form-missing env2 "settled-of" mname) (None _) ((Some _ msg) (values (env-error env2 msg) y $ TErr "handle")))
   (let ((many env3) (many cid)) $ prelude-id env2 "Settled")
-  (let ((many env4) (many mid)) $ prelude-id env3 $ match many mode _ ((Erased) "MErased") ((Many) "MMany") ((Once) "MUnique"))
+  (let ((many env4) (many mid)) $ prelude-id env3 mname)
   (values env4 y $ TApp (TVar cid) $ Cons _ (TApp (TVar mid) $ Nil _) $ Cons _ (minted-type env4 y) $ Cons _ (minted-is y) $ Nil _))
 
 ; A name read through its alias (section 8), which must resolve to a variable.
@@ -1409,7 +1413,7 @@
 ; A match that dispatches at runtime reads its Matchable's value: stamped in where the entry is Settled, else
 ; read from a non-erased entry still bound (ASSUMPTIONS 139).
 (def-fns _ $ (many readable : (many (Env) env) (many (Nat) x) -> (many (Bool) r))
-  (or (is-some _ $ adt-of env x) $ and (mult-is-many $ entry-mult-of env x) $ list-mem-bin (env-objects env) x))
+  (or (is-some _ $ adt-of env x) $ and (mult-eq (entry-mult-of env x) (Many)) $ list-mem-bin (env-objects env) x))
 
 ; Of the entries one opened group holds, the record keeps the best-ranked: a many Settled, then a many
 ; Hypothetical still bound, then an erased Settled, then any; the older on a tie.
@@ -3837,13 +3841,10 @@
 (def-fns _ $ (many constant-rhs : (erased (List $ List $ Nat) ctx) (erased (List $ Multiplicity) ms) (many (Code ctx ms) c) -> (many (Bool) r))
   (match many c _ ((CErased _ _) (BTrue)) ((CValue _ _) (BTrue)) ((CValues _ _ cs _) (all-values _ cs)) (else (BFalse))))
 
-(def-fns _ $ (many normal-values : (erased (List $ List $ Nat) ctx) (many (List $ Multiplicity) ms) (many (List $ Code ctx many-one) cs) (erased (Picked (Code ctx many-one) ms cs) pk) -> (many (Code ctx ms) r))
-  (let-match many ms (Cons _ m rest) (else (CValues _ ms cs pk)))
-  (let-match many m (Many) (else (CValues _ ms cs pk)))
-  (let-match many rest (Nil _) (else (CValues _ ms cs pk)))
-  (let-match many cs (Cons _ code more)
-    (else (CValues _ ms cs pk)))
-  (match many more _ ((Nil _) code) (else (CValues _ ms cs pk))))
+(def-fns _ $ (many unwrapped : (erased (List $ List $ Nat) ctx) (many (Code ctx many-one) c) -> (many (Code ctx many-one) r))
+  (let-match many c (CValues _ _ cs _) (else c))
+  (let-match many cs (Cons _ x more) (else c))
+  (match many more _ ((Nil _) x) (else c)))
 
 (def-fns _
   ((many norm : (erased (List $ List $ Nat) from) (erased (List $ List $ Nat) ctx) (many (List $ Multiplicity) ms) (subterm many (Code from ms) c) (many (Ren from ctx) ren) -> (many (Code ctx ms) r))
@@ -3854,7 +3855,7 @@
       ((CErased _ ms2) (CErased _ ms2))
       ((CValues _ ms2 cs pk)
         (let ((many cs2) (erased lk)) $ notail $ norm-list _ _ cs ren)
-        (normal-values _ ms2 cs2 $ picked-along _ _ _ _ _ pk lk))
+        (CValues _ ms2 cs2 $ picked-along _ _ _ _ _ pk lk))
       ((CApp _ ms2 f as cc)
         (let ((many as2) (erased _)) $ notail $ norm-list _ _ as ren)
         (CApp _ ms2 (notail $ norm _ _ many-one f ren) as2 cc))
@@ -3914,7 +3915,7 @@
   ((many norm-list : (erased (List $ List $ Nat) from) (erased (List $ List $ Nat) ctx) (subterm many (List $ Code from many-one) cs) (many (Ren from ctx) ren) -> (many (List $ Code ctx many-one) r) (erased (Lockstep (Code from many-one) (Code ctx many-one) cs r) lock))
     (let-match many cs (Cons _ c rest) ((Nil _) (values (Nil _) (LsNil _ _))))
     (let ((many r) (erased p)) $ notail $ norm-list _ _ rest ren)
-    (let ((many c2)) $ notail $ norm _ _ many-one c ren)
+    (let ((many c2)) $ unwrapped _ $ notail $ norm _ _ many-one c ren)
     (values (Cons _ c2 r) (LsCons _ _ c c2 rest r p)))
 
   ((many norm-slots : (erased (List $ List $ Nat) from) (erased (List $ List $ Nat) ctx) (subterm many (List $ Pair (Nat) $ Code from many-one) slots) (many (Ren from ctx) ren) -> (many (List $ Pair (Nat) $ Code ctx many-one) r))

@@ -5,19 +5,16 @@ type piece = Lit of string | Hole of hole
 type key = Match of string | Build of string * int | Fn of string
 
 let hole h =
-  let n = String.length h in
-  let num s = int_of_string_opt s in
-  let rest = if n > 1 then String.sub h 1 (n - 1) else "" in
+  let bad () = failwith ("malformed template hole {" ^ h ^ "}") in
+  let rest = String.sub h 1 (String.length h - 1) in
+  let num () = match int_of_string_opt rest with Some k -> k | None -> bad () in
   match h.[0] with
-  | 's' when h = "s" -> Scrut
-  | 'b' when num rest <> None -> Body (Option.get (num rest))
-  | 'a' when num rest <> None -> Arg (Option.get (num rest))
-  | 't' when num rest <> None -> Temp (Option.get (num rest))
-  | 'f' -> (
-      match List.map num (String.split_on_char '.' rest) with
-      | [ Some i; Some j ] -> Field (i, j)
-      | _ -> failwith ("malformed template hole {" ^ h ^ "}"))
-  | _ -> failwith ("malformed template hole {" ^ h ^ "}")
+  | 's' when rest = "" -> Scrut
+  | 'b' -> Body (num ())
+  | 'a' -> Arg (num ())
+  | 't' -> Temp (num ())
+  | 'f' -> (match List.map int_of_string_opt (String.split_on_char '.' rest) with [ Some i; Some j ] -> Field (i, j) | _ -> bad ())
+  | _ -> bad ()
 
 let pieces text =
   let n = String.length text in
@@ -55,9 +52,10 @@ let find key = List.assoc_opt key (Lazy.force table)
 
 let outcomes ps = List.exists (function Hole (Body _) -> true | _ -> false) ps
 
+let count ps h = List.length (List.filter (( = ) (Hole h)) ps)
+
 let reads what noun n ps =
-  let count h = List.length (List.filter (( = ) (Hole h)) ps) in
-  for j = 0 to n - 1 do if count (Arg j) = 0 then Printf.ksprintf failwith "%s must read {a%d}" what j done;
+  for j = 0 to n - 1 do if count ps (Arg j) = 0 then Printf.ksprintf failwith "%s must read {a%d}" what j done;
   List.iter
     (function
       | Hole (Arg j) when j >= n -> Printf.ksprintf failwith "%s reads {a%d}, beyond its %s" what j noun
@@ -70,7 +68,7 @@ let reads what noun n ps =
    nothing beyond the shape. *)
 let arms what ns ~every ps =
   let err fmt = Printf.ksprintf failwith fmt in
-  let count h = List.length (List.filter (( = ) (Hole h)) ps) in
+  let count = count ps in
   let arity i = if i < List.length ns then List.nth ns i else err "%s names constructor %d, which it has not" what i in
   List.iteri
     (fun i n ->
@@ -103,7 +101,7 @@ let check_fn name n decides =
       | _ -> reads what "arguments" n ps)
     (find (Fn name))
 
-let fill ps ~scrut ~temp ~field ~body ~arg =
+let fill ?(scrut = fun () -> assert false) ?(arg = fun _ -> assert false) ~temp ~field ~body ps =
   String.concat ""
     (List.map
        (function
