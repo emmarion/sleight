@@ -1397,10 +1397,10 @@ call sites; the rest below is the session's.
      bindings and to take tens of seconds per 100000 statements, and one
      allocator per distinct byte string to overflow ocamlopt's stack at
      40000 of them; a string literal seems to compile in time independent
-     of its length. `lib/extract.ml` writes equal strings, and equal
+     of its length. Both emitters seem to write equal strings, and equal
      numbers, as one entry, both being immutable, and each byte string
-     as an entry of its own; `self/emit.sl` writes one entry per block of
-     the store. `lib/extract.ml` walks a value with an explicit worklist
+     as an entry of its own; `self/emit.sl` otherwise writes one entry
+     per block of the store. `lib/extract.ml` walks a value with an explicit worklist
      and finds a value it has met through an `Ffi_core.slots` table, keyed
      by address, which seems to keep the walk of a long self-similar value
      linear. `self/emit.sl` names an entry in OCaml only where code, a
