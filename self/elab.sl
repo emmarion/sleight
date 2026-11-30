@@ -646,14 +646,12 @@
 (def-fns _ $ (many callee-written : (many (Callee) c) -> (many (Maybe $ Name) w))
   (match many c _ ((CalleeHead _ head _ _) (raw-atom head)) (else (None _))))
 
-(def-fns _ $ (many describe : (many (Env) env) (many (Syn) head) (many (Term) h) (many (Term) hty) -> (many (Callee) c))
-  (CalleeHead env (match many (computed-raw env head) (((Syn) _)) ((BTrue) (RList (raw-pos head) $ Nil _)) ((BFalse) head)) h hty))
-
 (def-fns _ $ (many callee-view : (many (Callee) c) ->
     (many (String) subject) (many (Bool) apposed) (many (List $ Pair (Loc) $ String) notes) (many (Bool) marked) (many (Bool) fields) (many (String) noun))
-  (let-match many c (CalleeHead env head h hty)
+  (let-match many c (CalleeHead env head0 h hty)
     ((CalleeWrap env form cid) (values (str-cat (say env $ str-cat3 "`" form "` of ") $ qshown env cid) (BFalse) (declared-as env cid) (BTrue) (BTrue) "more argument"))
     ((CalleeForm env name) (values (tick $ spell env name) (BFalse) (Nil _) (BTrue) (BFalse) "argument")))
+  (let ((many head)) $ match many (computed-raw env head0) (((Syn) _)) ((BTrue) (RList (raw-pos head0) $ Nil _)) ((BFalse) head0))
   (let ((many ty)) $ canon-env env hty)
   (let ((many kind)) $ kind-name env ty)
   (let ((many fields)) $ match many ty (((Bool) _)) ((TFn _ _ _ _) (BFalse)) (else (BTrue)))
@@ -3089,11 +3087,11 @@
   (let ((many env2)) $ match many rest (((Env) _)) ((Nil _) env) ((Cons _ r _) (binder-at env ppos r "a cell binder")))
   (values (field-names-checked env2 ordinary) ordinary (match many rest (((Maybe $ Syn) _)) ((Nil _) (None _)) ((Cons _ r _) (Some _ r)))))
 
-(def-fns _ $ (many pattern-cell-option : (many (Env) env) (many (Multiplicity) mult) (many (Res) scrut) (many (Nat) c) (many (List $ Nat) fids) (many (Bool) extra) (many (Maybe $ Syn) name) -> (many (Env) out) (many (Maybe $ Nat) cell))
+(def-fns _ $ (many pattern-cell-option : (many (Env) env) (many (Bool) forwards) (many (Multiplicity) mult) (many (Res) scrut) (many (Nat) c) (many (List $ Nat) fids) (many (Bool) extra) (many (Maybe $ Syn) name) -> (many (Env) out) (many (Maybe $ Nat) cell))
   (let-match many extra (BTrue) ((BFalse) (values env (None _))))
   (let-match many name (Some _ _) ((None _) (values env (None _))))
   (let ((many env1) (many id)) (pattern-cell env mult scrut c fids name))
-  (let ((many env2)) (match many (res-term scrut) (((Env) _)) ((TVar x) (forward-state env1 id x)) (else env1)))
+  (let ((many env2)) (match many (res-term scrut) (((Env) _)) ((TVar x) (match many forwards (((Env) _)) ((BTrue) (forward-state env1 id x $ BTrue)) ((BFalse) env1))) (else env1)))
   (values env2 (Some _ id)))
 
 
@@ -4737,7 +4735,7 @@
     (let-match many u (UOk env11)
       ((UContra msg) (values (match many (env-failed env10) (((Env) _)) ((BTrue) env10) ((BFalse) (env-error env10 $ str-cat3 "internal: the verified value contradicts the facts in force (" (clash-str env10 msg) ")"))) $ SNone _)))
     (let ((many env12)) (match many (ctor-of env11 c) (((Env) _)) ((None _) env11) ((Some _ ct) (env-set-fields env11 x ct fids mults))))
-    (let ((many env13) (many _)) (pattern-cell-option env12 mode (res-of env12 x) c fids extra cellname))
+    (let ((many env13) (many _)) (pattern-cell-option env12 (BTrue) mode (res-of env12 x) c fids extra cellname))
     (values env13 $ SNone _))
 
 ; Every function recurses on a raw it elaborates: the first subterm parameter is that raw or list, a later
