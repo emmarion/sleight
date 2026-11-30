@@ -1110,7 +1110,7 @@ and elab_tele env ?(places = false) ?(ctor = false) ?(subterm = false) ?(ids = [
    to its meta. [result] is the application's result telescope over the parameters' metas, unified with
    [expect] eagerly, where a `_` is present, before any argument is read, and again, reporting the mismatch,
    when a `_` would otherwise stay unsolved at the closing paren; every `_` is solved by then or refused. *)
-and check_args env loc ~callee:c ?(what = "argument") ?expect ?(result = fun _ -> []) ?(pos = Erased) ?(boundary = true) ?(bind_args = false) ?(ctor = false) ?(named = []) ?(frames = []) tele args elab =
+and check_args env loc ~callee:c ?(what = "argument") ?expect ?(result = fun _ -> []) ?(pos = Erased) ?(boundary = true) ?(bind_args = false) ?(named = []) ?(slotted = []) ?(frames = []) tele args elab =
   if List.length tele <> List.length args then count_error env loc c what tele (List.length args);
   let ats = List.mapi (fun i a -> if wild a then Env.at_frame (Option.join (List.nth_opt frames i)) (Reader.loc a) else Reader.nowhere) args in
   let env, metas = open_tele env ~meta:true ~names:(anon tele) ~ats ~mults:(List.map (fun _ -> Erased) tele) tele in
@@ -1140,7 +1140,7 @@ and check_args env loc ~callee:c ?(what = "argument") ?expect ?(result = fun _ -
                   let x, env = bind env ~holes:true ~word:true ~temporary:true None r.erasure (ran_state env r.erasure code) r.ty ~rule:r.term in
                   let env = if env.run_pos then env else { env with pending = (x, code) :: env.pending } in
                   (placed env x r.place, { r with term = Var x; place = Some (slot_of x) }, V.CVar x))
-            else if bind_args && not ctor && List.mem i named && (match r.term with Var _ -> false | _ -> true) then
+            else if bind_args && (List.mem i named || List.mem i slotted) && (match r.term with Var _ -> false | _ -> true) then
               let x, env = bind env ~holes:true ~temporary:true None r.erasure (ran_state env r.erasure code) r.ty ~rule:r.term in
               (placed env x r.place, { r with term = Var x; place = Some (slot_of x) }, code)
             else (env, r, code)
@@ -1180,7 +1180,7 @@ and solve_tele ~strict env loc expect result =
    open past its paren for the arguments after it, or the position, to solve. *)
 and elab_term_args env loc ~callee ?what ?expect ?frames tele ret args =
   let env, acc, _ =
-    check_args env loc ~callee ?what ?expect ~result:(ctor_result ret) ~boundary:false ~bind_args:true ~ctor:true ?frames tele args (fun env _ a expect ->
+    check_args env loc ~callee ?what ?expect ~result:(ctor_result ret) ~boundary:false ?frames tele args (fun env _ a expect ->
         let env, t = elab_term ?expect env a in
         (env, term_res env (Reader.loc a) t, V.CErased))
   in
@@ -1395,7 +1395,7 @@ and elab_form ?sink ~final demand cc expect_tele env expect raw =
               let pos = demanded env demand pos ret in
               if pos <> Erased then warn_use env (loc head) "application of" h.term;
               let env = match h.term with Var x -> use env l (under pos Many) x | _ -> env in
-              let env, acc, codes = check_args env l ~callee:(callee pos) ~bind_args:true ~ctor:true ?expect:expect_tele ~result:(ctor_result h.term) ~pos ~boundary:false ~frames tele args elab_arg in
+              let env, acc, codes = check_args env l ~callee:(callee pos) ~bind_args:true ?expect:expect_tele ~result:(ctor_result h.term) ~pos ~boundary:false ~frames tele args elab_arg in
               let ctor = match canon env h.term with Var c -> c | _ -> -1 in
               let env, tag = if ctor >= 0 then tagged_at env ctor else (env, None) in
               let code = if pos = Erased then V.CErased else match tag with Some (w, _) -> V.CConst w | None -> if newtype_of env ctor <> None then List.hd codes else V.CApp (hcode, codes, V.Ctor) in
@@ -1637,18 +1637,23 @@ and elab_special ?sink ?final demand tele env expect l sp args =
   | Sp.CellMatch, _ -> elab_cell_match ~demand tele env expect l args
   | Sp.At, [ m; List (_, head :: args) ] ->
       let m = mult_or env l m in
+      let env, args, splices = spliced_framed env (unframed args) in
+      let frames, args = List.split args in
+      Env.with_splices l splices @@ fun () ->
       let env, h, hcode = elab_head env (if m = Erased then Erased else pos) l head in
       let hty = canon env h.ty in
       let desc = describe env pos head h.term hty in
       let taken want = if m <> want then error_in env l "the head %s : %s is taken at %s here; write %s" (qshow env h.term) (qshow env hty) (tick (speller env (mult_name want))) (tick (Printf.sprintf "(%s %s (...))" (speller env (Sp.name Sp.At)) (speller env (mult_name want)))) in
       let env,rs,code = match hty with
-       | Cell (c, slots) -> taken pos; elab_cell_invoke ~full:true env expect l desc h hcode c slots args
-       | UniqueFn (lv, params, rets) -> taken Unique; elab_call ~unique:true ~assert_at:true ?sink ~demand V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
-       | Fn (lv, params, rets) -> taken Erased; elab_call ~assert_at:true ?sink ~demand V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
+       | Cell (c, slots) -> taken pos; elab_cell_invoke ~full:true ~frames env expect l desc h hcode c slots args
+       | UniqueFn (lv, params, rets) -> taken Unique; elab_call ~unique:true ~assert_at:true ?sink ~demand ~frames V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
+       | Fn (lv, params, rets) -> taken Erased; elab_call ~assert_at:true ?sink ~demand ~frames V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
        | _ -> error_in env l "`at` wraps a `Cell` invocation or a call, and %s : %s is neither" (qshow env h.term) (qshow env h.ty) in
       (env,rs,code)
   | Sp.At, [ List _ ] -> error_in env l "`at` around a call or a `Cell` invocation names the multiplicity its head is taken at: `(at erased (f ...))` for an `Fn`, `(at unique (k ...))` for a `UniqueFn`, and the position's for a `Cell`"
   | Sp.Share, [ a ] ->
+      let env, a, frame = expand_one (!settle_head Unique) env a in
+      Env.with_frame frame @@ fun () ->
       if pos = Erased then error_in env l "`share` in an erased position";
       let env, r, code = match a with
         | Atom (al, _) | Handle (al, _, _, _, _) | Nat (al, _) | Char (al, _) | Str (al, _) ->
@@ -1827,11 +1832,11 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       if not (has_call code) then error l "%s marks a function call, not %s" (tick (speller env (Sp.name sp))) (tick (Reader.show call));
       (env, ress, code)
   | Sp.MatchableOf, _ ->
-      let x = match fetched env l sp args with _, Var x -> x | _ -> assert false in
+      let env, x = match fetched env l sp args with env, Var x -> (env, x) | _ -> assert false in
       let e = entry env x in
       let notes = if Reader.placed e.at then [ (e.at, respell env "the `open-adt` is here") ] else [] in
       produced env notes (sprintf_in env "opened `%s` by an `open-adt`" (speller env (mult_name e.mult))) (type_of env x) e.mult;
-      (env, [ res_of env x ], matchable_code env m x)
+      (use env l (demanded env demand m (type_of env x)) x, [ res_of env x ], matchable_code env m x)
   | Sp.OpenAbsurd, [ e; ann ] ->
       open_contradicts env l e;
       let env, ann_tele, _ = result_tele ~demand tele env expect l ann in
@@ -2013,17 +2018,18 @@ and elab_cell_invoke ?(full = false) ?(frames = []) env expect l callee h hcode 
   let env = match h.term with Var x -> use env l pos x | _ -> env in
   let marked = cell_marks env l ~skip:true (if frames = [] then unframed args else List.combine frames args) in
   let frames, raw = List.split (List.map snd marked) in
-  let env, acc, codes = check_args env l ~callee ~bind_args:true ~ctor:true ~result:(ctor_result (Var c)) ~pos ~boundary:false ~frames params raw elab_arg in
+  let omits mark = full || mark = `Skip in
+  let slotted = List.concat (List.mapi (fun i (mark, _) -> if omits mark then [ i ] else []) marked) in
+  let env, acc, codes = check_args env l ~callee ~bind_args:true ~slotted ~result:(ctor_result (Var c)) ~pos ~boundary:false ~frames params raw elab_arg in
   let env, _, writes = List.fold_left2 (fun (env, i, writes) ((e : entry), t) (mark, _) ->
     if e.mult = Erased then ((match mark with `Store -> () | m -> error_in env l "`%s` cannot mark an erased argument" (mark_name m)); (env, i, writes)) else
-    let skip = match mark with `Skip -> true | _ -> false in
     let same = same_slot env (List.nth slots i) (SlotOf t) in
-    if (full || skip) && not same then error_in env l "`at` argument %d is not in its slot's location class" (i+1);
+    if omits mark && not same then error_in env l "`at` argument %d is not in its slot's location class" (i+1);
     let env, imm = match mark with
       | `Imm _ when full -> error_in env l "`imm` marks a store, and an `at`-wrapped invocation performs none"
       | `Imm p -> (imm_proofs env l p (List.nth slots i) (SlotOf t), true)
       | _ -> (env, false) in
-    (env, i+1, if full || skip then writes else (i, imm, List.nth codes i) :: writes)) (env, 0, []) (List.combine params (List.rev acc)) marked in
+    (env, i+1, if omits mark then writes else (i, imm, List.nth codes i) :: writes)) (env, 0, []) (List.combine params (List.rev acc)) marked in
   let copies = shared && writes <> [] in
   let code = if pos = Erased then V.CErased else if copies then V.CCellCopy (ct, hcode, List.rev writes) else if writes = [] then hcode else V.CCellWrite (ct, hcode, List.rev writes) in
   (env, [{term = App (Var c, List.rev acc); ty = instantiate acc ret; erasure = pos; place = if copies then None else h.place}], code)
@@ -2595,7 +2601,7 @@ and elab_def_fns ?(unique = false) spos env l args =
         | List (_, List (fl, m :: rest) :: body) -> (
             let mult = written ~noun:" function" env spos fl (if unique then "def-unique" else "def-fns") (mult_or env fl m) in
             let marks, rest = def_marks env fl [ Sp.Absurd; Sp.Extern; Sp.At ] rest in
-            let delegates, rest = match rest with n :: a :: f :: rest when is_special env a Sp.At -> (Some (named env (loc f) "a function name" f), n :: rest) | _ -> (None, rest) in
+            let delegates, rest = match rest with n :: a :: f :: rest when is_special env a Sp.At -> let b = reference env (loc f) f "a function name" in (Some (b, named_of env (loc f) "a function name" b), n :: rest) | _ -> (None, rest) in
             match rest with
             | n :: colon :: sg when is_special env colon Sp.Colon ->
                 let ps, rs = split_arrow env fl sg in
@@ -2621,10 +2627,10 @@ and elab_def_fns ?(unique = false) spos env l args =
         let env = if not atfn then env else let p, env = witness env (proof_type Prelude.atfn [ ty; Var x ]) in merge_opens (forcing (opens_add env p)) in
         let env = match delegates with
           | None -> env
-          | Some f ->
+          | Some (b, f) ->
               let fty = infer env fl (Var f) in
               (match canon env fty with Fn _ | UniqueFn _ -> () | t -> error_in env fl "%s is declared `at` %s, which is not a function: it has type %s" (tick (spell_binder name)) (qname env f) (qshow env t));
-              snd (witness (placed env x (Some (slot_of f))) (proof_type Prelude.delegate [ sharing_of_fn env ty; ty; Var x; sharing_of_fn env fty; fty; Var f ])) in
+              snd (witness (placed env x (Some (slot_of b))) (proof_type Prelude.delegate [ sharing_of_fn env ty; ty; Var x; sharing_of_fn env fty; fty; Var f ])) in
         (env, (x, h))) env fns in
       let fids, headers = List.split fids_headers in
       let define x (fl, name, mult, absurd, (impl, extern, atfn, delegates), ty, sig_ids, body) =
@@ -2654,10 +2660,10 @@ and elab_def_fns ?(unique = false) spos env l args =
         (match delegates, delegated with
          | None, None -> ()
          | None, Some callee -> error_in env fl "%s delegates to %s, so its header must name the callee: write `at` and the callee after the name" (tick (spell_binder name)) (qshow envb callee)
-         | Some f, Some callee ->
+         | Some (b, f), Some callee ->
              if not (equal (canon envb callee) (Var f)) then error_in env fl "%s is declared `at` %s but delegates to %s" (tick (spell_binder name)) (qname env f) (qshow envb callee);
-             Hashtbl.replace V.aliases x (V.resolve f)
-         | Some f, None -> error_in env fl "%s is declared `at` %s but its body is not a `delegate` call" (tick (spell_binder name)) (qname env f));
+             Hashtbl.replace V.aliases x (V.resolve b)
+         | Some (_, f), None -> error_in env fl "%s is declared `at` %s but its body is not a `delegate` call" (tick (spell_binder name)) (qname env f));
         (* an at-function's body erases to nothing and is never run through the proof; what remains is the
            dummy a first-class call without the proof reaches (section 39) *)
         if atfn && not absurd && not (erases_to_nothing code) then error_in env fl "the body of at-function %s does not erase to nothing, or to a reordering of variables: it stores, allocates or calls" (tick (spell_binder name));

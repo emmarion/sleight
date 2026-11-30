@@ -1173,11 +1173,14 @@
   (values env4 y $ TApp (TVar cid) $ Cons _ (TApp (TVar mid) $ Nil _) $ Cons _ (minted-type env4 y) $ Cons _ (minted-is y) $ Nil _))
 
 ; A name read through its alias (section 8), which must resolve to a variable.
+(def-fns _ $ (many named-of : (many (Env) env) (many (Nat) x) (many (String) what) -> (many (Env) r) (many (Nat) y))
+  (match many (canon-env env $ TVar x) _
+    ((TVar y) (values env y))
+    ((TBound _) (values env x)) ((TErr _) (values env x)) (else (values (env-error env $ str-cat3 (qshow env $ TVar x) " is not " what) x))))
+
 (def-fns _ $ (many named : (many (Env) env) (many (Syn) raw) (many (String) what) -> (many (Env) r) (many (Nat) x))
   (let ((many env2) (many x)) $ var-of-raw env raw what)
-  (match many (canon-env env2 $ TVar x) _
-    ((TVar y) (values env2 y))
-    ((TBound _) (values env2 x)) ((TErr _) (values env2 x)) (else (values (env-error env2 $ str-cat3 (qshow env2 $ TVar x) " is not " what) x))))
+  (named-of env2 x what))
 
 
 ; ---- Source telescopes (section 3), with erased proofs placing every raw they hold inside the raw list it
@@ -3184,6 +3187,14 @@
   (let ((many env2) (many args) (many marks)) (notail $ cell-marks _ rest env1 skip (None _)))
   (values env2 (Cons _ item args) (Cons _ mark marks)))
 
+(def-fns _ $ (many cell-omits : (many (Bool) full) (many (CellMark) mark) -> (many (Bool) r))
+  (or full $ match many mark (((Bool) _)) ((CMSkip) (BTrue)) (else (BFalse))))
+
+(def-fns _ $ (many omitted-args : (many (Bool) full) (subterm many (List $ CellMark) marks) (many (Nat) i) -> (many (List $ Nat) r))
+  (let-match many marks (Cons _ mark rest) ((Nil _) (Nil _)))
+  (let ((many more)) $ notail $ omitted-args full rest $ Succ i)
+  (match many (cell-omits full mark) _ ((BTrue) (Cons _ i more)) ((BFalse) more)))
+
 (def-fns _ $ (many cell-invoke-writes : (many (Env) env) (many (List $ List $ Nat) ctx) (many (Bool) full)
     (subterm many (List $ Entry) params) (many (List $ Term) terms) (many (List $ CellMark) marks)
     (many (List $ Term) slots) (many (Nat) index) -> (many (Env) env2) (many (List $ Pair (Nat) $ Code ctx many-one) writes)
@@ -3200,7 +3211,7 @@
       (let ((many slot) (many ss)) (match many slots (((Term) _) ((List $ Term) xs))
         ((Nil _) (values (TErr "missing slot") (Nil _))) ((Cons _ x xs) (values x xs))))
       (let ((many same)) (equal-env env slot $ TSlotOf term))
-      (let ((many omit)) $ or full $ match many mark (((Bool) _)) ((CMSkip) (BTrue)) (else (BFalse)))
+      (let ((many omit)) $ cell-omits full mark)
       (let ((many env1)) (refuse-when env (and omit (not same))
         (str-cat3 "`at` argument " (nat-str (Succ index)) " is not in its slot's location class")))
       (let ((many env2) (many immediate) (many due)) $ match many mark (((Env) _) ((Bool) _) ((List $ Pair (Syn) (Term)) _))
@@ -3517,7 +3528,7 @@
 (def-adts
   ((Header : ((Syn) f) -> Type)
     enum
-    (many MkHeader : (erased (Syn) f) (many (Spot) site) (many (Maybe $ Name) name) (many (Multiplicity) mult) (many (Bool) is-unique) (many (Bool) is-absurd) (many (Bool) is-extern) (many (Bool) is-at) (many (Maybe $ Nat) delegates) (many (Maybe $ Impl) impl) (many (List $ Entry) params) (many (List $ Entry) rets) (many (List $ Nat) sig-ids) (many (List $ Syn) body) (erased (Subterm (List $ Syn) body (Syn) f) p) -> (Header f)))
+    (many MkHeader : (erased (Syn) f) (many (Spot) site) (many (Maybe $ Name) name) (many (Multiplicity) mult) (many (Bool) is-unique) (many (Bool) is-absurd) (many (Bool) is-extern) (many (Bool) is-at) (many (Maybe $ Pair (Nat) (Nat)) delegates) (many (Maybe $ Impl) impl) (many (List $ Entry) params) (many (List $ Entry) rets) (many (List $ Nat) sig-ids) (many (List $ Syn) body) (erased (Subterm (List $ Syn) body (Syn) f) p) -> (Header f)))
   ((Headers : ((List $ Syn) fns) -> Type)
     enum
     (many HStop : (erased (List $ Syn) fns) -> (Headers fns))
@@ -3572,8 +3583,9 @@
   (let ((many env3))
     (match many delegates (((Env) _))
       ((None _) env2)
-      ((Some _ df)
-        (let ((many env2p)) $ env-place-at env2 x $ slot-atom df)
+      ((Some _ dp)
+        (let-match many dp (MkPair _ _ db df))
+        (let ((many env2p)) $ env-place-at env2 x $ slot-atom db)
         (let ((many fty)) $ type-of env2p df)
         (let ((many env2f)) $ match many (canon-env env2p fty) (((Env) _))
           ((TFn _ _ _ _) env2p)

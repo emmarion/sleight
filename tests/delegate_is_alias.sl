@@ -1,0 +1,13 @@
+; expect: 4
+(def-lvl L)
+(def-fns L $ (many inc : (many (Nat) n) -> (many (Nat) m)) (Succ n))
+(def-lvl N)
+(let ((erased pln)) (prove-predates L N))
+(def-lvl M)
+(let ((erased pnm)) (prove-predates N M))
+(def-fns M $ (many run : (erased (Fn L (many (Nat) n) -> (many (Nat) m)) f1)
+                         (many f1 is f2) (many (Nat) x) -> (many (Nat) r))
+  (def-fns N $ (many g at f2 : (many (Nat) n) -> (many (Nat) m)) (delegate (f2 n)))
+  (let ((erased (Eq (Slot) (slot-of g) (slot-of f2)) _)) (Refl _ _))
+  (g x))
+(run inc inc 3)
