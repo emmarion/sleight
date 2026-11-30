@@ -1,7 +1,7 @@
 (* Runs every tests/*.sl. Directives are comment lines, read wherever in the file they sit; one that names
    a line of the test itself is written at the end, so that adding it does not move the lines it names.
    "; needs: a b" runs tests/a.sl and tests/b.sl first in the same scope;
-   "; expect: text" requires that printed line; "; error: text" requires a failure mentioning text;
+   "; expect: text" requires that printed line, "<**>" in it matching any run of characters; "; error: text" requires a failure mentioning text;
    "; stdin: text" lines, joined by newlines, are the input a program reads; "; args: a b" its arguments;
    "; env: NAME=value" a variable in its environment, which holds those alone;
    "; confine-read: path" and "; confine-write: path", one path each, what its file requests start confined to,
@@ -42,6 +42,22 @@ let directive src key =
 let preloaded = lazy (Builtin.load ())
 let ocamlfind = lazy (Sys.command "ocamlfind ocamlopt -version > /dev/null 2>&1" = 0)
 
+let at s i p = i + String.length p <= String.length s && String.sub s i (String.length p) = p
+let rec parts pat i j =
+  if j >= String.length pat then [ String.sub pat i (j - i) ]
+  else if at pat j "<**>" then String.sub pat i (j - i) :: parts pat (j + 4) (j + 4)
+  else parts pat i (j + 1)
+let glob pat line =
+  let n = String.length line in
+  let rec go i = function
+    | [] -> i = n
+    | p :: rest -> List.exists (fun j -> at line j p && go (j + String.length p) rest) (List.init (n - i + 1) (( + ) i))
+  in
+  match parts pat 0 0 with first :: rest -> at line 0 first && go (String.length first) rest | [] -> false
+let globbed want got =
+  let w = String.split_on_char '\n' want and g = String.split_on_char '\n' got in
+  List.compare_lengths w g = 0 && List.for_all2 glob w g
+
 let report out err code expect stderr exit =
   Printf.sprintf "printed:\n%sstderr:\n%sexit %d\nexpected:\n%sstderr:\n%sexit %d" out err code expect stderr exit
 
@@ -71,7 +87,7 @@ let extracted name externs templates source limit input args envs expect stderr 
                  base (String.concat " " (List.map Filename.quote args)) base base base)
           in
           let out = read (base ^ ".out") and err = read (base ^ ".err") in
-          if out = expect && err = stderr && code = exit then None else Some ("extracted program " ^ report out err code expect stderr exit))
+          if globbed expect out && err = stderr && code = exit then None else Some ("extracted program " ^ report out err code expect stderr exit))
 
 (* Every test runs with the FFI's implementations and again with them stripped (section 42's invariant). *)
 let rec run_test name =
@@ -155,20 +171,6 @@ and run_mode name externs src flags =
       Ok (sources, Buffer.contents printed)
     with e -> (match Program.explain (label name) e with Some m -> Error m | None -> raise e)
   in
-  let at s i p = i + String.length p <= String.length s && String.sub s i (String.length p) = p in
-  let rec parts pat i j =
-    if j >= String.length pat then [ String.sub pat i (j - i) ]
-    else if at pat j "<**>" then String.sub pat i (j - i) :: parts pat (j + 4) (j + 4)
-    else parts pat i (j + 1)
-  in
-  let glob pat line =
-    let n = String.length line in
-    let rec go i = function
-      | [] -> i = n
-      | p :: rest -> List.exists (fun j -> at line j p && go (j + String.length p) rest) (List.init (n - i + 1) (( + ) i))
-    in
-    match parts pat 0 0 with first :: rest -> at line 0 first && go (String.length first) rest | [] -> false
-  in
   let contains msg needle = List.exists (glob ("<**>" ^ needle ^ "<**>")) (String.split_on_char '\n' msg) in
   let lines key = String.concat "" (List.map (fun s -> s ^ "\n") (directive src key)) in
   let expect = lines "expect" and stderr = lines "stderr" in
@@ -183,8 +185,8 @@ and run_mode name externs src flags =
   match outcome with
   | _ when Buffer.length library > 0 -> Some ("a file it needs from outside tests/ warns:\n" ^ Buffer.contents library)
   | _ when mismatched_warnings <> None -> mismatched_warnings
-  | Ok (_, out) when goal && failures = [] && out = expect && Buffer.contents errors = stderr -> None
-  | Ok (sources, out) when failures = [] && out = expect && Buffer.contents errors = stderr && !code = exit ->
+  | Ok (_, out) when goal && failures = [] && globbed expect out && Buffer.contents errors = stderr -> None
+  | Ok (sources, out) when failures = [] && globbed expect out && Buffer.contents errors = stderr && !code = exit ->
       (* With the FFI the program is extracted twice, through the extern templates and through the views alone. *)
       let limit = directive src "extract-bytes-at-most" in
       (match extracted name externs true (List.assoc true sources) limit input args envs expect stderr exit with

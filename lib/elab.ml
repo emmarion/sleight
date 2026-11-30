@@ -763,27 +763,30 @@ let ctor_fields env loc c ty =
   let env' = merge_opens (unify_force (forcing env') (instantiate (List.rev_map (fun x -> Var x) fids) ret) ty) in
   (env', List.map (fun x -> ((entry env' x).mult, type_of env' x)) fids)
 
-let rec show_value env loc ty v =
+let rec shown env loc ty v : Ffi_core.shown =
+  let hole = Ffi_core.Leaf "_" in
   try
     let ty = canon env ty in
-    if equal ty Prelude.slot_term || (match ty with Cell _ -> true | _ -> false) then "_"
-    else if nullary env "Nat" ty then Literal.spell (Literal.Numeral (nat_z env loc v))
-    else if nullary env "Char" ty then Literal.spell (Literal.Char (nat_byte env loc v))
-    else if nullary env "String" ty then Literal.spell (Literal.Str (str_host env loc v))
+    if equal ty Prelude.slot_term || (match ty with Cell _ -> true | _ -> false) then hole
+    else if nullary env "Nat" ty then Leaf (Literal.spell (Literal.Numeral (nat_z env loc v)))
+    else if nullary env "Char" ty then Leaf (Literal.spell (Literal.Char (nat_byte env loc v)))
+    else if nullary env "String" ty then Leaf (Literal.spell (Literal.Str (str_host env loc v)))
     else
       match shown_ctor env loc ty v with
-      | None -> "_"
+      | None -> hole
       | Some (c, ct) ->
           let env', specs = ctor_fields env loc c ty in
           let _, fs = V.destruct ct v in
           (* an erased field has no word, so it takes none from the destructure *)
           let rec args specs fs = match specs, fs with
             | [], _ -> []
-            | (Erased, _) :: rest, fs | _ :: rest, ([] as fs) -> "_" :: args rest fs
-            | (_, t) :: rest, f :: fs -> show_value env' loc t f :: args rest fs
+            | (Erased, _) :: rest, fs | _ :: rest, ([] as fs) -> (fun () -> hole) :: args rest fs
+            | (_, t) :: rest, f :: fs -> (fun () -> shown env' loc t f) :: args rest fs
           in
-          Ffi_core.show_app ct.V.cname (args specs fs)
-  with Contradiction _ | Error _ | Not_found | Invalid_argument _ -> "_"
+          Node (ct.V.cname, args specs fs)
+  with Contradiction _ | Error _ | Not_found | Invalid_argument _ -> hole
+
+let show_value env loc ty v = Ffi_core.render (shown env loc ty v)
 
 
 let spread mults values =

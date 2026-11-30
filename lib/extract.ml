@@ -533,6 +533,8 @@ let literal_show cx ty =
   else if named "String" then Some (string_body ())
   else None
 
+let hole = "(Ffi_core.Leaf \"_\")"
+
 let rec show cx env ty =
   let ty = Env.canon env ty in
   let key = map_vars (fun _ t -> match t with Var x when not (IntMap.mem x cx.env.entries) -> Var (-1) | t -> t) 0 ty in
@@ -544,7 +546,7 @@ let rec show cx env ty =
       let named tid = try Elab.listed_ctors env Reader.nowhere tid with Env.Error _ -> [] in
       let adt_of tid = match named tid with (_, ct) :: _ -> List.find_opt (fun a -> a == ct.V.adt) cx.adts | [] -> None in
       (* one arm: the constructor's name over its fields, an erased one printing as `_` and taking no binder
-         (section 45). The shared Ffi_core.show_app joins them, so `$` reads the same here as in the
+         (section 45). The shared Ffi_core.render joins them, so `$` reads the same here as in the
          interpreter rather than being decided again. *)
       let branch tid a c =
         match Elab.listed_entry (named tid) c with None -> None | Some cid ->
@@ -554,7 +556,7 @@ let rec show cx env ty =
           let env' = Env.merge_opens (Env.unify_force (Env.forcing env') (instantiate (List.rev_map (fun x -> Var x) fids) ret) ty) in
           let rec args i acc = function
             | [] -> []
-            | ((_ : entry), x) :: rest when (Env.entry env' x).mult = Erased -> "\"_\"" :: args i ("\"_\"" :: acc) rest
+            | ((_ : entry), x) :: rest when (Env.entry env' x).mult = Erased -> Printf.sprintf "(fun () -> %s)" hole :: args i ("\"_\"" :: acc) rest
             | (e, x) :: rest ->
                 let word, i = match e.place with
                   | Some (SlotOf (Bound k)) -> (List.nth acc k, i)
@@ -567,31 +569,31 @@ let rec show cx env ty =
                             "!" ^ name
                         | Hypothetical -> "(to_any ())"), i)
                   | None -> (Printf.sprintf "f%d" i, i + 1) in
-                Printf.sprintf "%s %s" (show cx env' (Env.type_of env' x)) word :: args i (word :: acc) rest
+                Printf.sprintf "(fun () -> %s %s)" (show cx env' (Env.type_of env' x)) word :: args i (word :: acc) rest
           in
-          let text = Printf.sprintf "(Ffi_core.show_app %s [ %s ])" (quote c.V.cname) (concat "; " (args 0 [] (List.combine tele fids))) in
+          let text = Printf.sprintf "(Ffi_core.Node (%s, [ %s ]))" (quote c.V.cname) (concat "; " (args 0 [] (List.combine tele fids))) in
           ignore a;
           Some (c, fields c, text)
         with Env.Contradiction _ | Env.Error _ | Not_found -> None
       in
       (body :=
          match literal_show cx ty with
-         | Some text -> text
+         | Some text -> Printf.sprintf "(Ffi_core.Leaf %s)" text
          | None -> (
          match ty with
-         | Cell _ -> "\"_\""
-         | t when equal t Prelude.slot_term -> "\"_\""
+         | Cell _ -> hole
+         | t when equal t Prelude.slot_term -> hole
          | App (Var tid, _) -> (
              match adt_of tid with
-             | None -> "\"_\""
+             | None -> hole
              | Some a ->
                  (* the tag where there is one, else the sole non-phantom constructor; a union with several has
                     no way to choose and prints `_` (section 45) *)
                  let arms = if a.V.tagged then List.filter_map (branch tid a) a.V.ctors
                             else match a.V.ctors with [ c ] -> Option.to_list (branch tid a c) | _ -> [] in
-                 if arms = [] then "\"_\""
-                 else dispatch cx a (List.map (fun (c, _, _) -> c.V.index) arms) "v" arms (Some "\"_\""))
-         | _ -> "\"_\""));
+                 if arms = [] then hole
+                 else dispatch cx a (List.map (fun (c, _, _) -> c.V.index) arms) "v" arms (Some hole))
+         | _ -> hole));
       name
 
 (* The driver's operations on the prelude's values, each direct (lib/driver_core.ml); a String held as the
@@ -647,8 +649,8 @@ let item cx = function
             match kind with
             | Program.Main -> Printf.sprintf "run_main %s" e
             | Program -> Printf.sprintf "exit (run_program %s)" e
-            | Thunk t -> Printf.sprintf "print_final (%s ((of_any %s : unit -> Obj.t) ()))" (show cx cx.env t) e
-            | Plain -> Printf.sprintf "print_final (%s %s)" (show cx cx.env ty) e)
+            | Thunk t -> Printf.sprintf "print_final (Ffi_core.render (%s ((of_any %s : unit -> Obj.t) ())))" (show cx cx.env t) e
+            | Plain -> Printf.sprintf "print_final (Ffi_core.render (%s %s))" (show cx cx.env ty) e)
       in
       Buffer.add_string cx.actions (Printf.sprintf "let () = source := %s; %s\n" (quote path) text)
   | Env.Native (i, v, a) ->
@@ -659,7 +661,7 @@ let emit env items =
   let cx = collect env items in
   List.iter (item cx) items;
   let driver = if Program.prelude_opt env "Exit" = None then "let print_final = print_endline" else driver cx in
-  let shows = List.rev_map (fun (_, name, body) -> Printf.sprintf "%s (v : Obj.t) : string = %s" name !body) !(cx.shows) in
+  let shows = List.rev_map (fun (_, name, body) -> Printf.sprintf "%s (v : Obj.t) : Ffi_core.shown = %s" name !body) !(cx.shows) in
   let types = types cx in
   concat "\n"
     [ "[@@@warning \"-a\"]";

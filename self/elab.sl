@@ -4625,77 +4625,133 @@
   (let-match many found (Some _ info) ((None _) cid))
   (match many info _ ((MkMatchInfo _ _ cs _) (listed-in-ctors env cs cid))))
 
-; The constructor's name over its fields, without the outer parens: show-at hands those to its caller as the
-; Bool beside the rope, so a last argument that is an application takes `$` instead of its own pair (DESIGN 2).
-(def-fns _ $ (many ctor-body : (many (Ctor) ct) (many (List $ Rope) fields) -> (many (Rope) r))
-  (rjoin (Cons _ (RStr $ ctor-name ct) fields) " "))
-
 ; The sole non-phantom constructor, where a type has exactly one and so needs no tag (section 45).
 (def-fns _ $ (many lone-ctor : (many (Adt) adt) -> (many (Maybe $ Ctor) c))
   (let-match many (adt-ctors adt) (Cons _ c more)
     ((Nil _) (None _)))
   (match many more (((Maybe $ Ctor) _)) ((Nil _) (Some _ c)) ((Cons _ _ _) (None _))))
 
-(def-fns _ $ (many body-of : (many (Ctor) ct) (many (Maybe $ List $ Rope) fs) -> (many (Maybe $ Pair (Rope) (Bool)) r))
-  (match many fs _ ((Some _ rs) (Some _ $ MkPair _ _ (ctor-body ct rs) (BTrue))) ((None _) (None _))))
+; [k] a bound on the fields a node may push, [d] a depth: w is (k+1)^d, so a node at Succ d that pushes at
+; most k items at d leaves less than it took, which is what decreases a work list's potential.
+(def-adts $ (Weigh : ((Nat) k) ((Nat) d) ((Nat) w) -> Type)
+  enum
+  (many WeighZero : (erased (Nat) k) -> (Weigh k (Zero) (Succ (Zero))))
+  (many WeighSucc : (erased (Nat) k) (erased (Nat) d) (erased (Nat) v) (erased (Nat) c) (erased (Nat) w)
+     (erased (Weigh k d v) p) (erased (Mul k v c) m) (erased (Add c v w) a) -> (Weigh k (Succ d) w)))
 
-(def-fns _
-  ; The rope is the rendering, and the Bool says it is an application body still missing its parens, which is
-  ; what lets a caller write `$` before a last one instead (section 45).
-  ((many show-at : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) r) (subterm many (Nat) depth)
-      (many (Env) env) (many (Term) ty0) -> (many (Maybe $ Pair (Rope) (Bool)) shown))
-    (let-match many depth (Succ dd) ((Zero) (None _)))
-    (let ((many ty)) $ canon-env env ty0)
-    (let ((many blank)) $ Some _ $ MkPair _ _ (RStr "_") (BFalse))
-    (let-match many (term-eq ty slot-term) (BFalse) ((BTrue) blank))
-    (match many ty _
-      ((TCell _ _) blank)
-      (else
-        (let ((erased _) (many blk) (erased _)) $ hread hs hp r)
-        (let-match many (lit-rope _ env ty blk) (None _) ((Some _ text) (Some _ $ MkPair _ _ text (BFalse))))
-        (let-match many (type-adt env ty) (Some _ adt) ((None _) blank))
-        (let ((erased _) (many hp2) (erased _) (many read)) $ dispatch _ hp (adt-ext adt) (adt-tagged adt) (ctor-arities $ adt-ctors adt) r)
-        (match many read _
-          ((Some _ pair)
-            (let-match many pair (MkPair _ _ index fields))
-            (let-match many (ctor-at adt index) (Some _ ct) ((None _) blank))
-            (let ((many e2) (many tys)) (field-types env ty ct))
-            (body-of ct $ notail $ show-fields _ hp2 dd tys fields e2))
-          ((None _)
-            (let-match many (lone-ctor adt) (Some _ ct) ((None _) blank))
-            (let ((many e2) (many tys)) (field-types env ty ct))
-            (body-of ct $ notail $ show-fields _ hp dd tys (ctor-fields _ hp (adt-newtype adt) (ctor-arity ct) r) e2))))))
+(def-fns _ $ (erased weigh : (erased (Nat) k) (subterm erased (Nat) d) -> (erased (Nat) w) (erased (Weigh k d w) p))
+  (let-match erased d (Succ d1) ((Zero) (values (Succ (Zero)) (WeighZero k))))
+  (let ((erased v) (erased pv)) (weigh k d1))
+  (let ((erased c) (erased m)) (mul k v))
+  (let ((erased w) (erased a)) (add c v))
+  (values w (WeighSucc k d1 v c w pv m a)))
 
-  ; Walks the declared fields, an erased one taking no word from the destructure; a field that is an application
-  ; takes its own parens, or `$` where it is the last (DESIGN 2, 45).
-  ((many show-fields : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (Nat) depth)
-      (subterm many (List $ Maybe $ Term) tys) (many (List $ Ref Block hs) fs) (many (Env) env) -> (many (Maybe $ List $ Rope) rs))
-    (let-match many tys (Cons _ mt rest) ((Nil _) (Some _ $ Nil _)))
-    (let ((many fw) (many more)) $ match many mt (((Maybe $ Ref Block hs) _) ((List $ Ref Block hs) l))
-      ((None _) (values (None _) fs))
-      ((Some _ _) (match many fs (((Maybe $ Ref Block hs) _) ((List $ Ref Block hs) l)) ((Nil _) (values (None _) fs)) ((Cons _ f rst) (values (Some _ f) rst)))))
-    (let-match many (notail $ shown-field _ hp depth rest mt fw env) (Some _ shown) ((None _) (None _)))
-    (let-match many (notail $ show-fields _ hp depth rest more env) (Some _ others) ((None _) (None _)))
-    (Some _ $ Cons _ shown others))
+(def-fns _ $ (erased weigh-pos : (erased (Nat) k) (erased (Nat) d) (erased (Nat) w) (subterm erased (Weigh k d w) p) -> (erased (Lt (Zero) w) q))
+  (let-match erased p (WeighSucc _ d1 v c _ pv _ a) ((WeighZero _) (LtZ (Zero))))
+  (match erased (add-pos-lt c v w a (weigh-pos k d1 v pv)) _ ((LtZ b) (LtZ b)) ((LtS _ b _) (LtZ b))))
 
-  ((many shown-field : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (Nat) depth) (subterm many (List $ Maybe $ Term) rest) (many (Maybe $ Term) mt) (many (Maybe $ Ref Block hs) fw) (many (Env) env) -> (many (Maybe $ Rope) r))
-    (let-match many mt (Some _ t) ((None _) (Some _ $ RStr "_")))
-    (let-match many depth (Succ dd) ((Zero) (None _)))
-    (let ((many (Maybe $ Pair (Rope) (Bool)) got))
-      (match many fw _
-        ((Some _ f) (notail $ show-at _ hp f dd env t))
-        ((None _) (Some _ $ MkPair _ _ (RStr "_") (BFalse)))))
-    (let-match many got (Some _ p) ((None _) (None _)))
-    (let-match many p (MkPair _ _ body app))
-    (let-match many app (BTrue) ((BFalse) (Some _ body)))
-    (Some _ $ match many rest _
-      ((Nil _) (RCat (RStr "$ ") body))
-      ((Cons _ _ _) (rwrap "(" body ")")))))
+(def-fns _ $ (erased add-reassoc-inv : (erased (Nat) a b c bc s) (subterm erased (Add a bc s) q) (erased (Add b c bc) p) ->
+    (erased (Nat) ab) (erased (Add a b ab) r) (erased (Add ab c s) t))
+  (let-match erased q (AddSucc a1 _ s1 q1) ((AddZero _) (values b (AddZero b) p)))
+  (let ((erased ab1) (erased r1) (erased t1)) (add-reassoc-inv a1 b c bc s1 q1 p))
+  (values (Succ ab1) (AddSucc a1 b ab1 r1) (AddSucc ab1 c s1 t1)))
+
+(def-fns _ $ (erased step-lt : (erased (Nat) k n v c w s p q phi)
+    (erased (Lt n (Succ k)) ln) (erased (Mul n v s) ms) (erased (Mul k v c) mk) (erased (Add c v w) a) (erased (Lt (Zero) v) pos)
+    (erased (Add s p q) sq) (erased (Add w p phi) wa) -> (erased (Lt q phi) r))
+  (let ((erased lsw)) $ lt-le-trans s (Succ c) w (mul-le-mono n k v s c ln ms mk) (LtS c w $ add-pos-lt c v w a pos))
+  (add-lt-mono p s w q phi (add-comm s p q sq) (add-comm w p phi wa) lsw))
+
+(def-adts $ (Showee : -> Type)
+  enum
+  (many ShBlank : -> (Showee))
+  (many ShValue : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) r) (many (Env) env) (many (Term) ty) -> (Showee)))
+
+(def-adts $ (ShowStep : -> Type)
+  enum
+  (many SsLeaf : (many (Rope) text) -> (ShowStep))
+  (many SsNode : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ctor) ct) (many (List $ Maybe $ Term) tys)
+     (many (List $ Ref Block hs) fs) (many (Env) env) -> (ShowStep)))
+
+; [k] as in Weigh; [phi] the sum of the items' weights.
+(def-adts $ (ShowWork : ((Nat) k) ((Nat) phi) -> Type)
+  enum
+  (many SwEnd : (erased (Nat) k) -> (ShowWork k (Zero)))
+  (many SwItem : (erased (Nat) k) (many (Nat) d) (erased (Nat) w) (erased (Weigh k d w) wp) (many (Showee) t)
+     (many (Rope) pre) (many (Bool) last) (many (Rope) post) (erased (Nat) p) (many (ShowWork k p) rest)
+     (erased (Nat) phi) (erased (Add w p phi) a) -> (ShowWork k phi)))
+
+(def-adts $ (ShowWalk : -> Type)
+  enum
+  (many WkDone : (many (Rope) r) -> (ShowWalk))
+  (many WkDeep : -> (ShowWalk))
+  (many WkWide : (many (Nat) n) -> (ShowWalk)))
+
+(def-fns _ $ (many show-step : (many (Showee) t) -> (many (ShowStep) s))
+  (let-match many t (ShValue hs hp r env ty0) ((ShBlank) (SsLeaf $ RStr "_")))
+  (let ((many ty)) $ canon-env env ty0)
+  (let ((many blank)) $ SsLeaf $ RStr "_")
+  (let-match many (term-eq ty slot-term) (BFalse) ((BTrue) blank))
+  (match many ty _
+    ((TCell _ _) blank)
+    (else
+      (let ((erased _) (many blk) (erased _)) $ hread hs hp r)
+      (let-match many (lit-rope _ env ty blk) (None _) ((Some _ text) (SsLeaf text)))
+      (let-match many (type-adt env ty) (Some _ adt) ((None _) blank))
+      (let ((erased _) (many hp2) (erased _) (many read)) $ dispatch _ hp (adt-ext adt) (adt-tagged adt) (ctor-arities $ adt-ctors adt) r)
+      (match many read _
+        ((Some _ pair)
+          (let-match many pair (MkPair _ _ index fields))
+          (let-match many (ctor-at adt index) (Some _ ct) ((None _) blank))
+          (let ((many e2) (many tys)) (field-types env ty ct))
+          (SsNode _ hp2 ct tys fields e2))
+        ((None _)
+          (let-match many (lone-ctor adt) (Some _ ct) ((None _) blank))
+          (let ((many e2) (many tys)) (field-types env ty ct))
+          (SsNode _ hp ct tys (ctor-fields _ hp (adt-newtype adt) (ctor-arity ct) r) e2))))))
+
+(def-fns _ $ (many push-fields : (erased (Nat) k) (many (Nat) dd) (erased (Nat) v) (erased (Weigh k dd v) wv)
+    (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Maybe $ Term) tys) (many (List $ Ref Block hs) fs) (many (Env) env)
+    (many (Rope) post) (erased (Nat) p) (many (ShowWork k p) rest) ->
+    (many (Nat) n) (erased (Nat) s) (erased (Nat) q) (many (ShowWork k q) out) (erased (Mul n v s) ms) (erased (Add s p q) sq))
+  (let-match many tys (Cons _ mt trest) ((Nil _) (values (Zero) (Zero) p rest (MulZero v) (AddZero p))))
+  (let ((many (Showee) t) (many more)) $ match many mt (((Showee) _) ((List $ Ref Block hs) l))
+    ((None _) (values (ShBlank) fs))
+    ((Some _ ty) (match many fs (((Showee) _) ((List $ Ref Block hs) l)) ((Nil _) (values (ShBlank) fs)) ((Cons _ f rst) (values (ShValue _ hp f env ty) rst)))))
+  (let ((many (Bool) last) (many (Rope) mine)) $ match many trest _ ((Nil _) (values (BTrue) post)) ((Cons _ _ _) (values (BFalse) (REmpty))))
+  (let ((many n1) (erased s1) (erased q1) (many out1) (erased ms1) (erased sq1)) $ notail $ push-fields k dd v wv _ hp trest more env post p rest)
+  (let ((erased q) (erased vq)) (add v q1))
+  (let ((erased s) (erased vs) (erased sq)) (add-reassoc-inv v s1 p q1 q vq sq1))
+  (values (Succ n1) s q (SwItem k dd v wv t (RStr " ") last mine q1 out1 q vq) (MulSucc n1 v s1 s ms1 (add-comm v s1 s vs)) sq))
+
+(def-fns _ $ (many show-walk : (many (Nat) k) (subterm erased (Nat) phi) (many (ShowWork k phi) work) (many (Rope) acc) -> (many (ShowWalk) r))
+  (let-match many work (SwItem _ d w wp t pre last post p rest _ wa) ((SwEnd _) (WkDone acc)))
+  (let-match many d (Succ dd) ((Zero) (WkDeep)))
+  (let ((many acc1)) $ RCat acc pre)
+  (let-match many (show-step t) (SsNode _ hp ct tys fs env)
+    ((SsLeaf text)
+      (let ((erased sp)) $ lt-subterm p phi $ add-pos-lt p w phi (add-comm w p phi wa) (weigh-pos k d w wp))
+      (tail $ show-walk k (subterm sp) p rest $ rcat3 acc1 text post)))
+  (let-match erased wp (WeighSucc _ _ v c _ wv mk ca))
+  (let ((many cpost)) $ match many last (((Rope) _)) ((BTrue) post) ((BFalse) (RCat (RStr ")") post)))
+  (let ((many n) (erased s) (erased q) (many out) (erased ms) (erased sq)) $ push-fields k dd v wv _ hp tys fs env cpost p rest)
+  (let-match many (lt-dec n (Succ k)) (Yes _ _ _ _ ln) ((No _ _ _ _ _) (WkWide n)))
+  (let ((erased sq2)) $ lt-subterm q phi $ step-lt k n v c w s p q phi ln ms mk ca (weigh-pos k dd v wv) sq wa)
+  (let ((many opened)) $ rcat3 acc1 (RStr $ match many last _ ((BTrue) "$ ") ((BFalse) "(")) (RStr $ ctor-name ct))
+  (tail $ show-walk k (subterm sq2) q out $ match many tys (((Rope) _)) ((Nil _) (RCat opened cpost)) (else opened)))
+
+(def-fns _ $ (many show-tries : (subterm many (Nat) tries) (many (Nat) k) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v)
+    (many (Env) env) (many (Term) ty) (many (Nat) depth) -> (many (Maybe $ Rope) r))
+  (let ((erased w) (erased wp)) (weigh k depth))
+  (let-match many (show-walk k w (SwItem k depth w wp (ShValue _ hp v env ty) (REmpty) (BFalse) (REmpty) (Zero) (SwEnd k) w (add-zero-right w)) $ REmpty) (WkWide n)
+    ((WkDone r) (Some _ r))
+    ((WkDeep) (None _)))
+  (let-match many tries (Succ t) ((Zero) (None _)))
+  (tail $ show-tries t (nat-mul 2 n) _ hp v env ty depth))
 
 (def-fns _ $ (many show-value : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v) (many (Env) env) (many (Term) ty) -> (many (Maybe $ Rope) r))
-  (let-match many (show-at _ hp v (Succ $ nat-mul 2 $ hsize _ hp) env ty) (Some _ p) ((None _) (None _)))
-  (let-match many p (MkPair _ _ body app))
-  (Some _ $ match many app (((Rope) _)) ((BTrue) (rwrap "(" body ")")) ((BFalse) body)))
+  (let ((many fuel)) $ Succ $ nat-mul 2 $ hsize _ hp)
+  (show-tries fuel 8 _ hp v env ty fuel))
 
 (let ((many too-deep)) "a value too deep to print")
 

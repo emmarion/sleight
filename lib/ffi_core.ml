@@ -46,16 +46,28 @@ let str_of ~z ~slice ~str = function
    character bare where the reader's word syntax admits it, hexadecimal otherwise, and a string escaped the way
    the reader unescapes. A Nat spells as Z.to_string. *)
 (* An application's rendering (section 45): a last argument that is itself an application keeps its own parens
-   off and is written with `$` (DESIGN 2), so a right spine ends in no pile of them. Nothing else a value prints as
-   opens with `(` -- a numeral, a character, a string, `_` and a constructor name all do not -- so the test names an
-   application. One definition serves the interpreter, an extracted program and slc's output, as lit_char does. *)
-let show_app name args =
+   off and is written with `$` (DESIGN 2), so a right spine ends in no pile of them. [render] walks a work list,
+   each field computed only when it is reached, and each item owing the parens it closes. One definition serves
+   the interpreter, an extracted program and slc's output, as lit_char does. *)
+type shown = Leaf of string | Node of string * (unit -> shown) list
+
+let render s =
+  let b = Buffer.create 64 in
+  let add = Buffer.add_string b in
   let rec go = function
-    | [ s ] when String.length s > 1 && s.[0] = '(' -> [ "$ " ^ String.sub s 1 (String.length s - 2) ]
-    | s :: rest -> s :: go rest
-    | [] -> []
+    | [] -> Buffer.contents b
+    | (pre, last, closes, f) :: rest -> (
+        add pre;
+        match f () with
+        | Leaf t -> add t; add (String.make closes ')'); go rest
+        | Node (name, fields) ->
+            add (if last then "$ " else "("); add name;
+            let closes = if last then closes else closes + 1 in
+            let n = List.length fields in
+            if n = 0 then (add (String.make closes ')'); go rest)
+            else go (List.mapi (fun i f -> if i = n - 1 then (" ", true, closes, f) else (" ", false, 0, f)) fields @ rest))
   in
-  "(" ^ String.concat " " (name :: go args) ^ ")"
+  go [ ("", false, 0, fun () -> s) ]
 
 let lit_char c =
   if c = 32 then "#\\space"
