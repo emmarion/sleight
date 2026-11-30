@@ -29,6 +29,41 @@ single runs on a shared 4-core, 15 GB container unless stated.
   simulated, with the descent and the walked markers kept as a token
   run and a marker train.
 
+## ABSORB over folded markers (`mac-absorbf`)
+
+- Index 41 of `s15-lm` is `mac-absorbf`, which first folds the first
+  chain of explicit regular markers on the right side (`rg-fold`,
+  `rg-chain`: `0^G 1^6` with `G + 2 = 2^(2q+3)`, `q >= 2`, levels
+  falling by one) into marker trains, runs ABSORB over `ax-one2`
+  (`ax-train`, else `cx-unf` and `af-one`), and then unfolds what is
+  left of those trains (`rg-unf`, which stops at the chain's untouched
+  rest, found with `slot-eq`, at a token run, or at a train above the
+  chain's top level). With fewer than 64 markers folded, more than
+  90,000 (`af-loop` has a fuel of 100,000 steps), or a refused run, it
+  is `mac-absorb3` as before. A fold never merges into a train that was
+  there before.
+- In scratch runs over the scripts of pieces 22 and 24 to 30, every
+  move at index 41 gave a configuration equal (`rq-eq`) to
+  `mac-absorb3`'s. The time in those moves went from about 76, 73,
+  65, 62 and 68 s (pieces 24 to 28) to about 5, 6, 5, 5 and 67 s; in
+  piece 28 the fold seems not to apply to its large ABSORB, which this
+  session has not looked into.
+- The same fold in front of `mac-chainx` for index 40 (CHAIN) gave the
+  configuration of `mac-chain3g` at the first move of piece 24 (72 s
+  against 5 s) but not at move 566 of piece 22, with either starting
+  CHAIN state, so index 40 is `mac-chain3g` as before.
+
+## The checkpoint decoder (`dec-num`, `bb/l3c10-bstr.sl`)
+
+- `dec-num` counts the number's nonzero bytes (`nz-len`) and decodes
+  them by halves (`dec-nk`, below 64 bytes by Horner's rule as before,
+  `dec-nk1`), with `BNk` (a prefix of digits and its value) and
+  `P255` (the power of 255) and the lemmas `bnk-cat`, `p255-add` and
+  `bnk-num`; `BNum` and `GenC` are unchanged.
+- In a scratch run, decoding the seven `kM` checkpoints took about
+  10 s user in all, against about 92 s with the digit-by-digit
+  decoder, whose time seemed to go mostly to the GC.
+
 ## Checks
 
 - In scratch runs of the CHILD moves at 10,558 and 32,552 (moves from
@@ -49,7 +84,7 @@ run each (the 10^615501 base figures are the caller's run of
 
 | goal | this code | base |
 |---|---|---|
-| `bb/l3c10bound-615501.sh` | PASS, 19:22 wall, 3,041 s user, 3.49 GB | PASS, 24:05 wall, 3,483 s user, 7.47 GB |
-| `bb/l3c10bound-261160.sh` | PASS, 18:14 wall, 2,897 s user, 3.45 GB | |
-| `bb/l3c10bound-110012-bstr.sh` | PASS, 11:34 wall, 1,913 s user, 3.44 GB | |
-| `bb/l3c10bound.sl`, `--goal proved` | PASS, 90 s user, 0.65 GB | |
+| `bb/l3c10bound-615501.sh` | PASS, 15:04 wall, 2,442 s user, 3.31 GB | PASS, 24:05 wall, 3,483 s user, 7.47 GB |
+| `bb/l3c10bound-261160.sh` | PASS, 15:39 wall, 2,552 s user, 2.86 GB | |
+| `bb/l3c10bound-110012-bstr.sh` | PASS, 11:36 wall, 1,962 s user, 2.85 GB | |
+| `bb/l3c10bound.sl`, `--goal proved` | PASS, 91 s user, 0.65 GB | |
