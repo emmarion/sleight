@@ -88,3 +88,25 @@ run each (the 10^615501 base figures are the caller's run of
 | `bb/l3c10bound-261160.sh` | PASS, 15:39 wall, 2,552 s user, 2.86 GB | |
 | `bb/l3c10bound-110012-bstr.sh` | PASS, 11:36 wall, 1,962 s user, 2.85 GB | |
 | `bb/l3c10bound.sl`, `--goal proved` | PASS, 91 s user, 0.65 GB | |
+
+## Pieces of the 10^615501 goal
+
+Each piece of the goal's compiled program run alone by index, three at
+a time in the goal's order, under `/usr/bin/time` (wall s / peak GB):
+
+| pieces | wall s / peak GB |
+|---|---|
+| 0-9 | 55/0.40, 87/0.27, 97/0.27, 100/0.24, 115/0.24, 110/0.24, 134/0.22, 72/0.21, 63/0.19, 73/0.16 |
+| 10-19 | 54/0.14, 57/0.13, 62/0.13, 64/0.11, 66/0.09, 66/0.08, 69/0.08, 68/0.08, 70/0.07, 88/1.68 |
+| 20-31 | 57/1.25, 100/1.56, 55/3.05, 18/2.29, 133/2.56, 58/2.23, 77/2.97, 63/3.04, 130/1.11, 70/0.39, 66/0.32, 92/0.59 |
+
+- About 2,450 s user in all. The `native-compute` runs them longest
+  first by these times (6, 24, 28, 4, ...).
+- A list-scheduling simulation with these times (which were measured
+  three at a time, so twelve at a time may be slower) gives about
+  220 s for the pieces with 12 workers, with at most about 13 GB in
+  use at once if each piece held its peak throughout; the sum of the 12
+  largest peaks is about 22.7 GB. Twelve workers could not be run here.
+- Piece 24 is mostly its first move, a CHAIN (index 40) of about 72 s,
+  and piece 28 its last, an ABSORB of about 54 s that `mac-absorbf`
+  leaves to `mac-absorb3`.
