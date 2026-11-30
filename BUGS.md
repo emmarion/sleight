@@ -165,14 +165,3 @@ is a design decision. Remove an entry when it is fixed.
     under `--interpret`, reports the second file's error and exits 1
     without running the `Program`. This follows from entry 19's
     difference in when a final value runs. Reproduced at `f348279d`.
-
-31. **A constant with very many distinct byte strings does not compile.**
-    `heap_alloc`'s first argument, in the OCaml both emitters write, is
-    one array literal holding an allocator per distinct kind of entry,
-    and the kind of a `Bytes` entry includes its contents, and that of an
-    array its length (`lib/extract.ml`, `visit`). A constant holding a
-    list of 40000 distinct `Bytes` made ocamlopt overflow its stack,
-    under the reference's `--build` and `slc --build` alike; 10000 built
-    in about 4 s, where `f348279d` already failed. Arrays of very many
-    distinct lengths seem to have the same shape, from reading the code;
-    that was not tried. Found reviewing `f2873fd7`.
