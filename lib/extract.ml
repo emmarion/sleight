@@ -263,6 +263,7 @@ let alloc cx kind =
   !(cx.size) - 1
 
 let vacant = "(to_any ())"
+let ( @> ) xs rest = List.rev_append (List.rev xs) rest
 
 let store cx dest field r =
   let leaf e = match Hashtbl.find_opt cx.leaves e with
@@ -277,7 +278,7 @@ let rec value cx v =
   let rec pop n acc = if n = 0 then acc else match !results with r :: rs -> results := rs; pop (n - 1) (r :: acc) | [] -> assert false in
   let rec run = function
     | [] -> ()
-    | Visit v :: rest -> run (visit cx push v @ rest)
+    | Visit v :: rest -> run (visit cx push v @> rest)
     | Store (k, f) :: rest -> store cx k f (List.hd (pop 1 [])); run rest
     | Build (n, mk) :: rest -> push (Text (mk (List.map text (pop n [])))); run rest
     | Share v :: rest ->
@@ -295,19 +296,19 @@ and visit cx push v =
   match recall cx v with
   | Some (Named r) -> push r; []
   | seen ->
-      let share tasks = if seen = None then (learn cx v Once; tasks) else tasks @ [ Share v ] in
+      let share tasks = if seen = None then (learn cx v Once; tasks) else tasks @> [ Share v ] in
       let leaf s = push (Text s); share [] in
       let word n = push (Imm n); share [] in
-      let built vs mk = share (List.map (fun v -> Visit v) vs @ [ Build (List.length vs, mk) ]) in
+      let built vs mk = share (List.rev (Build (List.length vs, mk) :: List.rev_map (fun v -> Visit v) vs)) in
       let heap kind fields =
         let k = alloc cx kind in
         learn cx v (Named (Heap k));
         push (Heap k);
         List.concat_map (fun (f, v) -> [ Visit v; Store (k, f) ]) fields in
-      let from off vs = List.mapi (fun i v -> (i + off, v)) vs in
+      let from off vs = List.rev (snd (List.fold_left (fun (i, acc) v -> (i + 1, (i + off, v) :: acc)) (0, []) vs)) in
       match v with
       | V.VExt (_, Bytes b) -> heap (Printf.sprintf "to_any (Bytes.of_string %s)" (quote (Bytes.to_string b))) []
-      | V.VExt (_, Slots t) -> heap "to_any (Ffi_core.slots_new ())" (List.map (fun k -> (0, Obj.magic k)) (Array.to_list (Ffi_core.slots_keys t)))
+      | V.VExt (_, Slots t) -> heap "to_any (Ffi_core.slots_new ())" (Array.fold_right (fun k acc -> (0, Obj.magic k) :: acc) (Ffi_core.slots_keys t) [])
       | V.VExt (_, Array a) -> heap (Printf.sprintf "to_any (Array.make %d (to_any ()))" (Array.length a)) (from 1 (Array.to_list a))
       | V.VCtor (c, vs) when (match shape c.adt with Union | Tagged _ -> true | _ -> false) ->
           let off = match shape c.adt with Tagged ns when wide ns -> 2 | _ -> 1 in
@@ -467,8 +468,8 @@ let collect env items =
         walk (match v with
           | V.VCtor (c, vs) -> adt c.adt; Array.to_list vs @ rest
           | V.VTuple vs -> vs @ rest
-          | V.VExt (adt_, Array a) -> adt adt_; Array.to_list a @ rest
-          | V.VExt (adt_, Slots t) -> adt adt_; List.map Obj.magic (Array.to_list (Ffi_core.slots_keys t)) @ rest
+          | V.VExt (adt_, Array a) -> adt adt_; Array.fold_right List.cons a rest
+          | V.VExt (adt_, Slots t) -> adt adt_; Array.fold_right (fun k acc -> Obj.magic k :: acc) (Ffi_core.slots_keys t) rest
           | V.VExt (a, Raw r) -> adt a; handles rest r
           | V.VExt (a, _) -> adt a; rest
           | V.VCtorFn c -> adt c.adt; rest
