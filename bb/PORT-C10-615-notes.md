@@ -88,3 +88,31 @@ refused) and about 55 s plus the run at move 368,972.
 |---|---|
 | `OMP_NUM_THREADS=3 bb/l3c10bound-615501.sh` under `/usr/bin/time -v`, alone | PASS, exit 0, 23:59 wall, 3,463 s user, 7.46 GB peak (one piece); up to about 13.9 GB in use on the machine |
 | four workers, an earlier order (28, 24, 30, 31, 27, …) | piece 28 killed for lack of memory (about 7.45 GB); the run was stopped |
+
+## For the Rocq side: CHILD, CHAIN and piece 31
+
+Written for the busycoq-L3 workers, who read these notes. This session
+has not matched its move numbers to Rocq's climber numbers, so which
+move here is the level-3 CHILD at climber 79 (`childLRT 4`), or the
+last CHAIN of the sweep before epoch 3's JUNC (`chainLoopSW`), is not
+checked. What the goal does at its CHILD and CHAIN moves in general:
+
+- CHILD (`bb/l3c10-ctrain.sl`, `reach-c`; details in
+  `bb/PORT-C10-mem-notes.md`): the cascade is written as one token run
+  (`c-fdesct q`, a forward `MkRt` with an affine recurrence and a closed
+  form for its cell total) instead of explicit runs; the walk over it is
+  `c-wr-c`, which leaves a marker train (`MkRg p M`, gaps
+  `g_p + 2 = 2^(2p+3)`); the climb is `mac-chainx` (`cx-train`,
+  `train-chk`, after lin3s16's `try_childTF_v` and the InvB/fastStep8
+  register law) over that train. The moves are still simulated, only
+  with the descent and walked markers kept compact. In scratch runs the
+  two largest CHILD moves (10,558 and 32,552 here) went from about 7.4 GB
+  to about 0.5 and 0.7 GB.
+- CHAIN: index 46 (`mac-chainx`, the train CHAIN loop) is tried before
+  index 40 (`mac-chain3g`). The fold of explicit markers into trains in
+  front of CHAIN is not used (see `bb/PORT-C10-mem-notes.md`).
+- Piece 31 (moves 368,972 to 768,972, ending at the configuration whose
+  span is checked against 10^615501): about 92 s wall and 0.59 GB peak,
+  run alone, three pieces at a time. In the free-running probe over the
+  same moves the slowest move was `mac-chainx` at move 368,976 (58 s)
+  and the peak RSS about 0.74 GB.
