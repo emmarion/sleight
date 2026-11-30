@@ -7,5 +7,5 @@
 (def-fns _ $ (many grow : (subterm many (Nat) n) (many (Snoc) acc) -> (many (Snoc) r))
   (match many n _ ((Zero) acc) ((Succ k) (tail $ grow k (Snc acc 0)))))
 
-(grow 30000 (Lin))
+(grow (nat-mul 400 500) (Lin))
 ; expect: (Snc (Snc (Snc <**> 0) 0) 0)
