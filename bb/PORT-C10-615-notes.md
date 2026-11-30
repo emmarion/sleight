@@ -116,3 +116,41 @@ checked. What the goal does at its CHILD and CHAIN moves in general:
   run alone, three pieces at a time. In the free-running probe over the
   same moves the slowest move was `mac-chainx` at move 368,976 (58 s)
   and the peak RSS about 0.74 GB.
+
+### Rocq's two blocked moves, located here
+
+Matched by configuration (run counts, bit-lengths of the counter, the
+`MkRg` item), not by move number, in scratch replays of the goal's
+script (`bb/l3c10-bstr-data/script615.txt`, moves counted as there).
+Single runs; the peaks include loading a text checkpoint, given in
+parentheses. This session reads Rocq's "`1^(2^k)`" as a counter of
+`k` bits, and Rocq's `TReg(433776, 433774)` as this side's
+`MkRg 433776 433775` (an apparent difference of convention in `M`, not
+checked).
+
+- Climber 79's level-3 CHILD (Rocq move 1220499407) seems to be move
+  15,144 here, index 42 (`reach-c`): afterwards the counter has 62,762
+  bits, the left side 2,105,572 runs, the right side `0^3 1^12 0 1^12 …`
+  for 75,214 runs and then the train as one `MkRg` item; the next move is
+  index 137, which seems to be Rocq's PLACE(62760). The move took about
+  1.6 s and 0.44 GB (0.32 GB). The train is not opened, and the cascade's
+  token run and the climb's marker train exist only inside the move.
+- The same CHILD at Rocq's climbers 95, 111, 143, 159 and 175 seems to be
+  moves 20,170, 25,983, 40,843, 49,904 and 59,715 here: each about 1.0 to
+  1.6 s, the train kept as one item, peaks dominated by the checkpoint
+  (5.67 GB at 20,170 comes from 62,754 big runs present before the move).
+  Climber 127 (FE125524) seems to be move 32,552: 11.4 s, 0.43 GB
+  (0.23 GB), counter 125,524 to 251,050 bits.
+- The last CHAIN of epoch 3's end sweep (Rocq move 1220502119) seems to be
+  move 368,976 here, index 46 (`mac-chainx`): from a 502,102-bit counter,
+  it crosses the whole `MkRg 433776 433775` train in one move, leaving
+  about 1.59 million small explicit runs on the right and an 867,558-bit
+  counter; 74 s, 0.41 GB (0.14 GB). Move 368,977 (M9) then gives Rocq's
+  CHAIN state (left 18,274 runs, right 1,590,082); moves 368,978 to
+  368,981 (M9 rounds at the frontier) seem to cover Rocq's CHAIN, PEEL and
+  JUNC at a different granularity; move 368,982 (M9) grows the counter to
+  2,044,653 bits, Rocq's counted crossing. Each about 2 s in the macro,
+  peaks 0.59 to 0.65 GB (0.24 GB).
+- So the end sweep is not kept compact here: the train becomes explicit
+  small runs, as in Rocq's 1.59 million runs, and stays under about
+  0.7 GB, since no run is written as a number larger than the counter.
