@@ -12,12 +12,6 @@ is a design decision. Remove an entry when it is fixed.
    code never becomes `(values)` for `check_marks` to fold. Such a
    function is only ever called erased, so nothing runs wrongly.
 
-13. **Diagnostics found wanting by the sweep.** `slc` and the
-    reference differ in wording on some refusals; one seen is an absurd-by-proof branch written with no
-    body, `(absurd (C ...))`, which the reference refuses with "a body
-    needs a final expression" and `slc` with "malformed branch".
-
-
 18. **`self/eval.sl` answers a failed step with an ordinary value.**
     Audit 2026-10-07 A2 and A3 (`audit/2026-10-07-audit.md` and its
     reproducers under `audit/2026-10-07/`, in the tree at `aa84d4e`) are two
@@ -61,11 +55,9 @@ is a design decision. Remove an entry when it is fixed.
       `BError` scrutinee, and `CMatch`'s `None` path then runs the
       first branch over `ctor-fields` of the error block, so a matched
       error might turn into an ordinary result. A dropped one
-      disappears. Separately, `sub`, `div`, `divmod`, `nat-mod` and
-      `str-split` report through `ErPayload $ PStr "..."`. That seems to
-      allocate a string `BExt` rather than a `BError`, though the
-      ASSUMPTIONS entry on the arithmetic externs says an error block.
-      Their proof arguments may make those branches unreachable.
+      disappears. Separately, `apply-extern`'s fallback for an extern with
+      no implementation of its own reports through `ErPayload $ PStr "..."`,
+      which seems to allocate a string `BExt` rather than a `BError`.
 
     A likely structural fix, not decided: give the evaluator's results
     a `Result`-shaped type, i.e. a failure with its message or the

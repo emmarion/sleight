@@ -456,7 +456,6 @@ the entry says otherwise, and recorded so it can be revisited.
   elaborator counted against its model. `apply-extern` is total
   (ASSUMPTIONS 151), so a claimed extern always runs.
 - **Not modelled**: the `--no-extern` mode (the compiler's interpreter
-  always runs the FFI's externs, and the output always uses them), and
-  macros, which the reference does not implement either. A string
-  literal is not `is`-transparent to its characters as the reference's
-  is (ASSUMPTIONS 60); `numeral-of` on one is refused as there.
+  always runs the FFI's externs, and the output always uses them). A
+  string literal is opaque, as in the reference (DESIGN.md section 45);
+  `numeral-of` on one is refused as there.

@@ -27,13 +27,13 @@ type bit = Bit0 | Bit1
 let () = if Sys.int_size <> 63 || not (Obj.is_int (to_any (Z.of_int max_int))) then failwith "this runtime needs 63-bit ints, and zarith holding every value below 2^62 unboxed"
 let () = if Sys.max_array_length >= 1 lsl 54 || Sys.max_string_length >= 1 lsl 57 then failwith "this runtime needs arrays shorter than 2^54 and byte strings shorter than 2^57"
 
-let nat_view ~z ~nat v = let n = z v in if Z.equal n Z.zero then Zero else Succ (nat (Z.pred n))
+let nat_view ~z ~nat v = let n = z v in if n == Z.zero then Zero else Succ (nat (Z.pred n))
 let nat_of ~z ~nat = function Zero -> nat Z.zero | Succ p -> nat (Z.succ (z p))
 
 (* A number halved: H1 m is 2m+1, H2 m is 2m+2, so every positive integer has one view. *)
 let half_view ~z ~nat v =
   let n = z v in
-  if Z.equal n Z.zero then HZ else let m = nat (Z.shift_right (Z.pred n) 1) in if Z.is_odd n then H1 m else H2 m
+  if n == Z.zero then HZ else let m = nat (Z.shift_right (Z.pred n) 1) in if Z.is_odd n then H1 m else H2 m
 let half_of ~z ~nat = function HZ -> nat Z.zero | H1 m -> nat (Z.succ (Z.shift_left (z m) 1)) | H2 m -> nat (Z.add (Z.shift_left (z m) 1) (Z.of_int 2))
 
 (* A cons list of Char held as a slice of a byte string: the tail is a slice over the same buffer. *)
@@ -80,10 +80,10 @@ let order c = if c < 0 then CLt else if c = 0 then CEq else CGt
 let nat_cmp a b = order (Z.compare a b)
 let decide b = if b then Yes else No
 let lt_dec a b = decide (Z.lt a b)
-let nat_zero_dec a = decide (Z.equal a Z.zero)
+let nat_zero_dec a = decide (a == Z.zero)
 let eq_dec b = if b then Equal else Unequal
 let bit b = if b then Bit1 else Bit0
-let nat_eq a b = eq_dec (Z.equal a b)
+let nat_eq a b = eq_dec (if Obj.is_int (to_any a) then a == b else Z.equal a b)
 let bit_length n = Z.of_int (Z.numbits n)
 let bit_test n k = bit (Z.fits_int k && Z.testbit n (Z.to_int k))
 let nat_mod = Z.rem
