@@ -194,9 +194,6 @@
 (def-fns _ $ (many decl-templates : (many (Decls) d) -> (many (List $ Template) ts))
   (match many d _ ((MkDecls _ _ ts _) ts)))
 
-(def-fns _ $ (many decl-call-template : (many (Decls) d) (many (Nat) id) (many (List $ Piece) ps) (many (List $ Nat) outcomes) -> (many (Decls) r))
-  (match many d _ ((MkDecls shapes2 narrows ts cs) (MkDecls shapes2 narrows (Cons _ (MkTemplate "call" "" id ps outcomes) ts) cs))))
-
 (def-fns _ $ (many decl-const : (many (Decls) d) (many (Nat) id) -> (many (Decls) r))
   (match many d _ ((MkDecls shapes2 narrows ts cs) (MkDecls shapes2 narrows ts $ Cons _ id cs))))
 
@@ -237,6 +234,11 @@
 
 (def-fns _ $ (many decl-shape : (many (Decls) d) (many (List $ Nat) s) -> (many (Decls) r))
   (match many d _ ((MkDecls shapes2 narrows ts cs) (MkDecls (add-shape shapes2 s) narrows ts cs))))
+
+(def-fns _ $ (many decl-call-template : (many (Decls) d) (many (Nat) id) (many (List $ Piece) ps) (many (List $ Nat) outcomes) -> (many (Decls) r))
+  (let-match many d (MkDecls shapes2 narrows ts cs))
+  (let ((many d2)) $ MkDecls shapes2 narrows (Cons _ (MkTemplate "call" "" id ps outcomes) ts) cs)
+  (match many outcomes _ ((Nil _) d2) (else (decl-shape d2 outcomes))))
 
 (def-fns _ $ (many decl-narrow : (many (Decls) d) (many (List $ Nat) s) (many (List $ Nat) live) -> (many (Decls) r))
   (let-match many d (MkDecls shapes2 narrows ts cs))

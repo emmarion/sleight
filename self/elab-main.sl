@@ -1200,9 +1200,8 @@
           (let ((unique ew3) (many env2) (many rs) (many hh) (erased lock)) (notail $ elab-expr-demand ew fuel callbacks _ sugar head envl ctx many-one no-tele (CCPlain) (CallableHead pos)))
           (let-match many hh (MkHoisted _ _ c p hc))
           (values ew3 env2 (first-res _ _ rs lock) c p (coercible-code _ (Cons _ pos (Nil _)) (Many) hc)))))
-    (let ((many env3) (many hr2) (many hid)) (prepare-argument env2 (res-erasure hr) hr $ BTrue))
-    (let ((many env4)) $ match many (res-term hr) (((Env) _)) ((TVar y) (match many (env-run-pos env3) (((Env) _)) ((BTrue) env3) ((BFalse) (forward-binder env3 hid y $ res-erasure hr)))) (else env3))
-    (values ew1 (settled-from _ _ env4 hc hid) hr2 ctxh hpre hc))
+    (let ((many env3) (many hr2) (many _)) $ settle-head _ _ env2 hr hc)
+    (values ew1 env3 hr2 ctxh hpre hc))
 
   ((many settle-item : (unique (ElabWorld) ew) (subterm many (Nat) fuel) (subterm erased (Nat) callbacks) (subterm erased hop-8 is _) (subterm many (Nat) sugar) (subterm many (Syn) item) (many (Env) env) (many (List $ List $ Nat) ctx) (many (Multiplicity) pos) -> (unique (ElabWorld) ewr at ew)
       (many (Env) r) (many (Maybe $ Syn) item2) (many (List $ List $ Nat) ctx2) (many (StmtCode ctx ctx2) pre))
@@ -1225,8 +1224,8 @@
     (let ((unique ew1) (many env1) (many rs) (many hh) (erased lock)) $ notail $ elab-expr-demand ew fuel callbacks _ sugar m env (Nil _) many-one no-tele (CCPlain) (CallableHead (Many)))
     (let-match many hh (MkHoisted _ _ _ _ hc))
     (let ((many hr)) $ first-res _ _ rs lock)
-    (let ((many env2) (many _) (many hid)) (prepare-argument env1 (res-erasure hr) hr $ BTrue))
-    (values ew1 (settled-from _ _ env2 hc hid) $ Cons _ (handle-raw env2 mp hid) more))
+    (let ((many env2) (many _) (many hid)) $ settle-head _ _ env1 hr hc)
+    (values ew1 env2 $ Cons _ (handle-raw env2 mp hid) more))
 
   ((many elab-one-erased : (unique (ElabWorld) ew) (subterm many (Nat) fuel) (subterm erased (Nat) callbacks) (subterm erased hop-8 is _) (subterm many (Nat) sugar) (subterm many (List $ Syn) args) (many (Env) env) (many (List $ List $ Nat) ctx) -> (unique (ElabWorld) ewr at ew) (many (Env) r) (many (Res) p))
     (let-match many args (Cons _ araw _) ((Nil _) (let ((many env2) (many x)) $ missing-arg env) (values ew env2 $ res-of env2 x)))

@@ -518,15 +518,14 @@
   (use-entry-as env pos x sharing $ None _))
 
 (def-fns _ $ (many read-special : (many (Env) env) (subterm many (Syn) raw) (many (Bool) sharing) (many (Multiplicity) pos) -> (many (Env) r))
-  (let-match many raw (RList _ items)
-    ((RAtom _ n) (match many (lookup env n) _ ((None _) env) ((Some _ x) (use-entry-as env (Many) x sharing $ Some _ n))))
+  (let-match many raw (RList p items)
+    ((RAtom _ n) (match many (lookup env n) _ ((None _) env) ((Some _ x) (use-entry-as (refuse-when env (and sharing $ not $ mult-is-once $ made env raw x) "`share` needs a unique value") (Many) x sharing $ Some _ n))))
     (else env))
   (let-match many items (Cons _ h rest) ((Nil _) env))
   (let-match many rest (Cons _ arg _) ((Nil _) env))
-  (let ((many env14)) (match many (mult-is-many pos) (((Env) _))
-    ((BTrue) env)
-    ((BFalse) (env-error env (say env "`share` in an erased position")))))
-  (tail $ read-special (notail $ read-special env14 h (BFalse) pos) arg (BTrue) pos))
+  (let ((many envp)) $ env-at env p)
+  (let ((many env14)) $ refuse-unless envp (mult-is-many pos) "`share` in an erased position")
+  (env-back env $ notail $ read-special (notail $ read-special env14 h (BFalse) pos) arg (BTrue) pos))
 
 (def-fns _ $ (many slot-holder : (many (Env) env) (many (Term) s) (subterm many (List $ Nat) ids) -> (many (Maybe $ Term) r))
   (let-match many ids (Cons _ x rest) ((Nil _) (None _)))
@@ -2879,6 +2878,12 @@
   (let-match many (settled-ref _ (heap-entries _ h) z) (Some _ v) ((None _) env))
   (env-with-heap env _ $ heap-set-settled _ h x v))
 
+(def-fns _ $ (many settle-head : (erased (List $ List $ Nat) ctx) (erased (List $ Multiplicity) ms) (many (Env) env) (many (Res) res) (many (Code ctx ms) code) ->
+    (many (Env) env2) (many (Res) prepared) (many (Nat) id))
+  (let ((many env1) (many prepared) (many id)) (prepare-argument env (res-erasure res) res $ BTrue))
+  (let ((many env2)) $ match many (res-term res) (((Env) _)) ((TVar y) (match many (env-run-pos env1) (((Env) _)) ((BTrue) env1) ((BFalse) (forward-binder env1 id y $ res-erasure res)))) (else env1))
+  (values (settled-from _ _ env2 code id) prepared id))
+
 (def-fns _ $ (many prepare-or-keep : (erased (List $ List $ Nat) ctx) (erased (List $ Multiplicity) ms) (many (Env) env) (many (Multiplicity) pos) (many (Res) res) (many (Code ctx ms) code) ->
     (many (Env) env2) (many (Res) prepared) (many (Nat) id))
   (let ((many (Maybe $ Nat) same))
@@ -3095,7 +3100,7 @@
 (def-adts $ (ElseBody : ((Syn) raw) -> Type)
   enum
   (many MkElseBody : (erased (Syn) raw) (many (Maybe $ Syn) name) (many (List $ Syn) body) (erased (Subterm (List $ Syn) body (Syn) raw) p) -> (ElseBody raw)))
-; An `else` binds the scrutinee back when its first item is an atom followed by a body; otherwise the body
+; An `else` binds the scrutinee back when its first item is a binder followed by a body; otherwise the body
 ; starts at once (section 23).
 (def-fns _ $ (many else-parts : (many (Syn) raw) (many (Bool) extra) -> (many (Maybe $ ElseBody raw) r))
   (let-match many raw (RList _ items) (else (None _)))
@@ -3105,7 +3110,7 @@
   (let-match many body (Cons _ name rest)
     ((Nil _) (Some _ whole)))
   (let-match many rest (Cons _ _ _) ((Nil _) (Some _ whole)))
-  (match many (raw-atom name) _ ((None _) (Some _ whole)) ((Some _ _) (Some _ $ MkElseBody raw (Some _ name) rest $ prove-subterm rest raw))))
+  (match many (raw-binder name) _ ((None _) (Some _ whole)) ((Some _ _) (Some _ $ MkElseBody raw (Some _ name) rest $ prove-subterm rest raw))))
 
 (def-fns _ $ (many else-binder : (many (Env) env) (many (Res) scrut) (many (Multiplicity) mult) (many (Bool) extra) (many (Maybe $ Syn) name) -> (many (Env) out) (many (Maybe $ Nat) binder))
   (let-match many extra (BTrue) ((BFalse) (values env (None _))))
