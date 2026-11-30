@@ -65,13 +65,10 @@ single runs on a shared 4-core, 15 GB container unless stated.
   piece 30 ending at the checkpoint of move 368,972 and piece 31 running
   from there to move 768,972 and checking the span against 10^615501.
 - Pieces 26 and 28 hold the CHILD moves 10,558 and 32,552 at their
-  starts, each at about 7 to 7.5 GB in the runs here, held for the
-  piece's whole run. The order runs 28 first and 26 last so that the two
-  seem not to overlap. On this machine a run of the 10^615501 goal with
-  four workers had piece 28 killed for lack of memory (with pieces 24,
-  30 and 31 beside it); with `OMP_NUM_THREADS=3`, which lowers the number
-  of workers (MANUAL.md, `Exec`), it passed. On a machine with more
-  workers the two might overlap.
+  starts. With the CHILD's reach of `bb/l3c10-ctrain.sl`
+  (`bb/PORT-C10-mem-notes.md`) these take about 0.5 and 0.7 GB in
+  scratch runs; the measurements below that put them at about 7 to
+  7.5 GB were made with the explicit reach.
 
 ## Measurements
 
