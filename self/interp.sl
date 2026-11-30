@@ -10,10 +10,9 @@
 ; ---- Reading a value out: a String or a U8's Nat held under the FFI, the printed form of any value, and the
 ; message of an error block, which the interpreter returns where the reference raises (self/README.md).
 
-(def-fns _ $ (many final-text : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v) (many (Env) env) (many (Term) ty) -> (many (String) s))
-  (let-match many (named-final _ (heap-store _ hp) v) (None _) ((Some _ text) text))
-  (let ((many body) (many app)) (show-at _ hp v 100000 env ty))
-  (rope-str (match many app (((Rope) _)) ((BTrue) (rwrap "(" body ")")) ((BFalse) body))))
+(def-fns _ $ (many final-text : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v) (many (Env) env) (many (Term) ty) -> (many (Maybe $ String) s))
+  (let-match many (named-final _ (heap-store _ hp) v) (None _) ((Some _ text) (Some _ text)))
+  (match many (show-value _ hp v env ty) _ ((Some _ rope) (Some _ $ rope-str rope)) ((None _) (None _))))
 
 ; ---- The compiler's command-line flags (self/main.sl).
 ; The flags slc takes alone, and those taking the argument after them.
@@ -141,12 +140,15 @@
         (let ((erased hl2) (many hq2) (erased sf2) (many e)) $ halloc _ hq $ BError _ $ no-macro-world prim)
         (values hl2 hq2 sf2 (Cons _ e $ Nil _) wo))
       (tail $ interp-program (env-fuel env) pcs (MkPerformer (ElabWorld) 0 0 perform world-prim) _ hp v w1))
-    ((FPlain) (tail $ interp-finals env pargs with-env with-exec _ rest _ hp le $ say-to (BFalse) (str-cat (final-text _ hp v env ty) "\n") w))
+    ((FPlain)
+      (let-match many (final-text _ hp v env ty) (Some _ text) ((None _) (runtime-error too-deep w)))
+      (tail $ interp-finals env pargs with-env with-exec _ rest _ hp le $ say-to (BFalse) (str-cat text "\n") w))
     ((FThunk t)
       (let ((erased _) (many hp1) (erased le1) (many vs) (erased pk) (unique (Unit) _)) (apply 0 0 _ (env-fuel env) _ hp v (Nil _) many-one _ (compile-time 0 0) u))
       (let ((many r)) (vals-one _ vs pk))
       (let-match many (heap-crash _ hp1) (None _) ((Some _ m) (runtime-error m w)))
-      (tail $ interp-finals env pargs with-env with-exec _ rest _ hp1 (hist-le-trans _ _ _ le le1) $ say-to (BFalse) (str-cat (final-text _ hp1 r env t) "\n") w))
+      (let-match many (final-text _ hp1 r env t) (Some _ text) ((None _) (runtime-error too-deep w)))
+      (tail $ interp-finals env pargs with-env with-exec _ rest _ hp1 (hist-le-trans _ _ _ le le1) $ say-to (BFalse) (str-cat text "\n") w))
     ((FMain)
       (let ((unique w1) (many input)) (world-do _ w (ReadRemaining)))
       (let ((erased _) (many hp1) (erased le1) (many s)) (alloc-ext _ hp (PStr input)))

@@ -4636,61 +4636,73 @@
     ((Nil _) (None _)))
   (match many more (((Maybe $ Ctor) _)) ((Nil _) (Some _ c)) ((Cons _ _ _) (None _))))
 
+(def-fns _ $ (many body-of : (many (Ctor) ct) (many (Maybe $ List $ Rope) fs) -> (many (Maybe $ Pair (Rope) (Bool)) r))
+  (match many fs _ ((Some _ rs) (Some _ $ MkPair _ _ (ctor-body ct rs) (BTrue))) ((None _) (None _))))
+
 (def-fns _
   ; The rope is the rendering, and the Bool says it is an application body still missing its parens, which is
   ; what lets a caller write `$` before a last one instead (section 45).
   ((many show-at : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) r) (subterm many (Nat) depth)
-      (many (Env) env) (many (Term) ty0) -> (many (Rope) rope) (many (Bool) app))
-    (let-match many depth (Succ dd) ((Zero) (values (RStr "_") (BFalse))))
+      (many (Env) env) (many (Term) ty0) -> (many (Maybe $ Pair (Rope) (Bool)) shown))
+    (let-match many depth (Succ dd) ((Zero) (None _)))
     (let ((many ty)) $ canon-env env ty0)
-    (let-match many (term-eq ty slot-term) (BFalse) ((BTrue) (values (RStr "_") (BFalse))))
-    (match many ty (((Rope) _) ((Bool) b2))
-      ((TCell _ _) (values (RStr "_") (BFalse)))
+    (let ((many blank)) $ Some _ $ MkPair _ _ (RStr "_") (BFalse))
+    (let-match many (term-eq ty slot-term) (BFalse) ((BTrue) blank))
+    (match many ty _
+      ((TCell _ _) blank)
       (else
         (let ((erased _) (many blk) (erased _)) $ hread hs hp r)
-        (let-match many (lit-rope _ env ty blk) (None _) ((Some _ text) (values text (BFalse))))
-        (let-match many (type-adt env ty) (Some _ adt) ((None _) (values (RStr "_") (BFalse))))
+        (let-match many (lit-rope _ env ty blk) (None _) ((Some _ text) (Some _ $ MkPair _ _ text (BFalse))))
+        (let-match many (type-adt env ty) (Some _ adt) ((None _) blank))
         (let ((erased _) (many hp2) (erased _) (many read)) $ dispatch _ hp (adt-ext adt) (adt-tagged adt) (ctor-arities $ adt-ctors adt) r)
-        (match many read (((Rope) _) ((Bool) b5))
+        (match many read _
           ((Some _ pair)
             (let-match many pair (MkPair _ _ index fields))
-            (let-match many (ctor-at adt index) (Some _ ct) ((None _) (values (RStr "_") (BFalse))))
+            (let-match many (ctor-at adt index) (Some _ ct) ((None _) blank))
             (let ((many e2) (many tys)) (field-types env ty ct))
-            (values (ctor-body ct $ notail $ show-fields _ hp2 dd tys fields e2) (BTrue)))
+            (body-of ct $ notail $ show-fields _ hp2 dd tys fields e2))
           ((None _)
-            (let-match many (lone-ctor adt) (Some _ ct) ((None _) (values (RStr "_") (BFalse))))
+            (let-match many (lone-ctor adt) (Some _ ct) ((None _) blank))
             (let ((many e2) (many tys)) (field-types env ty ct))
-            (values (ctor-body ct $ notail $ show-fields _ hp dd tys
-                      (ctor-fields _ hp (adt-newtype adt) (ctor-arity ct) r) e2) (BTrue)))))))
+            (body-of ct $ notail $ show-fields _ hp dd tys (ctor-fields _ hp (adt-newtype adt) (ctor-arity ct) r) e2))))))
 
   ; Walks the declared fields, an erased one taking no word from the destructure; a field that is an application
   ; takes its own parens, or `$` where it is the last (DESIGN 2, 45).
   ((many show-fields : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (Nat) depth)
-      (subterm many (List $ Maybe $ Term) tys) (many (List $ Ref Block hs) fs) (many (Env) env) -> (many (List $ Rope) rs))
-    (let-match many tys (Cons _ mt rest) ((Nil _) (Nil _)))
+      (subterm many (List $ Maybe $ Term) tys) (many (List $ Ref Block hs) fs) (many (Env) env) -> (many (Maybe $ List $ Rope) rs))
+    (let-match many tys (Cons _ mt rest) ((Nil _) (Some _ $ Nil _)))
     (let ((many fw) (many more)) $ match many mt (((Maybe $ Ref Block hs) _) ((List $ Ref Block hs) l))
       ((None _) (values (None _) fs))
       ((Some _ _) (match many fs (((Maybe $ Ref Block hs) _) ((List $ Ref Block hs) l)) ((Nil _) (values (None _) fs)) ((Cons _ f rst) (values (Some _ f) rst)))))
-    (let ((many shown)) $ notail $ shown-field _ hp depth rest mt fw env)
-    (Cons _ shown $ notail $ show-fields _ hp depth rest more env))
+    (let-match many (notail $ shown-field _ hp depth rest mt fw env) (Some _ shown) ((None _) (None _)))
+    (let-match many (notail $ show-fields _ hp depth rest more env) (Some _ others) ((None _) (None _)))
+    (Some _ $ Cons _ shown others))
 
-  ((many shown-field : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (Nat) depth) (subterm many (List $ Maybe $ Term) rest) (many (Maybe $ Term) mt) (many (Maybe $ Ref Block hs) fw) (many (Env) env) -> (many (Rope) r))
-    (let-match many mt (Some _ t) ((None _) (RStr "_")))
-    (let-match many depth (Succ dd) ((Zero) (RStr "_")))
-    (let ((many (Rope) body) (many (Bool) app))
+  ((many shown-field : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (Nat) depth) (subterm many (List $ Maybe $ Term) rest) (many (Maybe $ Term) mt) (many (Maybe $ Ref Block hs) fw) (many (Env) env) -> (many (Maybe $ Rope) r))
+    (let-match many mt (Some _ t) ((None _) (Some _ $ RStr "_")))
+    (let-match many depth (Succ dd) ((Zero) (None _)))
+    (let ((many (Maybe $ Pair (Rope) (Bool)) got))
       (match many fw _
         ((Some _ f) (notail $ show-at _ hp f dd env t))
-        ((None _) (values (RStr "_") (BFalse)))))
-    (let-match many app (BTrue) ((BFalse) body))
-    (match many rest _
+        ((None _) (Some _ $ MkPair _ _ (RStr "_") (BFalse)))))
+    (let-match many got (Some _ p) ((None _) (None _)))
+    (let-match many p (MkPair _ _ body app))
+    (let-match many app (BTrue) ((BFalse) (Some _ body)))
+    (Some _ $ match many rest _
       ((Nil _) (RCat (RStr "$ ") body))
       ((Cons _ _ _) (rwrap "(" body ")")))))
+
+(def-fns _ $ (many show-value : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v) (many (Env) env) (many (Term) ty) -> (many (Maybe $ Rope) r))
+  (let-match many (show-at _ hp v (Succ $ nat-mul 2 $ hsize _ hp) env ty) (Some _ p) ((None _) (None _)))
+  (let-match many p (MkPair _ _ body app))
+  (Some _ $ match many app (((Rope) _)) ((BTrue) (rwrap "(" body ")")) ((BFalse) body)))
+
+(let ((many too-deep)) "a value too deep to print")
 
 (def-fns _ $ (many show-typed : (many (Env) env) (many (Term) ty) (many (Nat) x) -> (many (Rope) r))
   (let ((erased _) (many hp)) $ env-heap env)
   (let-match many (settled-ref _ (heap-entries _ hp) x) (Some _ v) ((None _) (RStr "?")))
-  (let ((many body) (many app)) $ show-at _ hp v 100000 env ty)
-  (match many app (((Rope) _)) ((BTrue) (rwrap "(" body ")")) ((BFalse) body)))
+  (match many (show-value _ hp v env ty) _ ((Some _ rope) rope) ((None _) (RStr too-deep))))
 
 ; comptime-match (section 28): a Settled, non-erased scrutinee with a non-erased discriminant, verified
 ; against the named constructor; the fields are bound Settled and the facts refined as a branch would.
