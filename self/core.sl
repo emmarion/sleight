@@ -2794,14 +2794,14 @@
   (Cons _ (located (env-at-loc e l) ": note: " $ str-cat (frame-mark e l) m) $ notail $ note-lines e more rest))
 (def-fns _ $ (many diagnostic : (many (Env) e) (many (String) kind) (many (List $ Pair (Loc) $ String) notes) (many (String) x) -> (many (String) r))
   (join-strs (Cons _ (located e kind $ str-cat (frame-mark e $ env-loc e) x) $ note-lines e notes $ Nil _) "\n"))
-(def-fns _ $ (many said-has : (subterm many (List $ Said) ss) (many (String) text) -> (many (Bool) r))
+(def-fns _ $ (many said-has : (many (Bool) whole) (subterm many (List $ Said) ss) (many (String) text) -> (many (Bool) r))
   (let-match many ss (Cons _ x rest) ((Nil _) (BFalse)))
   (let-match many x (SaidError _ t)
-    (else (tail $ said-has rest text)))
-  (match many (str-eqb t text) _ ((BTrue) (BTrue)) ((BFalse) (tail $ said-has rest text))))
+    (else (tail $ said-has whole rest text)))
+  (match many (match many whole (((Bool) _)) ((BTrue) (str-eqb t text)) ((BFalse) (str-contains t text))) _ ((BTrue) (BTrue)) ((BFalse) (tail $ said-has whole rest text))))
 (def-fns _ $ (many env-fail : (many (Env) e) (many (String) text) -> (many (Env) r))
   (let ((many said)) $ env-said e)
-  (match many (and (said-failed (BFalse) said) $ or (str-contains text "<error: ") $ said-has said text) _
+  (match many (and (said-failed (BFalse) said) $ or (str-contains text "<error: ") $ said-has (BTrue) said text) _
     ((BTrue) e)
     ((BFalse) (env-set-said e $ Cons _ (SaidError (env-loc e) text) said))))
 (def-fns _ $ (many env-refuse : (many (Env) e) -> (many (Env) r))

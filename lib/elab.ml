@@ -1401,7 +1401,7 @@ and elab_form ?sink ~final demand cc expect_tele env expect raw =
               let code = if pos = Erased then V.CErased else match tag with Some (w, _) -> V.CConst w | None -> if newtype_of env ctor <> None then List.hd codes else V.CApp (hcode, codes, V.Ctor) in
               let place = match tag with Some (_, s) -> Some s | None -> term_place env (App (h.term, List.rev acc)) in
               (env, [ { term = App (h.term, List.rev acc); ty = instantiate acc ret; erasure = pos; place } ], code)
-          | Cell (c, slots) -> elab_cell_invoke ~frames env expect l (callee pos) h hcode c slots args
+          | Cell (c, slots) -> elab_cell_invoke ~frames ?tele:expect_tele env expect l (callee pos) h hcode c slots args
           | UniqueFn (lv, params, rets) -> elab_call ~unique:true ?sink ~demand ~frames cc env ?tele:expect_tele expect l (loc head) (callee pos) h hcode lv params rets args
           | Fn (lv, params, rets) -> elab_call ?sink ~demand ~frames cc env ?tele:expect_tele expect l (loc head) (callee pos) h hcode lv params rets args
           | ty -> error l "%s : %s is not applicable" (qshow env h.term) (qshow env ty) in
@@ -1584,7 +1584,9 @@ and elab_special ?sink ?final demand tele env expect l sp args =
     (env, [ r ], V.CErased) in
   let mint env ty =
     let env = match expected_type env with Some want -> solve "type" env l ty want | None -> env in
-    erased (mint env (metaless env ty)) in
+    let ty = metaless env ty in
+    settle env l ty;
+    erased (mint env ty) in
   let side env raw =
     if wild raw then let x, env = bind env ~meta:true ~at:(Reader.loc raw) None Erased Hypothetical Prelude.sharing_term in (env, Var x)
     else let env, t = elab_term env raw in check_type env l (infer env l t) Prelude.sharing_term; (env, t) in
@@ -1642,7 +1644,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       let desc = describe env pos head h.term hty in
       let taken want = if m <> want then error_in env l "the head %s : %s is taken at %s here; write %s" (qshow env h.term) (qshow env hty) (tick (speller env (mult_name want))) (tick (Printf.sprintf "(%s %s (...))" (speller env (Sp.name Sp.At)) (speller env (mult_name want)))) in
       let env,rs,code = match hty with
-       | Cell (c, slots) -> taken pos; elab_cell_invoke ~full:true env expect l desc h hcode c slots args
+       | Cell (c, slots) -> taken pos; elab_cell_invoke ~full:true ?tele env expect l desc h hcode c slots args
        | UniqueFn (lv, params, rets) -> taken Unique; elab_call ~unique:true ~assert_at:true ?sink ~demand V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
        | Fn (lv, params, rets) -> taken Erased; elab_call ~assert_at:true ?sink ~demand V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
        | _ -> error_in env l "`at` wraps a `Cell` invocation or a call, and %s : %s is neither" (qshow env h.term) (qshow env h.ty) in
@@ -1823,7 +1825,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       if pos = Erased then error l "%s in an erased position" (tick (speller env (Sp.name sp)));
       let cc = match sp with Sp.Tail -> V.Tail | Sp.NoTail -> V.NoTail | _ -> V.Delegate in
       let env, ress, code = elab_expr ?sink ~demand ~cc ?tele env expect call in
-      let rec has_call c = (match c with V.CApp (_, _, cc') -> cc' = cc | _ -> false) || List.exists has_call (V.subcodes c) in
+      let rec has_call = function V.CApp (_, _, cc') -> cc' = cc | V.CLet (_, rhs, rest) -> has_call rhs || has_call rest | _ -> false in
       if not (has_call code) then error l "%s marks a function call, not %s" (tick (speller env (Sp.name sp))) (tick (Reader.show call));
       (env, ress, code)
   | Sp.MatchableOf, _ ->
@@ -2003,7 +2005,7 @@ and cell_items env pos l ~stores (what, il, c, params) slots items =
     (env, r.term :: ss, (i, Option.is_some imm, V.CVar x) :: ws, (x, code) :: bs)) (env, [], [], []) (List.mapi (fun i s -> i,s) slots) marked in
   (env, List.rev slots, List.rev writes, fun body -> List.fold_left (fun b (x,c) -> V.CLet ([x], c, b)) body bindings)
 
-and elab_cell_invoke ?(full = false) ?(frames = []) env expect l callee h hcode ctor slots args =
+and elab_cell_invoke ?(full = false) ?(frames = []) ?tele env expect l callee h hcode ctor slots args =
   let pos = pos_of expect in
   let c = match canon env ctor with Var c -> c | _ -> error_in env l "`Cell` constructor is not a variable" in
   let ct, params, ret = cell_shape env l pos c in
@@ -2013,7 +2015,7 @@ and elab_cell_invoke ?(full = false) ?(frames = []) env expect l callee h hcode 
   let env = match h.term with Var x -> use env l pos x | _ -> env in
   let marked = cell_marks env l ~skip:true (if frames = [] then unframed args else List.combine frames args) in
   let frames, raw = List.split (List.map snd marked) in
-  let env, acc, codes = check_args env l ~callee ~bind_args:true ~ctor:true ~result:(ctor_result (Var c)) ~pos ~boundary:false ~frames params raw elab_arg in
+  let env, acc, codes = check_args env l ~callee ~bind_args:true ~ctor:true ?expect:tele ~result:(ctor_result (Var c)) ~pos ~boundary:false ~frames params raw elab_arg in
   let env, _, writes = List.fold_left2 (fun (env, i, writes) ((e : entry), t) (mark, _) ->
     if e.mult = Erased then ((match mark with `Store -> () | m -> error_in env l "`%s` cannot mark an erased argument" (mark_name m)); (env, i, writes)) else
     let skip = match mark with `Skip -> true | _ -> false in
