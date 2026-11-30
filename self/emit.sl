@@ -551,6 +551,14 @@
   (let-match many (spot-pos file p) (MkPos f l c) ((NoPos) (RStr "Ffi_core.NoLoc")))
   (rcat3 (rcat3 (RStr "(Ffi_core.At { file = ") (quoted f) $ RStr "; line = ") (rcat3 (z-rope l) (RStr "; col = ") (z-rope c)) $ RStr " })"))
 
+; ---- The head of a call: a constructor the elaborator saw, a function with an OCaml name, or a value.
+
+(def-adts $ (Head : -> Type)
+  enum
+  (many HCtor : (many (Ctor) c) -> (Head))
+  (many HFn : (many (String) name) (many (Nat) id) -> (Head))
+  (many HDyn : -> (Head)))
+
 ; ---- Names for the frames code binds: one per id, in step with the frames (ASSUMPTIONS 127); a function
 ; bound by a group is named, so a call of it is direct, a value use its closure.
 
@@ -558,7 +566,7 @@
   enum
   (many NmVal : (many (Rope) r) -> (Named))
   (many NmFn : (many (String) name) (many (Nat) id) -> (Named))
-  (many NmClosure : (many (Rope) r) (many (String) name) (many (Nat) id) -> (Named))
+  (many NmKnown : (many (Rope) r) (many (Head) h) -> (Named))
   (many NmConst : (many (Nat) id) -> (Named)))
 
 (def-adts $ (Names : ((List $ List $ Nat) ctx) -> Type)
@@ -693,20 +701,20 @@
 (def-fns _ $ (many named-rope : (many (Named) n) (many (Env) env) -> (many (Rope) r))
   (match many n _
     ((NmVal r) r)
-    ((NmClosure r _ _) r)
+    ((NmKnown r _) r)
     ((NmFn name _) (RStr $ str-cat3 "(to_any " name ")"))
     ((NmConst x) (const-rope env x))))
 
 ; The names of a group block's captured frames: an address's block by name, a group's members by theirs.
-(def-fns _ $ (many frame-named : (erased (Hist Block) a) (erased (List $ Nat) f) (subterm many (List $ Ref Block a) vs) (erased (Lockstep (Nat) (Ref Block a) f vs) lk) (many (IdMap $ Named) closures) -> (many (List $ Named) rs) (erased (Lockstep (Nat) (Named) f rs) lk2))
+(def-fns _ $ (many frame-named : (erased (Hist Block) a) (erased (List $ Nat) f) (subterm many (List $ Ref Block a) vs) (erased (Lockstep (Nat) (Ref Block a) f vs) lk) (many (IdMap $ Named) heads) -> (many (List $ Named) rs) (erased (Lockstep (Nat) (Named) f rs) lk2))
   (match many vs _
     ((Nil _)
       (let-match erased lk (LsNil _ _))
       (values (Nil _) (LsNil _ _)))
     ((Cons _ v rest)
       (let-match erased lk (LsCons _ _ x _ xs _ p))
-      (let ((many rs) (erased lk2)) $ notail $ frame-named _ _ rest p closures)
-      (let ((many (Named) r)) $ match many (idmap-get _ (ref-pos Block _ v) closures) _ ((Hit _ _ _ n _) n) ((Miss _ _ _ _) (NmVal $ addr-rope _ v)))
+      (let ((many rs) (erased lk2)) $ notail $ frame-named _ _ rest p heads)
+      (let ((many (Named) r)) $ match many (idmap-get _ (ref-pos Block _ v) heads) _ ((Hit _ _ _ n _) n) ((Miss _ _ _ _) (NmVal $ addr-rope _ v)))
       (values (Cons _ r rs) (LsCons _ _ x r xs rs lk2)))))
 
 (def-fns _ $ (many member-named : (erased (Hist Block) a) (subterm many (List $ Nat) gids) (many (Env) env) (many (Ref Block a) g) -> (many (List $ Named) rs) (erased (Lockstep (Nat) (Named) gids rs) lk))
@@ -715,23 +723,15 @@
   (let ((many r)) $ NmFn (member-name _ env x g) x)
   (values (Cons _ r rs) (LsCons _ _ x r rest rs lk)))
 
-(def-fns _ $ (many frame-names : (erased (Hist Block) a) (erased (List $ List $ Nat) ctx) (subterm many (Frames (Ref Block a) ctx) fr) (many (Env) env) (many (IdMap $ Named) closures) -> (many (Names ctx) r))
+(def-fns _ $ (many frame-names : (erased (Hist Block) a) (erased (List $ List $ Nat) ctx) (subterm many (Frames (Ref Block a) ctx) fr) (many (Env) env) (many (IdMap $ Named) heads) -> (many (Names ctx) r))
   (match many fr _
     ((FrNil _) (NmNil))
     ((FrVals _ _ f vs lk rest)
-      (let ((many rs) (erased lk2)) $ frame-named _ _ vs lk closures)
-      (NmFrame _ f rs lk2 $ notail $ frame-names _ _ rest env closures))
+      (let ((many rs) (erased lk2)) $ frame-named _ _ vs lk heads)
+      (NmFrame _ f rs lk2 $ notail $ frame-names _ _ rest env heads))
     ((FrGroup _ _ gids g grp rest)
       (let ((many rs) (erased lk2)) $ member-named _ gids env g)
-      (match many grp _ ((MkGroup _ _ fns _) (group-names _ gids fns rs lk2 $ notail $ frame-names _ _ rest env closures))))))
-
-; ---- The head of a call: a constructor the elaborator saw, a function with an OCaml name, or a value.
-
-(def-adts $ (Head : -> Type)
-  enum
-  (many HCtor : (many (Ctor) c) -> (Head))
-  (many HFn : (many (String) name) (many (Nat) id) -> (Head))
-  (many HDyn : -> (Head)))
+      (match many grp _ ((MkGroup _ _ fns _) (group-names _ gids fns rs lk2 $ notail $ frame-names _ _ rest env heads))))))
 
 (def-fns _ $ (many block-head : (erased (Hist Block) a) (many (Block (Ref Block a)) b) (many (Env) env) -> (many (Head) h))
   (match many b _
@@ -748,7 +748,7 @@
     ((CConst _ x) (const-head env x))
     ((CValue _ v) (block-head _ v env))
     (else (HDyn)))
-  (match many (names-get _ _ p ns) _ ((NmFn name id) (HFn name id)) ((NmClosure _ name id) (HFn name id)) ((NmConst x) (const-head env x)) ((NmVal _) (HDyn))))
+  (match many (names-get _ _ p ns) _ ((NmFn name id) (HFn name id)) ((NmKnown _ h) h) ((NmConst x) (const-head env x)) ((NmVal _) (HDyn))))
 
 ; The prelude's ADT of a type name.
 ; The prelude's names are found in its scope, as lib/program.ml's driver finds them, however the program
@@ -1221,12 +1221,12 @@
           (rev-onto _ (coerce kids pk) $ settled-refs _ en cids wrest) (Cons _ at2 acc) (settled-refs _ en cids reached) env en d3)))
 
 ; A group's block is its members' top-level let rec over the names of the frames it closed over.
-(def-fns _ $ (many block-let : (erased (Hist Block) hs) (many (Ref Block hs) addr) (erased (Hist Block) a) (subterm many (Block (Ref Block a)) b) (many (Env) env) (many (IdMap $ Named) closures) (many (Decls) d) -> (many (Rope) r))
+(def-fns _ $ (many block-let : (erased (Hist Block) hs) (many (Ref Block hs) addr) (erased (Hist Block) a) (subterm many (Block (Ref Block a)) b) (many (Env) env) (many (IdMap $ Named) heads) (many (Decls) d) -> (many (Rope) r))
   (let-match many b (BGroup _ _ _ g env2)
     (else (rcat5 (RStr "let ") (addr-rope _ addr) (RStr " : Obj.t = ") (block-rope _ b env d) $ RStr "\n")))
   (let-match many g (MkGroup _ ids fns _))
   (let ((many suffix)) $ str-cat "_" $ addr-str _ addr)
-  (match many (emit-group _ _ fns env (push-fn-names _ ids fns env suffix $ frame-names _ _ env2 env closures) d suffix) _
+  (match many (emit-group _ _ fns env (push-fn-names _ ids fns env suffix $ frame-names _ _ env2 env heads) d suffix) _
     ((Nil _) (REmpty))
     ((Cons _ f1 more) (rcat3 (RStr "let rec ") (rjoin (Cons _ f1 more) "\nand ") $ RStr "\n"))))
 
@@ -1287,9 +1287,9 @@
   (tail $ refs-mark _ rest $ idmap-set _ (ref-pos Block _ x) (MkUnit) acc))
 
 (def-fns _ $ (many heap-index : (erased (Hist Block) hs) (many (Store Block hs) hp) (subterm many (List $ Ref Block hs) order) (many (Nat) i) (many (Env) env) (many (NameMap $ Nat) texts)
-    (many (IdMap $ HeapSrc) index) (many (IdMap $ Unit) reached) (many (IdMap $ Named) closures)
-    -> (many (IdMap $ HeapSrc) index2) (many (IdMap $ Unit) reached2) (many (IdMap $ Named) closures2))
-  (let-match many order (Cons _ at2 rest) ((Nil _) (values index reached closures)))
+    (many (IdMap $ HeapSrc) index) (many (IdMap $ Unit) reached) (many (IdMap $ Named) heads)
+    -> (many (IdMap $ HeapSrc) index2) (many (IdMap $ Unit) reached2) (many (IdMap $ Named) heads2))
+  (let-match many order (Cons _ at2 rest) ((Nil _) (values index reached heads)))
   (let ((erased _) (many blk) (erased _)) $ store-read Block hs hp at2)
   (let ((many pos)) $ ref-pos Block _ at2)
   (let ((many (Maybe $ Nat) old) (many (NameMap $ Nat) texts2))
@@ -1303,8 +1303,8 @@
         ((RoleData) (values (SrcAt i) reached (Succ i)))
         ((RoleImm n) (values (SrcImm n) reached (Succ i)))
         ((RoleDef) (values (SrcAt i) (refs-mark _ (block-refs _ blk) reached) (Succ i)))))))
-  (let ((many (IdMap $ Named) closures2)) $ match many blk _ ((BFn _ g _ id) (idmap-set _ pos (NmClosure (addr-rope _ at2) (member-name _ env id g) id) closures)) (else closures))
-  (tail $ heap-index _ hp rest next env texts2 (idmap-set _ pos src index) marked closures2))
+  (let ((many (IdMap $ Named) heads2)) $ match many (block-head _ blk env) _ ((HDyn) heads) (else h (idmap-set _ pos (NmKnown (addr-rope _ at2) h) heads)))
+  (tail $ heap-index _ hp rest next env texts2 (idmap-set _ pos src index) marked heads2))
 
 (def-fns _ $ (many merged-at : (many (Nat) k) (many (Nat) i) (many (IdMap $ HeapSrc) index) -> (many (Maybe $ Nat) r))
   (let-match many (idmap-get _ k index) (Hit _ _ _ src _) ((Miss _ _ _ _) (None _)))
@@ -1325,7 +1325,7 @@
   (tail $ field-stores _ rest dest (nat-add code step) step index $ rcat5 acc dest (RStr " ") (nat-rope tagged) $ rcat3 (RStr " ") (nat-rope src) $ RStr " "))
 
 (def-fns _ $ (many heap-emit : (erased (Hist Block) hs) (many (Store Block hs) hp) (subterm many (List $ Ref Block hs) order) (many (Nat) i)
-    (many (Env) env) (many (Decls) d) (many (IdMap $ HeapSrc) index) (many (IdMap $ Unit) reached) (many (IdMap $ Named) closures)
+    (many (Env) env) (many (Decls) d) (many (IdMap $ HeapSrc) index) (many (IdMap $ Unit) reached) (many (IdMap $ Named) heads)
     (many (NameMap $ Nat) kinds) (many (Nat) nk) (many (Rope) kinds-r) (many (Rope) allocs) (many (Rope) texts) (many (Rope) aliases) (many (Rope) defs) (many (List $ Rope) fills) (many (Rope) stores)
     -> (many (Rope) kinds-r2) (many (Rope) allocs2) (many (Rope) texts2) (many (Rope) aliases2) (many (Rope) defs2) (many (List $ Rope) fills2) (many (Rope) stores2))
   (let-match many order (Cons _ at2 rest) ((Nil _) (values kinds-r allocs texts aliases defs (list-rev _ fills) stores)))
@@ -1333,7 +1333,7 @@
   (let ((many name) (many ir)) (values (addr-rope _ at2) (nat-rope i)))
   (let ((many (Bool) seen)) $ idmap-mem _ (ref-pos Block _ at2) reached)
   (let-match many (merged-at (ref-pos Block _ at2) i index) (None _)
-    ((Some _ j) (tail $ heap-emit _ hp rest i env d index reached closures kinds nk kinds-r allocs texts (heap-alias seen name (nat-rope j) aliases) defs fills stores)))
+    ((Some _ j) (tail $ heap-emit _ hp rest i env d index reached heads kinds nk kinds-r allocs texts (heap-alias seen name (nat-rope j) aliases) defs fills stores)))
   (let ((many role)) $ heap-role _ blk)
   (let ((many (HeapKind) kind) (many (Rope) stored))
     (match many blk _
@@ -1357,11 +1357,11 @@
   (let ((many (Rope) aliases3) (many (Rope) defs3) (many (List $ Rope) fills3))
     (match many role _
       ((RoleData) (values (heap-alias seen name ir aliases) defs fills))
-      ((RoleImm _) (values aliases (match many seen (((Rope) _)) ((BTrue) (rcat defs $ block-let _ at2 _ blk env closures d)) ((BFalse) defs)) fills))
+      ((RoleImm _) (values aliases (match many seen (((Rope) _)) ((BTrue) (rcat defs $ block-let _ at2 _ blk env heads d)) ((BFalse) defs)) fills))
       ((RoleDef)
         (let ((many (List $ Rope) copied)) $ match many blk _ ((BGroup _ _ _ _ _) fills) (else (Cons _ (rcat4 (RStr "heap.(") ir (RStr ") <- ") name) fills)))
-        (values aliases (rcat defs $ block-let _ at2 _ blk env closures d) copied))))
-  (tail $ heap-emit _ hp rest (Succ i) env d index reached closures kinds2 nk2 kinds-r3 (rcat3 allocs token $ RStr " ") texts3 aliases3 defs3 fills3 stored))
+        (values aliases (rcat defs $ block-let _ at2 _ blk env heads d) copied))))
+  (tail $ heap-emit _ hp rest (Succ i) env d index reached heads kinds2 nk2 kinds-r3 (rcat3 allocs token $ RStr " ") texts3 aliases3 defs3 fills3 stored))
 
 ; ---- The driver (lib/driver_core.ml): its operations on the prelude's values, each a direct build or match
 
@@ -1594,9 +1594,9 @@
   (def-fns REF-CMP $ (many ref-le : (many (Ref Block hs) x) (many (Ref Block hs) y) -> (many (Bool) b))
     (nat-lt (ref-pos Block _ x) (ref-pos Block _ y)))
   (let ((many order)) $ ref-sort (Ref Block hs) ref-le acc2)
-  (let ((many index) (many marked) (many closures)) $ heap-index _ hp order 0 env (nm-empty _) (MEmpty _) (refs-mark _ reached $ MEmpty _) $ MEmpty _)
+  (let ((many index) (many marked) (many heads)) $ heap-index _ hp order 0 env (nm-empty _) (MEmpty _) (refs-mark _ reached $ MEmpty _) $ MEmpty _)
   (let ((many kinds) (many allocs) (many texts) (many aliases) (many defs) (many fills) (many stores))
-    $ heap-emit _ hp order 0 env d2 index marked closures (nm-empty _) 0 (REmpty) (REmpty) (REmpty) (REmpty) (REmpty) (Nil _) (REmpty))
+    $ heap-emit _ hp order 0 env d2 index marked heads (nm-empty _) 0 (REmpty) (REmpty) (REmpty) (REmpty) (REmpty) (Nil _) (REmpty))
   (let ((many d3) (many finals)) $ emit-finals _ hp (list-rev _ fi) env natives (Zero) d2)
   (rcat5 (RStr runtime-header) (decls-rope d3) (driver-rope d3 env reads writes bytes with-env with-exec)
     (rcat5 (rcat5 (RStr "let heap : Obj.t array = Ffi_core.heap_alloc [| ") kinds (RStr "|] ") (quoted $ rope-str texts) $ rcat3 (RStr " \"") allocs $ RStr "\"\n") aliases defs (fill-chunks fills 0 0 $ REmpty)
