@@ -348,16 +348,15 @@ let renew_sentinel t = let s = ref 0 in t.sentinel <- s; t.sentinel_at <- addres
 let moved t = address (cast t.sentinel) <> t.sentinel_at
 
 let rec sync t =
+  let rehash from =
+    for i = from to t.count - 1 do Hashtbl.add t.old (address t.keys.(i)) i done;
+    Hashtbl.reset t.young; t.young_from <- t.count; renew_sentinel t; sync t in
   if t.compactions_seen <> compactions () then begin
     t.compactions_seen <- compactions ();
     Hashtbl.reset t.old;
-    for i = 0 to t.count - 1 do Hashtbl.add t.old (address t.keys.(i)) i done;
-    Hashtbl.reset t.young; t.young_from <- t.count; renew_sentinel t; sync t
+    rehash 0
   end
-  else if moved t then begin
-    for i = t.young_from to t.count - 1 do Hashtbl.add t.old (address t.keys.(i)) i done;
-    Hashtbl.reset t.young; t.young_from <- t.count; renew_sentinel t; sync t
-  end
+  else if moved t then rehash t.young_from
 
 let slots_new () =
   { keys = [||]; count = 0; old = Hashtbl.create 16; young = Hashtbl.create 16; young_from = 0;

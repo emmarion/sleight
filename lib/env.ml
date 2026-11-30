@@ -384,11 +384,11 @@ let fetches ?except env =
   @ List.filter_map (fun o -> match o.kind, canon env (Var o.obj), type_of env o.obj with
       | `Matchable, Var m, Matchable (_, _, _, Var t, _) -> Option.map (fun n -> (m, (o.obj, form "matchable-of" n))) (name_for t)
       | _ -> None) env.opens.opened
-  @ snd (List.fold_left (fun (seen, acc) y -> match (entry env y).name, type_of env y with
-      | None, App (Var c, [ _; _; Var g; _; _; _ ]) when c = !delegate_ctor && not (List.mem (c, g) seen) ->
-          ((c, g) :: seen, match name_for g with Some n -> (y, (y, form "delegate-of" n)) :: acc | None -> acc)
-      | None, App (Var c, [ _; Var g ]) when c = !atfn_ctor && not (List.mem (c, g) seen) ->
-          ((c, g) :: seen, match name_for g with Some n -> (y, (y, form "at-fn-of" n)) :: acc | None -> acc)
+  @ snd (List.fold_left (fun (seen, acc) y ->
+      let fetch c g head = if List.mem (c, g) seen then (seen, acc) else ((c, g) :: seen, match name_for g with Some n -> (y, (y, form head n)) :: acc | None -> acc) in
+      match (entry env y).name, type_of env y with
+      | None, App (Var c, [ _; _; Var g; _; _; _ ]) when c = !delegate_ctor -> fetch c g "delegate-of"
+      | None, App (Var c, [ _; Var g ]) when c = !atfn_ctor -> fetch c g "at-fn-of"
       | _ -> (seen, acc)) ([], []) env.scope.ids)
   @ List.concat_map (fun r -> List.filter_map (fun (head, x, t) -> match canon env t with Var a -> Some (a, (x, form head (Literal.spell r.lit))) | _ -> None)
       (("slot-of", r.lit_id, slot_of r.lit_id) :: Option.fold ~none:[] ~some:(fun p -> [ ("numeral-of", p, Var p) ]) r.lit_proof)) (present_literals env)

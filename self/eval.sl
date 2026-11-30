@@ -1,8 +1,8 @@
 ; self/eval.sl -- the compile-time interpreter (DESIGN.md section 29's round trip; lib/eval.ml): a plain recursive
 ; evaluator over post-erasure code and the store of self/heap.sl, bounded by a fuel that decreases along the
-; call stack so the checker accepts it. Every value is an address; every step returns the grown store with
-; a proof of the growth, by which what was held before is widened. Extern functions run as the host's own
-; (section 42).
+; call stack so the checker accepts it. Every value is a reference into the store; every step returns the
+; grown store with a proof of the growth, by which what was held before is widened. Extern functions run as
+; the host's own (section 42).
 
 (def-fns _ $ (erased le-refl : (erased (Hist Block) a) -> (erased (Suffix Block a a) p))
   (SfHere Block a))

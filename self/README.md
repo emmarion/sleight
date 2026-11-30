@@ -108,7 +108,7 @@ a `U8` or a `Char`, both newtypes, is its `Nat` (section 33).
   contradictions (section 7), term identity, and the built-in entries.
 - `eval.sl` — the store the compile-time interpreter runs over, and
   that interpreter's conventions, though its functions are in `elab-main.sl`: every value
-  is an address, every step returns the grown store with a proof of the
+  is a reference into the store, every step returns the grown store with a proof of the
   growth by which what was held before is widened, and a run-position
   statement is a session that reads the store out of the environment
   and puts it back (ASSUMPTIONS 131). A tail position of the code being
