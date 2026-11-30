@@ -3158,7 +3158,7 @@
     (MkHoisted _ _ ctx2 pre $ match many vacant (((Code ctx2 many-one) _))
       ((BTrue) (var-code env2 ctx2 null-id))
       ((BFalse) (match many place (((Code ctx2 many-one) _))
-        ((Some _ _) (CApp _ many-one (var-code env2 ctx2 c) (Nil _) (CCTag)))
+        ((Some _ _) (CValue _ $ BTag _ ct $ Nil _))
         ((None _) (CCellAlloc _ ct (cell-slot-codes env2 ctx2 slotids))))))))
 
 (def-adts $ (CellMark : -> Type)

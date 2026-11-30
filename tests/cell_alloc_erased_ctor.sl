@@ -1,0 +1,11 @@
+(def-adts $ (Color : -> Type) enum (many Red : -> (Color)) (many Green : -> (Color)))
+(def-fns _ $ (many make-c2 : (erased (TyCtor -> Type) T) (erased (ValCtor -> (T)) C1) (erased (ValCtor -> (T)) C2)
+    (many (Matchable enum T (many C1) (many C2)) m) -> (many (T) r))
+  (open-adt many m)
+  (let ((unique u)) (cell-alloc C2))
+  (share (u)))
+(let ((many run-position)) (make-c2 Color Red Green (matchable-of Color)))
+(def-fns _ $ (many main : -> (many (Color) r))
+  (make-c2 Color Red Green (matchable-of Color)))
+main
+; expect: (Green)
