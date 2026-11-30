@@ -25,7 +25,7 @@ as the old one and the same slot, or is erased. The warning is given
 for a binder written in the source that hides a name that a source
 binder introduced earlier.
 `lib/env.ml` (`report_shadows`), `self/core.sl`.
-Tests: `tests/shadow_warn.sl`, `tests/shadow_covered_warn.sl`.
+Tests: `tests/shadow_warn.sl`, `tests/shadow_covered_warn.sl`, and `tests/shadow_covered_former_warn.sl`.
 
 ## 2. Shadowing a built-in
 

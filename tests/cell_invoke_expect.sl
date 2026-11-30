@@ -1,0 +1,10 @@
+; expect: (Cons _ (Nil _) $ Nil _)
+(def-fns _ $ (many mk-nil : (erased Type A) -> (many (List A) r))
+  (Nil A))
+(def-fns _ $ (many g : (unique (Cell Cons vacant-slot vacant-slot) u) -> (unique (List (List (Nat))) r at u))
+  (u _ (mk-nil _) (Nil _)))
+(def-fns _ $ (many run : -> (many (List (List (Nat))) r))
+  (let ((unique c)) (cell-alloc Cons))
+  (let ((unique x)) (g c))
+  (share x))
+run

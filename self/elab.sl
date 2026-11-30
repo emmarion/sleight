@@ -776,10 +776,16 @@
 
 ; A binder whose type or rule still holds an open `_` is refused (lib/env.ml's bind), the term shown as any
 ; message shows one, after core.sl's checks on the binder's name.
+(def-fns _ $ (many refuse-unsolved : (many (Env) before) (many (Env) env) (many (Term) t) -> (many (Env) r))
+  (let ((many msg)) $ cannot-infer before t)
+  (match many (said-has (BFalse) (env-said env) msg) _
+    ((BTrue) env)
+    ((BFalse) (env-error-hinted env (Nil _) msg $ hole-hints before t))))
+
 (def-fns _ $ (many refuse-open : (many (Env) before) (many (Env) env) (many (Bool) meta) (many (Bool) holes) (many (Term) ty) (many (Maybe $ Term) rule) -> (many (Env) r))
   (match many (open-in before meta holes ty rule) _
     ((None _) env)
-    ((Some _ t) (env-error-hinted env (Nil _) (cannot-infer before t) $ hole-hints before t))))
+    ((Some _ t) (refuse-unsolved before env t))))
 
 (def-fns _ $ (many bind-as : (many (Env) env) (many (Bool) meta) (many (Bool) holes) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
     (many (Env) r) (many (Nat) x))
@@ -2338,7 +2344,7 @@
 ; A boundary (DESIGN.md section 50): a term reaching one with a `_` still open is refused.
 (def-fns _ $ (many settle : (many (Env) env) (many (Term) t) -> (many (Env) r))
   (match many (has-meta-env env t) _
-    ((BTrue) (env-error-hinted env (Nil _) (cannot-infer env t) $ hole-hints env t))
+    ((BTrue) (refuse-unsolved env env t))
     ((BFalse) env)))
 
 (def-fns _ $ (many settle-res : (many (Env) env) (many (Res) r) -> (many (Env) e))

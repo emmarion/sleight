@@ -505,7 +505,7 @@ let bind env ?minted ?(minted_level = false) ?introduced ?(literal = false) ?(me
 
 let covers env prior x =
   IntMap.mem x env.entries && IntMap.mem prior env.entries
-  && (try canon env (Var x) = canon env (Var prior) with Contradiction _ | Not_found -> false)
+  && (try Term.equal (canon env (Var x)) (canon env (Var prior)) with Contradiction _ | Not_found -> false)
   && match ((entry env x).mult, (entry env prior).mult) with Erased, _ -> true | Many, Many -> same_slot env (slot_of x) (slot_of prior) | _ -> false
 
 let report_shadows ?env () =
