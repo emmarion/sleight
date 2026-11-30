@@ -18,11 +18,15 @@ this session has read but not rechecked.
   the goals' pieces 0 to 21 run. Move numbers count as in
   `bb/PORT-C10-ctok-notes.md` (the harness's count plus 10,597).
 - Its own costs, none of them in the repository's code: counting the
-  right runs on every move took about 4 ms a move at 2.1 million runs
-  (now done every 8,192 moves), and printing a checkpoint as one rope
-  peaked at about 400 bytes a run (now written 65,536 runs at a time,
-  with the same text). Reading a text checkpoint back seems
-  superlinear: about 19 s at 9 MB and about 380 s at 46 MB.
+  runs of a side on every move took about 4 ms a move at 2.1 million
+  runs and about 50 ms at 10 million (now done every 8,192 moves), and
+  printing a checkpoint as one rope peaked at about 400 bytes a run (now
+  written 65,536 runs at a time, with the same text).
+- Reading a text checkpoint back took about 1,290 s at 74 MB (17
+  million right runs) with OCaml's default GC settings, and about 50 s
+  for a larger one with `OCAMLRUNPARAM=s=8M`; deep recursion over the
+  runs under a small minor heap seems to be the cause. Moves themselves
+  gained only about 10% from it.
 
 ## The epoch-4 counter
 
@@ -47,15 +51,43 @@ this session has read but not rechecked.
 | 4,091,643 | 599 | 11,494,572 |
 | 4,591,643 | 838 | 15,248,844 |
 | 4,841,643 | 958 | 17,125,850 |
+| 5,841,643 | 1,436 | 24,634,376 |
+| 6,841,643 | 1,914 | 32,141,548 |
 
 - The cost grows with the right side: about 4 ms a move at 3 million
   right runs and about 7 ms at 15 million (5,951 s user for the million
   moves to 4,841,643, peak RSS 2.7 GB, a checkpoint print included).
   In stack samples the time is spread over the GC, big-number
   arithmetic, and `rns-same` (the equality `c-certify` ends on).
-- If the 1,959 cycles hold, about 1,000 words remain at move 4,841,643,
-  about 2.1 million moves, and the right side would end the counter
-  with about 33 million runs.
+- New words stop at about move 6,931,600. At the rate above that would
+  be about 1,959 in all, which seems to agree with lin3s12's count;
+  this session has not counted the last ones. The 2.1 million moves
+  from move 4,841,643 to move 6,948,983 took 18,490 s user, peak RSS
+  7.3 GB.
+
+## The start of the stack phase
+
+- A walk then moves the counter's words to the left: about 1,400 runs
+  a move, to about 61.4 million left runs (lin3s12 reports 61.5
+  million), in about 25,000 moves.
+- With index 200 alone, a move at about 6,976,000 takes 39 s and leaves
+  the descent from level about 27,471 as 27,424 explicit markers on the
+  right, after which the right side shrinks by about 50 runs every
+  1,000 moves. With the `s15-lm` order from move 6,948,983 instead, the
+  run reaches, by move 6,998,983, a right side with marker trains at
+  levels 15,696, 62,792 and 961,544 in front of the 2,044,653-bit gap;
+  it makes about 800 moves a minute at about 8 GB RSS, M9 taking about
+  11 ms a move, with single moves of up to about 50 s (`mac-chainx`)
+  and 41 s (VDESC).
+- That run ended without its final checkpoint at move 7,004,961, the
+  harness's output ending there (an out-of-memory kill elsewhere on the
+  machine, perhaps of the output's compressor; not established). The
+  register printed there seems to be at level about 125,588, where
+  lin3s14 stopped at a CHILD; the probe's CHILD moves (index 42) up to
+  then took at most about 14 s.
+- The left side's 55 to 61 million runs seem to set the memory, about
+  8 GB with `OCAMLRUNPARAM=s=8M,o=60`; with `o=200` a run passed
+  10.4 GB within 27,000 moves of the walk.
 
 ## The ABSORB fold's scan (`rg-fold`)
 
@@ -68,9 +100,10 @@ this session has read but not rechecked.
   past that `mac-absorbf` is `mac-absorb3`, as it is when no chain is
   found. From move 2,841,643 the `s15-lm` order then ran 2,000 moves
   in about 3 s.
-- With it, `bb/l3c10bound.sl` PASS (82 s user, 0.83 GB) and
-  `OMP_NUM_THREADS=2 bb/l3c10bound-615501.sh` PASS (25:52 wall,
-  2,971 s user, 3.45 GB, beside the probe run). The goals compare each
+- With it, on this branch after its merge of `f823cd99`,
+  `bb/l3c10bound.sl` PASS (79 s user, 0.84 GB) and
+  `OMP_NUM_THREADS=2 bb/l3c10bound-615501.sh` PASS (26:10 wall,
+  2,987 s user, 3.45 GB, beside the probe run). The goals compare each
   piece's end with its checkpoint, so the bound has not changed their
   configurations; whether some fold now falls to `mac-absorb3` there
   has not been checked beyond the total time.
@@ -82,6 +115,8 @@ this session has read but not rechecked.
 | 2,768,972 | about 615,501.88 |
 | 2,841,643 | about 615,501.88 |
 | 4,841,643 | about 615,501.88 |
+| 6,841,643 | about 615,501.88 |
+| 6,998,983 | about 615,501.88 |
 
 Computed as in `bb/PORT-C10-ctok-notes.md`, outside the repository.
 
@@ -103,3 +138,14 @@ checked here:
   (FO251177, 5.9 GB in Rocq's extracted engine), the A_4 CHILD (about a
   million levels), the B_3 overflow at about 502,000 digits, JUNC at
   3 million digits, and VDESC2's cost, quadratic in the level.
+- At the probe's rate near move 7,000,000 (about 800 moves a minute),
+  this session has not estimated how many moves climber 123 is away.
+
+## A step count instead of the span
+
+- The goals' bound is the span. Rocq's 10^615,508 (busycoq-L3
+  `lin3c7_cfinal.v`, as the coordinator reports it) counts the steps of
+  the M9 after the JUNC instead. In `Rch` (`bb/rle.sl`) the step count
+  is erased, so a bound from it would need a lower bound on the steps
+  of that M9 proved where the move is made. This session has not
+  looked at how much of the M9's proof that would touch.
