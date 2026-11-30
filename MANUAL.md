@@ -263,7 +263,10 @@ goal is checked.
 and pieces of grammar from `file`, in place of `lib/specials.txt` and in
 its format; slc takes the same flag. `--first-error`, slc's alone, stops
 its report after the first error, where it would otherwise list every
-error it recorded (`self/README.md`, "Errors are values").
+error it recorded (`self/README.md`, "Errors are values"). Once an
+error is recorded slc runs no more run-position code, so an error after
+the first may follow from it and be spurious; slc says so in a line
+before the second.
 `--warnings-as-errors` fails a run that warns, exit code 1, once every
 file has been read and every message written: no final value is run and
 no `--extract` output or OCaml is written. A warning silenced by `;! suppress`
