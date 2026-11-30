@@ -413,10 +413,19 @@ let heap_ints code f =
   String.iter (fun c -> if c = ' ' then (if !n >= 0 then f !n; n := -1) else n := 10 * max !n 0 + Char.code c - 48) code;
   if !n >= 0 then f !n
 
-let heap_alloc kinds code =
-  let ks = ref [] in
-  heap_ints code (fun k -> ks := k :: !ks);
-  Array.of_list (List.rev_map (fun k -> kinds.(k) ()) !ks)
+let heap_alloc kinds texts code =
+  let entries = ref [] and sized = ref (-1) and at = ref 0 in
+  let text n = at := !at + n; !at - n in
+  let make k n = match k with
+    | 0 -> to_any (Array.make n (to_any ()))
+    | 1 -> to_any (Bytes.sub (Bytes.unsafe_of_string texts) (text n) n)
+    | 2 -> to_any ((String.sub texts (text n) n, 0, n) : slice)
+    | _ -> to_any (Z.of_substring texts ~pos:(text n) ~len:n) in
+  heap_ints code (fun x ->
+    if !sized >= 0 then (entries := make !sized x :: !entries; sized := -1)
+    else if x < 4 then sized := x
+    else entries := kinds.(x - 4) () :: !entries);
+  Array.of_list (List.rev !entries)
 
 let heap_fill heap code =
   let held = [| 0; 0 |] and at = ref 0 in

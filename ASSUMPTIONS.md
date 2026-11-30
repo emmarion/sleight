@@ -1375,26 +1375,36 @@ call sites; the rest below is the session's.
 
 ## The emitters' walks over the store (sections 27, 29)
 
-148. **The emitters write the cells of a constant as data.** In the OCaml
-     that `lib/extract.ml` and `self/emit.sl` write, every cell, array and
-     `Slots` of the constants a program holds is an entry of one array,
-     `heap`, which `Ffi_core.heap_alloc` builds from a string naming each
-     entry's allocator, and whose fields `Ffi_core.heap_fill` stores from a
-     string of (entry, field, source) triples, a source being another entry
-     or an immediate word. One OCaml binding or statement per cell appeared
-     to make ocamlc and ocamlopt (4.14.1) overflow their own stack somewhere
-     past 60000 top-level bindings, and to take tens of seconds per 100000
-     statements, so a deep constant did not compile; a string seems to
-     compile in time independent of its length. `lib/extract.ml` walks a
-     value with an explicit worklist and finds a value it has met through
-     an `Ffi_core.slots` table, keyed by address, so a long self-similar
-     value no longer seems to make the walk quadratic as a structural hash
-     did. `self/emit.sl` names a cell in OCaml only where code, a final or
-     another written value refers to it. A value that is neither a cell
-     nor an immediate word is still one binding (`self/emit.sl`) or one
-     statement (`lib/extract.ml`) each, so a constant holding very many
-     of those, such as a long list of distinct strings, may still compile
-     slowly or not at all.
+148. **The emitters write a constant as data.** In the OCaml that
+     `lib/extract.ml` and `self/emit.sl` write, every cell, array, tuple,
+     `Slots`, byte string, string, and number too large for an immediate
+     word that the constants a program holds reach is an entry of one
+     array, `heap`. `Ffi_core.heap_alloc` builds it from a string of
+     entries and one string literal holding the contents of the byte
+     strings, strings, and numbers in order: an array's entry carries its
+     length, a byte string's, string's, or number's the length of its
+     text, and any other entry names one of a few allocators, one per
+     constructor and one for `Slots`. `Ffi_core.heap_fill` then stores
+     the fields from a string of (entry, field, source) triples, a source
+     being another entry or an immediate word. So the code written for a
+     constant seems to grow with the program's text rather than with what
+     the constant holds, apart from one binding (`self/emit.sl`) or one
+     statement (`lib/extract.ml`) for each closure, constructor function,
+     `Matchable`, handle, or `Raw` value it reaches; a constant holding
+     very many distinct closures may still compile slowly. One OCaml
+     binding or statement per value appeared to make ocamlc and ocamlopt
+     (4.14.1) overflow their own stack somewhere past 60000 top-level
+     bindings and to take tens of seconds per 100000 statements, and one
+     allocator per distinct byte string to overflow ocamlopt's stack at
+     40000 of them; a string literal seems to compile in time independent
+     of its length. Both emitters seem to write equal strings, and equal
+     numbers, as one entry, both being immutable, and each byte string
+     as an entry of its own; `self/emit.sl` otherwise writes one entry
+     per block of the store. `lib/extract.ml` walks a value with an explicit worklist
+     and finds a value it has met through an `Ffi_core.slots` table, keyed
+     by address, which seems to keep the walk of a long self-similar value
+     linear. `self/emit.sl` names an entry in OCaml only where code, a
+     final, or another written value refers to it.
 
 150. **The compile-time interpreter reaches a call in tail position by a
      tail call.** At the owner's request, who asked that `slc`'s

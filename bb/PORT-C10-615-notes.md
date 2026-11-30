@@ -154,3 +154,21 @@ checked).
 - So the end sweep is not kept compact here: the train becomes explicit
   small runs, as in Rocq's 1.59 million runs, and stays under about
   0.7 GB, since no run is written as a number larger than the counter.
+
+## The goal on a 12-core machine
+
+The Rocq session ran `bb/l3c10bound-615501.sh` on its machine (macOS,
+Apple silicon, 8 performance and 4 efficiency cores, 24 GB, stack limit
+65520 KB) with slc built from `d7f3cc37`, the machine otherwise idle,
+one run each, as it reported them:
+
+| workers | result | wall | user | max RSS of one process |
+|---|---|---|---|---|
+| 12 | PASS | 4:16 | 1,459 s | 7.48 GB |
+| 8 | PASS | 4:59 | 1,463 s | 7.60 GB |
+
+- With 12 workers its 1 s samples of the whole process group peaked at
+  about 7.2 GB in all; one process reached about 7 GB late in the run,
+  with 3 processes left. Under Linux here the largest process of the
+  same goal measures about 3.2 to 3.3 GB. Which process or piece that
+  is, and why it differs, has not been looked into.
