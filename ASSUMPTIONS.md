@@ -1375,18 +1375,26 @@ call sites; the rest below is the session's.
 
 ## The emitters' walks over the store (sections 27, 29)
 
-148. **`lib/extract.ml`'s sharing table scans a bucket in tail
-     position.** `Hashtbl.hash` reads a bounded prefix, so every suffix
-     of a long self-similar value shares one bucket; the bucket is a
-     list scanned by `List.find_opt`, which is in tail position where
-     `Hashtbl.find_all`'s scan is not. Two things there are open,
-     neither of them failing anything known: `value`/`plain` recurses
-     once per node of the value it walks, which an accumulator cannot
-     fix and an explicit worklist could, at the cost of reordering the
-     `shared_N` definitions it emits; and the lookup is linear in its
-     bucket, so extracting such a value appears quadratic in its depth.
-     A deeper hash would not help the second, the suffixes of such a
-     value differing only in length.
+148. **The emitters write the cells of a constant as data.** In the OCaml
+     that `lib/extract.ml` and `self/emit.sl` write, every cell, array and
+     `Slots` of the constants a program holds is an entry of one array,
+     `heap`, which `Ffi_core.heap_alloc` builds from a string naming each
+     entry's allocator, and whose fields `Ffi_core.heap_fill` stores from a
+     string of (entry, field, source) triples, a source being another entry
+     or an immediate word. One OCaml binding or statement per cell appeared
+     to make ocamlc and ocamlopt (4.14.1) overflow their own stack somewhere
+     past 60000 top-level bindings, and to take tens of seconds per 100000
+     statements, so a deep constant did not compile; a string seems to
+     compile in time independent of its length. `lib/extract.ml` walks a
+     value with an explicit worklist and finds a value it has met through
+     an `Ffi_core.slots` table, keyed by address, so a long self-similar
+     value no longer seems to make the walk quadratic as a structural hash
+     did. `self/emit.sl` names a cell in OCaml only where code, a final or
+     another written value refers to it. A value that is neither a cell
+     nor an immediate word is still one binding (`self/emit.sl`) or one
+     statement (`lib/extract.ml`) each, so a constant holding very many
+     of those, such as a long list of distinct strings, may still compile
+     slowly or not at all.
 
 150. **The compile-time interpreter reaches a call in tail position by a
      tail call.** At the owner's request, who asked that `slc`'s

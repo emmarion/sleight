@@ -407,3 +407,24 @@ let slots_of ~list ~wrap (MkSlots l) =
   let t = slots_new () in
   List.iter (fun k -> ignore (slots_add t k)) (oldest_first [] l);
   wrap t
+
+let heap_ints code f =
+  let n = ref (-1) in
+  String.iter (fun c -> if c = ' ' then (if !n >= 0 then f !n; n := -1) else n := 10 * max !n 0 + Char.code c - 48) code;
+  if !n >= 0 then f !n
+
+let heap_alloc kinds code =
+  let ks = ref [] in
+  heap_ints code (fun k -> ks := k :: !ks);
+  Array.of_list (List.rev_map (fun k -> kinds.(k) ()) !ks)
+
+let heap_fill heap code =
+  let held = [| 0; 0 |] and at = ref 0 in
+  heap_ints code (fun x ->
+    if !at < 2 then (held.(!at) <- x; incr at)
+    else begin
+      at := 0;
+      let dest = heap.(held.(0)) and code = held.(1) lsr 1 in
+      let v = if held.(1) land 1 = 1 then to_any x else if x = 0 then failwith "a store from no heap entry" else heap.(x - 1) in
+      if code = 0 then ignore (slots_add (cast dest) v) else Obj.set_field dest (code - 1) v
+    end)

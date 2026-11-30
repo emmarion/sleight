@@ -57,14 +57,23 @@ let shape adt = if adt.V.ext <> None && !V.use_externs then Ext adt.tname else p
 
 type scope = { capture : V.venv; locals : (id * int) list }
 
+type rhs = Heap of int | Imm of int | Text of string
+type known = Named of rhs | Once
+type task = Visit of V.value | Store of int * int | Build of int * (string list -> string) | Share of V.value
+
 type cx = {
   env : Env.t;
   adts : V.adt list;
   shapes : int list list ref;
   defined : (id, string) Hashtbl.t;
   captured : (V.value * string) list ref;
-  arrays : (Obj.t * string) list ref;
-  seen : (int, (V.value * string option ref) list ref) Hashtbl.t;
+  ids : Ffi_core.slots;
+  known : (int, known) Hashtbl.t;
+  kinds : (string, int) Hashtbl.t;
+  allocs : Buffer.t;
+  size : int ref;
+  stores : Buffer.t;
+  leaves : (string, int) Hashtbl.t;
   shared : int ref;
   closures : (V.closure * string) list ref;
   out : Buffer.t;
@@ -231,10 +240,6 @@ let dispatch cx a live scrut arms default =
       | [] -> Option.value default ~default:"(absurd ())"
       | _ -> assert false)
 
-let bucket cx v =
-  let h = Hashtbl.hash v in
-  match Hashtbl.find_opt cx.seen h with Some b -> b | None -> let b = ref [] in Hashtbl.add cx.seen h b; b
-
 let add_fill cx s = cx.fills := s :: !(cx.fills)
 let add_let cx name e = Buffer.add_string cx.out (Printf.sprintf "let %s : Obj.t = %s\n" name e)
 
@@ -244,75 +249,85 @@ let rec fill_chunks k = function
       let part keep = List.filteri (fun i _ -> keep (i < 100)) fills in
       Printf.sprintf "let[@inline never] fill_%d () =\n  %s\nlet () = fill_%d ()" k (concat ";\n  " (part Fun.id)) k :: fill_chunks (k + 1) (part not)
 
-let remember cx v named = let b = bucket cx v in b := (v, named) :: !b
+let text = function Heap k -> Printf.sprintf "heap.(%d)" k | Imm n -> Printf.sprintf "(to_any (%d))" n | Text s -> s
+let ident ids key = Ffi_core.slots_lookup ids (Ffi_core.Cast.cast key)
+let identify ids key = match ident ids key with Some i -> i | None -> Ffi_core.slots_add ids key
+let key = function V.VExt (_, (Array a)) -> Obj.repr a | V.VExt (_, Bytes b) -> Obj.repr b | V.VExt (_, Slots t) -> Obj.repr t | v -> Obj.repr v
+let learn cx v k = Hashtbl.replace cx.known (identify cx.ids (key v)) k
+let recall cx v = Option.bind (ident cx.ids (key v)) (Hashtbl.find_opt cx.known)
+
+let alloc cx kind =
+  let k = match Hashtbl.find_opt cx.kinds kind with Some k -> k | None -> let k = Hashtbl.length cx.kinds in Hashtbl.add cx.kinds kind k; k in
+  Buffer.add_string cx.allocs (string_of_int k ^ " ");
+  incr cx.size;
+  !(cx.size) - 1
+
+let vacant = "(to_any ())"
+
+let store cx dest field r =
+  let leaf e = match Hashtbl.find_opt cx.leaves e with
+    | Some k -> k
+    | None -> let k = alloc cx vacant in Hashtbl.add cx.leaves e k; add_fill cx (Printf.sprintf "heap.(%d) <- %s" k e); k in
+  let imm, src = match r with Imm n -> (1, n) | Heap k -> (0, k + 1) | Text e -> (0, leaf e + 1) in
+  Buffer.add_string cx.stores (Printf.sprintf "%d %d %d " dest (2 * field + imm) src)
 
 let rec value cx v =
-  match v with
-  | V.VExt (_, Bytes b) ->
-      named_buffer cx (Obj.repr b) (Printf.sprintf "to_any (Bytes.of_string %s)" (quote (Bytes.to_string b))) ignore
-  | V.VExt (_, Slots t) ->
-      named_buffer cx (Obj.repr t) "to_any (Ffi_core.slots_new ())" (fun name ->
-        Array.iter (fun k ->
-          let rhs = value cx (Obj.magic k) in
-          add_fill cx (Printf.sprintf "ignore (Ffi_core.slots_add (of_any %s) %s)" name rhs)) (Ffi_core.slots_keys t))
-  | V.VExt (_, Array a) ->
-      named_buffer cx (Obj.repr a) (Printf.sprintf "to_any (Array.make %d (to_any ()))" (Array.length a)) (fun name ->
-        Array.iteri (fun i v ->
-          let rhs = value cx v in
-          add_fill cx (Printf.sprintf "Array.unsafe_set (of_any %s : Ffi_core.word array) %d (of_any %s : Ffi_core.word)" name i rhs)) a)
-  | V.VCtor (c, vs) when (match shape c.adt with Union | Tagged _ -> true | _ -> false) -> (
-      let b = bucket cx v in
-      match List.find_opt (function V.VCtor (_, vs'), _ -> vs' == vs | _ -> false) !b with
-      | Some (_, { contents = Some name }) -> name
-      | _ ->
-          incr cx.shared;
-          let name = Printf.sprintf "block_%d" !(cx.shared) in
-          b := (v, ref (Some name)) :: !b;
-          add_let cx name (cell_block cx c (List.init (Array.length vs) (fun _ -> "(to_any ())")));
-          Array.iteri (fun i v ->
-            let rhs = value cx v in
-            add_fill cx (field_write cx c name [ (i, false, rhs) ])) vs;
-          name)
-  | _ -> (
-      let b = bucket cx v in
-      match List.find_opt (fun (v', _) -> v' == v) !b with
-      | Some (_, { contents = Some name }) -> name
-      | Some (_, named) ->
-          incr cx.shared;
-          let name = Printf.sprintf "shared_%d" !(cx.shared) in
-          add_let cx name (plain cx v);
-          named := Some name;
-          name
-      | None -> b := (v, ref None) :: !b; plain cx v)
+  let results = ref [] in
+  let push r = results := r :: !results in
+  let rec pop n acc = if n = 0 then acc else match !results with r :: rs -> results := rs; pop (n - 1) (r :: acc) | [] -> assert false in
+  let rec run = function
+    | [] -> ()
+    | Visit v :: rest -> run (visit cx push v @ rest)
+    | Store (k, f) :: rest -> store cx k f (List.hd (pop 1 [])); run rest
+    | Build (n, mk) :: rest -> push (Text (mk (List.map text (pop n [])))); run rest
+    | Share v :: rest ->
+        incr cx.shared;
+        let name = Printf.sprintf "shared_%d" !(cx.shared) in
+        add_let cx name (text (List.hd (pop 1 [])));
+        learn cx v (Named (Text name));
+        push (Text name);
+        run rest
+  in
+  run [ Visit v ];
+  text (List.hd !results)
 
-and named_buffer cx key init fill =
-  match List.assq_opt key !(cx.arrays) with
-  | Some name -> name
-  | None ->
-      let name = "array_" ^ string_of_int (List.length !(cx.arrays)) in
-      cx.arrays := (key, name) :: !(cx.arrays);
-      add_let cx name init;
-      fill name;
-      name
-
-and plain cx = function
-  | V.VCtor (c, vs) -> build cx c (List.map (value cx) (Array.to_list vs))
-  | V.VTuple vs -> tuple (List.map (value cx) vs)
-  | V.VWord n when Z.fits_int n -> Printf.sprintf "(to_any (%s))" (Z.to_string n)
-  | V.VWord n -> Printf.sprintf "(to_any (Z.of_string %s))" (quote (Z.to_string n))
-  | V.VExt (_, (Array _ | Bytes _ | Slots _)) as v -> value cx v
-  | V.VExt (_, Slice (s, o, l)) -> Printf.sprintf "(to_any ((%s, 0, %d) : Ffi_core.slice))" (quote (String.sub s o l)) l
-  | V.VExt (_, Raw r) -> "(to_any " ^ raw (value cx) r ^ ")"
-  | V.VCtorFn c -> var c.cid
-  | V.VMatchable adt -> (match shape adt with
-      | Ext _ ->
-          let arms = List.map (fun c -> let fs = fields c in (c, fs, "(to_any (" ^ pattern cx c fs ^ "))")) adt.ctors in
-          "(to_any (fun held -> " ^ dispatch cx adt (List.init (List.length adt.ctors) Fun.id) "held" arms None ^ "))"
-      | _ -> "m_plain")
-  | V.VFn cl -> "(to_any " ^ closure cx cl ^ ")"
-  | V.VToken -> "(to_any ())"
-  | V.VHandle (x, r, m, v) -> Printf.sprintf "(to_any (%s, %s))" (handle x r m) (value cx v)
-
+and visit cx push v =
+  match recall cx v with
+  | Some (Named r) -> push r; []
+  | seen ->
+      let share tasks = if seen = None then (learn cx v Once; tasks) else tasks @ [ Share v ] in
+      let leaf s = push (Text s); share [] in
+      let word n = push (Imm n); share [] in
+      let built vs mk = share (List.map (fun v -> Visit v) vs @ [ Build (List.length vs, mk) ]) in
+      let heap kind fields =
+        let k = alloc cx kind in
+        learn cx v (Named (Heap k));
+        push (Heap k);
+        List.concat_map (fun (f, v) -> [ Visit v; Store (k, f) ]) fields in
+      let from off vs = List.mapi (fun i v -> (i + off, v)) vs in
+      match v with
+      | V.VExt (_, Bytes b) -> heap (Printf.sprintf "to_any (Bytes.of_string %s)" (quote (Bytes.to_string b))) []
+      | V.VExt (_, Slots t) -> heap "to_any (Ffi_core.slots_new ())" (List.map (fun k -> (0, Obj.magic k)) (Array.to_list (Ffi_core.slots_keys t)))
+      | V.VExt (_, Array a) -> heap (Printf.sprintf "to_any (Array.make %d (to_any ()))" (Array.length a)) (from 1 (Array.to_list a))
+      | V.VCtor (c, vs) when (match shape c.adt with Union | Tagged _ -> true | _ -> false) ->
+          let off = match shape c.adt with Tagged ns when wide ns -> 2 | _ -> 1 in
+          heap (cell_block cx c (List.init (Array.length vs) (fun _ -> vacant))) (from off (Array.to_list vs))
+      | V.VCtor (c, vs) -> built (Array.to_list vs) (build cx c)
+      | V.VTuple vs -> built vs tuple
+      | V.VHandle (x, r, m, v) -> built [ v ] (fun es -> Printf.sprintf "(to_any (%s, %s))" (handle x r m) (List.hd es))
+      | V.VWord n when Z.fits_int n && Z.sign n >= 0 -> word (Z.to_int n)
+      | V.VWord n when Z.fits_int n -> leaf (Printf.sprintf "(to_any (%s))" (Z.to_string n))
+      | V.VWord n -> leaf (Printf.sprintf "(to_any (Z.of_string %s))" (quote (Z.to_string n)))
+      | V.VExt (_, Slice (s, o, l)) -> leaf (Printf.sprintf "(to_any ((%s, 0, %d) : Ffi_core.slice))" (quote (String.sub s o l)) l)
+      | V.VExt (_, Raw r) -> leaf ("(to_any " ^ raw (value cx) r ^ ")")
+      | V.VCtorFn c -> leaf (var c.cid)
+      | V.VMatchable adt -> leaf (match shape adt with
+          | Ext _ ->
+              let arms = List.map (fun c -> let fs = fields c in (c, fs, "(to_any (" ^ pattern cx c fs ^ "))")) adt.ctors in
+              "(to_any (fun held -> " ^ dispatch cx adt (List.init (List.length adt.ctors) Fun.id) "held" arms None ^ "))"
+          | _ -> "m_plain")
+      | V.VFn cl -> leaf ("(to_any " ^ closure cx cl ^ ")")
+      | V.VToken -> leaf vacant
 and closure cx cl =
   match List.assq_opt cl !(cx.closures) with
   | Some name -> name
@@ -336,7 +351,7 @@ and define cx x v =
       let name = if top then var x else Printf.sprintf "%s_%d" (var x) (List.length !(cx.captured)) in
       add_let cx name e;
       if top then Hashtbl.replace cx.defined x name else cx.captured := (v, name) :: !(cx.captured);
-      remember cx v (ref (Some name));
+      learn cx v (Named (Text name));
       name
 
 and fn cx scope name f =
@@ -443,24 +458,25 @@ and expr cx scope code = match code with
 let collect env items =
   let adts = ref [] and defined = Hashtbl.create 64 in
   let adt a = if not (List.memq a !adts) then adts := a :: !adts in
-  let seen = Hashtbl.create 64 in
-  let rec value v =
-    let h = Hashtbl.hash v in
-    let bucket = Option.value (Hashtbl.find_opt seen h) ~default:[] in
-    if List.exists (fun w -> w == v) bucket then () else (
-    Hashtbl.replace seen h (v :: bucket);
-    match v with
-    | V.VCtor (c, vs) -> adt c.adt; Array.iter value vs
-    | V.VTuple vs -> List.iter value vs
-    | V.VExt (adt_, Array a) -> adt adt_; Array.iter value a
-    | V.VExt (adt_, Slots t) -> adt adt_; Array.iter (fun k -> value (Obj.magic k)) (Ffi_core.slots_keys t)
-    | V.VExt (a, Raw r) -> adt a; handles r
-    | V.VExt (a, _) -> adt a
-    | V.VCtorFn c -> adt c.adt
-    | V.VMatchable a -> adt a
-    | V.VHandle (_, _, _, v) -> value v
-    | V.VFn _ | V.VToken | V.VWord _ -> ())
-  and handles = function Ffi_core.Handle (_, _, _, _, v) -> value (Obj.obj v) | List (_, rs) -> List.iter handles rs | _ -> ()
+  let seen = Ffi_core.slots_new () in
+  let rec walk = function
+    | [] -> ()
+    | v :: rest when ident seen v <> None -> walk rest
+    | v :: rest ->
+        ignore (Ffi_core.slots_add seen v);
+        walk (match v with
+          | V.VCtor (c, vs) -> adt c.adt; Array.to_list vs @ rest
+          | V.VTuple vs -> vs @ rest
+          | V.VExt (adt_, Array a) -> adt adt_; Array.to_list a @ rest
+          | V.VExt (adt_, Slots t) -> adt adt_; List.map Obj.magic (Array.to_list (Ffi_core.slots_keys t)) @ rest
+          | V.VExt (a, Raw r) -> adt a; handles rest r
+          | V.VExt (a, _) -> adt a; rest
+          | V.VCtorFn c -> adt c.adt; rest
+          | V.VMatchable a -> adt a; rest
+          | V.VHandle (_, _, _, v) -> v :: rest
+          | V.VFn _ | V.VToken | V.VWord _ -> rest)
+  and handles acc = function Ffi_core.Handle (_, _, _, _, v) -> Obj.obj v :: acc | List (_, rs) -> List.fold_left handles acc rs | _ -> acc
+  and value v = walk [ v ]
   and code c =
     (match c with V.CConst v -> value v | V.CCellAlloc (c, _) -> adt c.adt | V.CLetRec (fs, _) -> List.iter (fun (_, f) -> code f.V.body) fs | _ -> ());
     List.iter code (V.subcodes c)
@@ -477,7 +493,11 @@ let collect env items =
         | Env.Final _ | Env.Native _ -> [])
       items
   in
-  { env; adts; shapes = ref []; defined; captured = ref []; arrays = ref []; seen = Hashtbl.create 64; shared = ref 0; closures = ref closures; out = Buffer.create 4096; fills = ref []; actions = Buffer.create 1024; shows = ref []; words = Buffer.create 256; narrows = ref []; temps = ref 0 }
+  { env; adts; shapes = ref []; defined; captured = ref []; ids = Ffi_core.slots_new (); known = Hashtbl.create 64; kinds = Hashtbl.create 16; allocs = Buffer.create 256; size = ref 0; stores = Buffer.create 1024; leaves = Hashtbl.create 64; shared = ref 0; closures = ref closures; out = Buffer.create 4096; fills = ref []; actions = Buffer.create 1024; shows = ref []; words = Buffer.create 256; narrows = ref []; temps = ref 0 }
+
+let heap cx =
+  let kinds = List.sort compare (Hashtbl.fold (fun e k acc -> (k, "(fun () -> " ^ e ^ ")") :: acc) cx.kinds []) in
+  Printf.sprintf "let heap : Obj.t array = Ffi_core.heap_alloc [| %s |] %s" (concat "; " (List.map snd kinds)) (quote (Buffer.contents cx.allocs))
 
 let all a = List.init (List.length a.V.ctors) Fun.id
 
@@ -675,8 +695,10 @@ let emit env items =
       driver;
       Buffer.contents cx.words;
       (if shows = [] then "" else "let rec " ^ concat "\nand " shows);
+      heap cx;
       Buffer.contents cx.out;
       concat "\n" (fill_chunks 0 (List.rev !(cx.fills)));
+      Printf.sprintf "let () = Ffi_core.heap_fill heap %s" (quote (Buffer.contents cx.stores));
       Buffer.contents cx.actions ]
 
 (* A native-compute compiles its functions once, beside the run-position functions so far, runs each by its
