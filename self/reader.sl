@@ -120,10 +120,11 @@
 (def-fns _ $ (many shape-note : (many (String) path) -> (many (String) r))
   (str-cat path ": note: `bin/shape` lists where each form of this file opens and closes, `dune exec bin/shape.exe -- <file>`, and with `--closers` what each run of `)` closes"))
 
+(def-fns _ $ (many is-blank : (many (Char) c) -> (many (Bool) r))
+  (or (char-eqb c #\space) $ or (char-eqb c #\tab) $ char-eqb c #\x0d))
+
 (def-fns _ $ (many is-delim : (many (Char) c) -> (many (Bool) r))
-  (let-match many (char-lt-dec c #\!) (No _ _ _ _ _) ((Yes _ _ _ _ _) (BTrue)))
-  (let-match many (char-lt-dec #\x3b c) (No _ _ _ _ _) ((Yes _ _ _ _ _) (BFalse)))
-  (or (char-eqb c #\x28) $ or (char-eqb c #\x29) $ char-eqb c #\x3b))
+  (or (is-blank c) $ or (char-eqb c #\newline) $ or (char-eqb c #\x28) $ or (char-eqb c #\x29) $ char-eqb c #\x3b))
 
 (def-fns _ $ (many word-item : (many (Spot) pos) (many (String) w) -> (many (Tok) t))
   (let-match many (str-eqb w "_") (BFalse) ((BTrue) (TItem $ RWild pos)))
@@ -279,7 +280,7 @@
           ((TFile _) (tail $ tokenize rest 1 0 $ Cons _ t acc))
           ((THalt _ _) (end-toks t acc))
           (else (tail $ tokenize rest (Succ line) 0 $ Cons _ t acc)))))
-    (match many (or (char-eqb c #\space) $ or (char-eqb c #\tab) $ char-eqb c #\x0d) _
+    (match many (is-blank c) _
       ((BTrue)
         (let-match many start (Some _ _) ((None _) (tail $ pragma-line rest line (Succ col) pos words start cur blanks acc)))
         (match many (nat-lt (list-length _ words) $ pragma-limit words) _

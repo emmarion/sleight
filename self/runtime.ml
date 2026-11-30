@@ -15,7 +15,7 @@ let des_Bytes v = to_any (Ffi_core.bytes_view ~bytes:of_any ~u8:to_any ~wrap:to_
 let con_Bytes v = Ffi_core.bytes_of ~z:of_any ~bytes:of_any ~wrap:to_any (of_any v)
 let des_Raw v = to_any (Ffi_core.raw_view ~handle:to_any ~symbol:to_any ~get:of_any ~str:(fun s -> to_any ((s, 0, String.length s) : Ffi_core.slice)) ~nat:to_any ~pos:to_any ~list:to_any ~raw:to_any v)
 let con_Raw v = to_any (Ffi_core.raw_of ~unhandle:(fun l h -> let x, r, m, v = (of_any h : int * Ffi_core.reading * Ffi_core.mult * Obj.t) in Ffi_core.Handle (l, x, r, m, v)) ~unsymbol:of_any ~text:(fun v -> let (s, o, l) = (of_any v : Ffi_core.slice) in String.sub s o l) ~z:of_any ~pos:of_any ~list:of_any ~raw:of_any (of_any v))
-let show_any (v : Obj.t) : string = "?"
+let show_any (v : Obj.t) : Ffi_core.shown = Ffi_core.Leaf "?"
 let flush_to oc s o l = output_substring oc s o l; flush oc
 let print_final = print_endline
 let world = { Driver_core.read_rest = (fun () -> In_channel.input_all stdin); read_line = (fun () -> In_channel.input_line stdin); out = flush_to stdout; err = flush_to stderr; args = List.tl (Array.to_list Sys.argv); env = Sys.getenv_opt; envs = Driver_core.host_envs; cwd = Sys.getcwd; exit; print = print_endline; exec = true; fence = ref Driver_core.unconfined; limit = ref None; used = ref 0 }

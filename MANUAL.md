@@ -160,8 +160,13 @@ run that would go further crashes with `out of fuel` (DESIGN.md section
 the reference and under `slc --interpret`, the program's own; the OCaml
 that `--extract` or slc writes out has no bound. Without the flag the
 reference has none and slc's is 1000000000. A run-position form whose
-evaluation crashes is refused, the reference naming the file alone, as
-for any runtime error, and slc the form. slc takes the same flag, and
+evaluation runs out of fuel, or meets any other runtime error, is
+refused, the reference naming the file alone and slc the form. One that
+meets a host limit instead, such as the depth of the host's stack or
+the largest array it can make, stops either implementation with an
+uncaught OCaml exception and exit code 2, naming neither, in the cases
+tried so far; DESIGN.md section 31 leaves how a crash is reported
+unspecified. slc takes the same flag, and
 the two count alike in every run compared so far
 (`tests/comptime_fuel.sl`).
 
@@ -258,7 +263,10 @@ goal is checked.
 and pieces of grammar from `file`, in place of `lib/specials.txt` and in
 its format; slc takes the same flag. `--first-error`, slc's alone, stops
 its report after the first error, where it would otherwise list every
-error it recorded (`self/README.md`, "Errors are values").
+error it recorded (`self/README.md`, "Errors are values"). Once an
+error is recorded slc runs no more run-position code, so an error after
+the first may follow from it and be spurious; slc says so in a line
+before the second.
 `--warnings-as-errors` fails a run that warns, exit code 1, once every
 file has been read and every message written: no final value is run and
 no `--extract` output or OCaml is written. A warning silenced by `;! suppress`

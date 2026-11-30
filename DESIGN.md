@@ -39,7 +39,9 @@ whose own speed, and the speed of the code they produce, are not aims.
 The syntax is s-expressions. A file is a sequence of statements,
 optionally followed by one expression (§27). A `;` starts a comment that
 runs to the end of the line. A `;!` starts a pragma (§4). An atom is any
-run of characters other than whitespace, parentheses and `;`. A token
+run of characters other than whitespace, parentheses and `;`. Whitespace
+is the four bytes space, tab, line feed and carriage return; any other
+byte, a control character included, may stand in an atom. A token
 that begins with `"` is a string literal. Atoms made only of digits, and
 atoms of the form `#\c`, are numeral and character literals (§45). A
 token `#"..."` is a raw name: the string's bytes, read as a string

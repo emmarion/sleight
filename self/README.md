@@ -68,7 +68,7 @@ a `U8` or a `Char`, both newtypes, is its `Nat` (section 33).
   `Cmp`, so a match on `CEq` forces the two equal; a trie lookup returns
   `Hit` with a `MapsTo` proof or `Miss` with an `Absent` one; `list-nth`
   returns `Nth` or `OutOfRange` evidence, `length` a `Length` proof and
-  `list-append` a `Concat` proof. `nat-eq`, `str-eq`,
+  `list-append` a `Concat` proof. `nat-eqb`, `str-eqb`,
   `list-length` and friends are forgetful wrappers over those, for the
   sites that combine several decisions with `and`/`or`.
 - `escape.sl` — how a string or a name is spelled as source, and how a
@@ -82,13 +82,11 @@ a `U8` or a `Char`, both newtypes, is its `Nat` (section 33).
   passes build an `EscRun`, the decoding steps over the source's
   characters, and the decoder's writes are bounded by the scan's count
   through it. Every read and write of both is in bounds by proof.
-- `heap.sl` — a store for the compile-time interpreter, parametric in
-  its block type: addresses below a bound, carried as their bijective
-  spelling with erased `Numeral` and `Lt` proofs, widened by a `coerce`;
-  and a Braun tree of blocks sized by its count (the LSB-first trie on
-  the spelling), whose `alloc` and `deref` the session reads as total by
-  the size alone, the lemmas over the prelude's `Double` and `Numeral`
-  doing the work.
+- `heap.sl` — the compile-time store, parametric in its block type: a
+  value is stamped with its position in an erased ghost history and
+  refers to other values directly rather than through an address; the
+  history makes position-to-value a function, which is what lets the
+  emitter name a value it has already written.
 - `reader.sl` — s-expressions with `$` (sections 1-2): a structural
   tokenizer, a word being a slice of the source cut by the prelude's
   `str-split` under an `Add` invariant counting the characters taken
@@ -108,7 +106,7 @@ a `U8` or a `Char`, both newtypes, is its `Nat` (section 33).
   contradictions (section 7), term identity, and the built-in entries.
 - `eval.sl` — the store the compile-time interpreter runs over, and
   that interpreter's conventions, though its functions are in `elab-main.sl`: every value
-  is an address, every step returns the grown store with a proof of the
+  is a reference into the store, every step returns the grown store with a proof of the
   growth by which what was held before is widened, and a run-position
   statement is a session that reads the store out of the environment
   and puts it back (ASSUMPTIONS 131). A tail position of the code being
@@ -194,15 +192,12 @@ the test's stdin and arguments, its stdout, stderr and exit code
 compared with the reference interpreter run on the same files. It runs
 every test again under `slc --interpret` and compares it the same way, and
 each test that writes `native-compute` again under `slc --no-native`,
-unless it says `; native: only`.
+unless it says `; native: only`, and the extern, thunk, main, char, nat
+and bytes tests again under `--no-templates`.
 And it compiles `slc` with
 `slc`, then compiles `slc` again with the compiler that produced, and
 requires the two outputs to be byte-for-byte identical, which is the
-self-hosting fixpoint. At the time of writing all 151 runnable tests
-match, all 98 error tests are refused with the expected text, and the
-fixpoint holds; the whole script took under half a minute on the
-machine the last session measured it on, most of it the bytecode
-compiles of the tests' output.
+self-hosting fixpoint.
 
 ## Choices, and where they differ from the reference
 
@@ -252,10 +247,12 @@ the entry says otherwise, and recorded so it can be revisited.
   where a numeral literal is spelled into its `Numeral` proof. OCaml
   names carry the id in decimal: `v1234_length`.
 - **Termination is structural except in the interpreter and the
-  generated printer.** Those two take a `Nat` that decreases along the
-  call stack (not a step count), so a fuel of 1000000 or 100000 bounds
-  depth, not work; running out returns an error value, never a wrong
-  answer silently. The fuel decreases on a tail call too, so it, rather
+  printers.** Each takes a `Nat` that decreases along the call stack
+  (not a step count), so its fuel bounds depth, not work. The
+  interpreter's is 1000000000 unless `--eval-fuel` gives another, and
+  running out returns an error value. The generated printer's is 100000
+  and prints what it has not reached as `?`; the compile-time printer's
+  is also 100000 and prints it as `_`, with no report. The interpreter's fuel decreases on a tail call too, so it, rather
   than the host stack, is what a long compile-time loop now meets
   (ASSUMPTIONS 150). Everything else recurses on a constructor argument
   by the ordinary `subterm` decrease the reference checks: the reader on
@@ -382,8 +379,8 @@ the entry says otherwise, and recorded so it can be revisited.
   `Program`, `Request` and `Stopwatch`, found by name in the
   prelude's scope, so no name is looked up while a program runs. A
   prelude renaming those needs a changed emitter.
-- **The elaborator's group carries a budget of sugar expansions** as its
-  first `subterm` parameter, ahead of the raw. A `let-match` with
+- **The elaborator's group carries a budget of sugar expansions** as a
+  `subterm` parameter after its fuel, ahead of the raw. A `let-match` with
   branches (DESIGN.md section 52) is rewritten to a `match` when the form
   is reached, and the raw then elaborated is of the elaborator's own
   making, which is no descent into the form; spending one unit of the
@@ -461,7 +458,6 @@ the entry says otherwise, and recorded so it can be revisited.
   elaborator counted against its model. `apply-extern` is total
   (ASSUMPTIONS 151), so a claimed extern always runs.
 - **Not modelled**: the `--no-extern` mode (the compiler's interpreter
-  always runs the FFI's externs, and the output always uses them), and
-  macros, which the reference does not implement either. A string
-  literal is not `is`-transparent to its characters as the reference's
-  is (ASSUMPTIONS 60); `numeral-of` on one is refused as there.
+  always runs the FFI's externs, and the output always uses them). A
+  string literal is opaque, as in the reference (DESIGN.md section 45);
+  `numeral-of` on one is refused as there.

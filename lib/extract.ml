@@ -98,7 +98,6 @@ let widest ns = List.fold_left max 0 ns
 
 let field_names n = List.init n (fun i -> Printf.sprintf "f%d" i)
 let fields c = field_names c.V.arity
-let spaced parts = Printf.sprintf "\"(\" ^ %s ^ \")\"" (concat " ^ \" \" ^ " parts)
 let pattern_at name fs = if fs = [] then name else Printf.sprintf "%s (%s)" name (concat ", " fs)
 let field_binds fs = concat "; " (List.mapi (fun i f -> Printf.sprintf "f%d = %s" i f) fs)
 let mutable_fields fs = "{ " ^ field_binds fs ^ " }"
@@ -133,22 +132,19 @@ let bind_args cx es k =
   let text = k n (List.map fst args) in
   if binds = [] then text else Printf.sprintf "(let %s in %s)" (concat " and " binds) text
 
-let fill_build cx ps es =
-  bind_args cx es (fun n names -> "(" ^ Ffi_templates.fill ps ~scrut:(fun () -> assert false) ~temp:(Printf.sprintf "x%d_t%d" n) ~field:(fun _ _ -> assert false) ~body:(fun _ -> assert false) ~arg:(List.nth names) ^ ")")
-
-let build cx c es =
+let rec build cx c es =
   match shape c.V.adt with
   | Ext name -> (
       match template (Ffi_templates.Build (name, c.index)) with
       | None -> Printf.sprintf "(con_%s (to_any (%s)))" name (pattern cx c es)
-      | Some ps -> fill_build cx ps es)
+      | Some ps -> fill_template cx ps es)
   | Tagged _ -> Printf.sprintf "(to_any (%s))" (pattern ~fill:"(to_any ())" cx c es)
   | Untagged _ -> tuple es
   | Union -> one_block cx es
 
-let dummy n i j = Printf.sprintf "x%d_f%d_%d" n i j
+and dummy n i j = Printf.sprintf "x%d_f%d_%d" n i j
 
-let outcome_arms ?rebind cx a live arms default n =
+and outcome_arms ?rebind cx a live arms default n =
   let live = List.sort_uniq compare live in
   let arm i = List.find_opt (fun (c, _, _) -> c.V.index = i) arms in
   let field i j = match arm i with Some (_, vs, _) -> List.nth vs j | None -> dummy n i j in
@@ -166,14 +162,14 @@ let outcome_arms ?rebind cx a live arms default n =
   let body i = match arm i with Some (_, _, b) -> at i b | None -> if List.mem i live then dflt i else "(absurd ())" in
   (body, field, thunk)
 
-let fill_template ?arms cx fname ps es =
+and fill_template ?arms ?fname cx ps es =
   bind_args cx es (fun n names ->
     let body, field, thunk =
-      match (arms, Ffi.result_adt fname) with
+      match (arms, Option.bind fname Ffi.result_adt) with
       | Some k, _ -> k n
       | None, Some a -> outcome_arms cx a [] (List.map (fun c -> let fs = List.init c.V.arity (dummy n c.V.index) in (c, fs, build cx c fs)) a.V.ctors) None n
       | None, None -> ((fun _ -> assert false), (fun _ _ -> assert false), Fun.id) in
-    thunk ("(" ^ Ffi_templates.fill ps ~scrut:(fun () -> assert false) ~temp:(Printf.sprintf "x%d_t%d" n) ~field ~body ~arg:(List.nth names) ^ ")"))
+    thunk ("(" ^ Ffi_templates.fill ps ~temp:(Printf.sprintf "x%d_t%d" n) ~field ~body ~arg:(List.nth names) ^ ")"))
 
 let field_match cx c target body =
   let ty, k, rest = match shape c.V.adt with
@@ -216,7 +212,7 @@ let dispatch cx a live scrut arms default =
       let n = stamp cx in
       let body, field, thunk = outcome_arms cx a live arms default n in
       let s, bind = if Ffi_templates.is_name scrut then (scrut, Fun.id) else (Printf.sprintf "x%d" n, fun t -> Printf.sprintf "(let x%d = %s in %s)" n scrut t) in
-      bind (thunk ("(" ^ Ffi_templates.fill ps ~scrut:(fun () -> s) ~temp:(Printf.sprintf "x%d_t%d" n) ~field ~body ~arg:(fun _ -> assert false) ^ ")"))
+      bind (thunk ("(" ^ Ffi_templates.fill ps ~scrut:(fun () -> s) ~temp:(Printf.sprintf "x%d_t%d" n) ~field ~body ^ ")"))
   | None ->
   match plain_shape a with
   | Ext _ -> assert false
@@ -240,6 +236,7 @@ let bucket cx v =
   match Hashtbl.find_opt cx.seen h with Some b -> b | None -> let b = ref [] in Hashtbl.add cx.seen h b; b
 
 let add_fill cx s = cx.fills := s :: !(cx.fills)
+let add_let cx name e = Buffer.add_string cx.out (Printf.sprintf "let %s : Obj.t = %s\n" name e)
 
 let rec fill_chunks k = function
   | [] -> []
@@ -271,7 +268,7 @@ let rec value cx v =
           incr cx.shared;
           let name = Printf.sprintf "block_%d" !(cx.shared) in
           b := (v, ref (Some name)) :: !b;
-          Buffer.add_string cx.out (Printf.sprintf "let %s : Obj.t = %s\n" name (cell_block cx c (List.init (Array.length vs) (fun _ -> "(to_any ())"))));
+          add_let cx name (cell_block cx c (List.init (Array.length vs) (fun _ -> "(to_any ())")));
           Array.iteri (fun i v ->
             let rhs = value cx v in
             add_fill cx (field_write cx c name [ (i, false, rhs) ])) vs;
@@ -283,7 +280,7 @@ let rec value cx v =
       | Some (_, named) ->
           incr cx.shared;
           let name = Printf.sprintf "shared_%d" !(cx.shared) in
-          Buffer.add_string cx.out (Printf.sprintf "let %s : Obj.t = %s\n" name (plain cx v));
+          add_let cx name (plain cx v);
           named := Some name;
           name
       | None -> b := (v, ref None) :: !b; plain cx v)
@@ -294,7 +291,7 @@ and named_buffer cx key init fill =
   | None ->
       let name = "array_" ^ string_of_int (List.length !(cx.arrays)) in
       cx.arrays := (key, name) :: !(cx.arrays);
-      Buffer.add_string cx.out (Printf.sprintf "let %s : Obj.t = %s\n" name init);
+      add_let cx name init;
       fill name;
       name
 
@@ -337,7 +334,7 @@ and define cx x v =
   | None ->
       let e = value cx v in
       let name = if top then var x else Printf.sprintf "%s_%d" (var x) (List.length !(cx.captured)) in
-      Buffer.add_string cx.out (Printf.sprintf "let %s : Obj.t = %s\n" name e);
+      add_let cx name e;
       if top then Hashtbl.replace cx.defined x name else cx.captured := (v, name) :: !(cx.captured);
       remember cx v (ref (Some name));
       name
@@ -347,7 +344,7 @@ and fn cx scope name f =
     match f.V.impl with
     | Some _ when !V.use_externs -> (
         match template (Ffi_templates.Fn f.fname) with
-        | Some ps -> fill_template cx f.fname ps (List.map var f.params)
+        | Some ps -> fill_template ~fname:f.fname cx ps (List.map var f.params)
         | None ->
             let view label ctor =
               let a = (Program.ctor cx.env ctor).V.adt in
@@ -402,14 +399,14 @@ and expr cx scope code = match code with
       let es = List.map (expr cx scope) es in
       match (cc, head cx scope f) with
       | V.Ctor, `Ctor c -> build cx c es
-      | _, `Inline (fname, ps) -> fill_template cx fname ps es
+      | _, `Inline (fname, ps) -> fill_template ~fname cx ps es
       | _, `Fn (name, arity) when arity = List.length es -> Printf.sprintf "(%s %s)" name (args es)
       | _ -> Printf.sprintf "((of_any %s : %s) %s)" (expr cx scope f) (arrows (List.length es)) (args es))
   | V.CLet ([ x ], (V.CApp (f, es, _) as rhs), (V.CMatch ({ scrut = V.CVar y; shape = V.Known a; _ } as m) as body)) when V.resolve y = x -> (
       match head cx scope f with
       | `Inline (fname, ps) when Ffi_templates.outcomes ps && List.memq a (Option.to_list (Ffi.result_adt fname)) ->
           let arms = List.map (fun (i, ids, body) -> (V.ctor_at a i, List.map var ids, expr cx scope body)) m.branches in
-          fill_template ~arms:(outcome_arms ~rebind:(var x) cx a m.live arms (Option.map (expr cx scope) m.default)) cx fname ps (List.map (expr cx scope) es)
+          fill_template ~arms:(outcome_arms ~rebind:(var x) cx a m.live arms (Option.map (expr cx scope) m.default)) ~fname cx ps (List.map (expr cx scope) es)
       | _ -> bound cx scope [ x ] rhs body)
   | V.CLet (ids, rhs, body) -> bound cx scope ids rhs body
   | V.CLetRec (fns, body) ->
@@ -536,6 +533,8 @@ let literal_show cx ty =
   else if named "String" then Some (string_body ())
   else None
 
+let hole = "(Ffi_core.Leaf \"_\")"
+
 let rec show cx env ty =
   let ty = Env.canon env ty in
   let key = map_vars (fun _ t -> match t with Var x when not (IntMap.mem x cx.env.entries) -> Var (-1) | t -> t) 0 ty in
@@ -547,7 +546,7 @@ let rec show cx env ty =
       let named tid = try Elab.listed_ctors env Reader.nowhere tid with Env.Error _ -> [] in
       let adt_of tid = match named tid with (_, ct) :: _ -> List.find_opt (fun a -> a == ct.V.adt) cx.adts | [] -> None in
       (* one arm: the constructor's name over its fields, an erased one printing as `_` and taking no binder
-         (section 45). The shared Ffi_core.show_app joins them, so `$` reads the same here as in the
+         (section 45). The shared Ffi_core.render joins them, so `$` reads the same here as in the
          interpreter rather than being decided again. *)
       let branch tid a c =
         match Elab.listed_entry (named tid) c with None -> None | Some cid ->
@@ -557,7 +556,7 @@ let rec show cx env ty =
           let env' = Env.merge_opens (Env.unify_force (Env.forcing env') (instantiate (List.rev_map (fun x -> Var x) fids) ret) ty) in
           let rec args i acc = function
             | [] -> []
-            | ((_ : entry), x) :: rest when (Env.entry env' x).mult = Erased -> "\"_\"" :: args i ("\"_\"" :: acc) rest
+            | ((_ : entry), x) :: rest when (Env.entry env' x).mult = Erased -> Printf.sprintf "(fun () -> %s)" hole :: args i ("\"_\"" :: acc) rest
             | (e, x) :: rest ->
                 let word, i = match e.place with
                   | Some (SlotOf (Bound k)) -> (List.nth acc k, i)
@@ -570,31 +569,31 @@ let rec show cx env ty =
                             "!" ^ name
                         | Hypothetical -> "(to_any ())"), i)
                   | None -> (Printf.sprintf "f%d" i, i + 1) in
-                Printf.sprintf "%s %s" (show cx env' (Env.type_of env' x)) word :: args i (word :: acc) rest
+                Printf.sprintf "(fun () -> %s %s)" (show cx env' (Env.type_of env' x)) word :: args i (word :: acc) rest
           in
-          let text = Printf.sprintf "(Ffi_core.show_app %s [ %s ])" (quote c.V.cname) (concat "; " (args 0 [] (List.combine tele fids))) in
+          let text = Printf.sprintf "(Ffi_core.Node (%s, [ %s ]))" (quote c.V.cname) (concat "; " (args 0 [] (List.combine tele fids))) in
           ignore a;
           Some (c, fields c, text)
         with Env.Contradiction _ | Env.Error _ | Not_found -> None
       in
       (body :=
          match literal_show cx ty with
-         | Some text -> text
+         | Some text -> Printf.sprintf "(Ffi_core.Leaf %s)" text
          | None -> (
          match ty with
-         | Cell _ -> "\"_\""
-         | t when equal t Prelude.slot_term -> "\"_\""
+         | Cell _ -> hole
+         | t when equal t Prelude.slot_term -> hole
          | App (Var tid, _) -> (
              match adt_of tid with
-             | None -> "\"_\""
+             | None -> hole
              | Some a ->
                  (* the tag where there is one, else the sole non-phantom constructor; a union with several has
                     no way to choose and prints `_` (section 45) *)
                  let arms = if a.V.tagged then List.filter_map (branch tid a) a.V.ctors
                             else match a.V.ctors with [ c ] -> Option.to_list (branch tid a c) | _ -> [] in
-                 if arms = [] then "\"_\""
-                 else dispatch cx a (List.map (fun (c, _, _) -> c.V.index) arms) "v" arms (Some "\"_\""))
-         | _ -> "\"_\""));
+                 if arms = [] then hole
+                 else dispatch cx a (List.map (fun (c, _, _) -> c.V.index) arms) "v" arms (Some hole))
+         | _ -> hole));
       name
 
 (* The driver's operations on the prelude's values, each direct (lib/driver_core.ml); a String held as the
@@ -650,8 +649,8 @@ let item cx = function
             match kind with
             | Program.Main -> Printf.sprintf "run_main %s" e
             | Program -> Printf.sprintf "exit (run_program %s)" e
-            | Thunk t -> Printf.sprintf "print_final (%s ((of_any %s : unit -> Obj.t) ()))" (show cx cx.env t) e
-            | Plain -> Printf.sprintf "print_final (%s %s)" (show cx cx.env ty) e)
+            | Thunk t -> Printf.sprintf "print_final (Ffi_core.render (%s ((of_any %s : unit -> Obj.t) ())))" (show cx cx.env t) e
+            | Plain -> Printf.sprintf "print_final (Ffi_core.render (%s %s))" (show cx cx.env ty) e)
       in
       Buffer.add_string cx.actions (Printf.sprintf "let () = source := %s; %s\n" (quote path) text)
   | Env.Native (i, v, a) ->
@@ -662,7 +661,7 @@ let emit env items =
   let cx = collect env items in
   List.iter (item cx) items;
   let driver = if Program.prelude_opt env "Exit" = None then "let print_final = print_endline" else driver cx in
-  let shows = List.rev_map (fun (_, name, body) -> Printf.sprintf "%s (v : Obj.t) : string = %s" name !body) !(cx.shows) in
+  let shows = List.rev_map (fun (_, name, body) -> Printf.sprintf "%s (v : Obj.t) : Ffi_core.shown = %s" name !body) !(cx.shows) in
   let types = types cx in
   concat "\n"
     [ "[@@@warning \"-a\"]";

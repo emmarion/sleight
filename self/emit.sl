@@ -194,9 +194,6 @@
 (def-fns _ $ (many decl-templates : (many (Decls) d) -> (many (List $ Template) ts))
   (match many d _ ((MkDecls _ _ ts _) ts)))
 
-(def-fns _ $ (many decl-call-template : (many (Decls) d) (many (Nat) id) (many (List $ Piece) ps) (many (List $ Nat) outcomes) -> (many (Decls) r))
-  (match many d _ ((MkDecls shapes2 narrows ts cs) (MkDecls shapes2 narrows (Cons _ (MkTemplate "call" "" id ps outcomes) ts) cs))))
-
 (def-fns _ $ (many decl-const : (many (Decls) d) (many (Nat) id) -> (many (Decls) r))
   (match many d _ ((MkDecls shapes2 narrows ts cs) (MkDecls shapes2 narrows ts $ Cons _ id cs))))
 
@@ -237,6 +234,11 @@
 
 (def-fns _ $ (many decl-shape : (many (Decls) d) (many (List $ Nat) s) -> (many (Decls) r))
   (match many d _ ((MkDecls shapes2 narrows ts cs) (MkDecls (add-shape shapes2 s) narrows ts cs))))
+
+(def-fns _ $ (many decl-call-template : (many (Decls) d) (many (Nat) id) (many (List $ Piece) ps) (many (List $ Nat) outcomes) -> (many (Decls) r))
+  (let-match many d (MkDecls shapes2 narrows ts cs))
+  (let ((many d2)) $ MkDecls shapes2 narrows (Cons _ (MkTemplate "call" "" id ps outcomes) ts) cs)
+  (match many outcomes _ ((Nil _) d2) (else (decl-shape d2 outcomes))))
 
 (def-fns _ $ (many decl-narrow : (many (Decls) d) (many (List $ Nat) s) (many (List $ Nat) live) -> (many (Decls) r))
   (let-match many d (MkDecls shapes2 narrows ts cs))
@@ -320,11 +322,6 @@
   (let-match many arm (MkArm d _ _))
   (match many (nat-eqb d i) _ ((BTrue) (Some _ arm)) ((BFalse) (tail $ arm-at rest i))))
 
-(def-fns _ $ (many nat-mem : (subterm many (List $ Nat) xs) (many (Nat) x) -> (many (Bool) r))
-  (match many xs _
-    ((Nil _) (BFalse))
-    ((Cons _ y rest) (or (nat-eqb x y) $ tail $ nat-mem rest x))))
-
 (def-fns _ $ (many fill-hole : (many (Filling) f) (many (Hole) h) -> (many (Rope) r))
   (let-match many f (MkFilling scrut prefix arms live dflt args))
   (match many h _
@@ -334,7 +331,7 @@
     ((HBody i)
       (match many (arm-at arms i) _
         ((Some _ arm) (match many arm _ ((MkArm _ _ body) body)))
-        ((None _) (match many (nat-mem live i) _ ((BTrue) dflt) ((BFalse) (RStr "(absurd ())"))))))
+        ((None _) (match many (list-mem-bin live i) _ ((BTrue) dflt) ((BFalse) (RStr "(absurd ())"))))))
     ((HField i j)
       (let-match many (arm-at arms i) (Some _ arm)
         ((None _) (RStr $ str-cat3 prefix "_f" $ str-cat3 (nat-str i) "_" $ nat-str j)))
@@ -398,7 +395,7 @@
 (def-fns _ $ (many count-defaulted : (subterm many (Nat) n) (many (Nat) i) (many (List $ Arm) arms) (many (List $ Nat) live) -> (many (Nat) r))
   (let-match many n (Succ k) ((Zero) 0))
   (let ((many rest)) $ notail $ count-defaulted k (Succ i) arms live)
-  (match many (and (nat-mem live i) $ match many (arm-at arms i) (((Bool) _)) ((None _) (BTrue)) ((Some _ _) (BFalse))) _
+  (match many (and (list-mem-bin live i) $ match many (arm-at arms i) (((Bool) _)) ((None _) (BTrue)) ((Some _ _) (BFalse))) _
     ((BTrue) (Succ rest))
     ((BFalse) rest)))
 
@@ -408,7 +405,7 @@
   (let-match many (arm-at arms i) (None _)
     ((Some _ arm) (match many arm _ ((MkArm _ fs body) (Cons _ (MkArm i fs $ untuple-rope (Cons _ x $ Nil _) (tagged-build d s i fs) body) later)))))
   (let-match many dflt (Some _ dd) ((None _) later))
-  (let-match many (nat-mem live i) (BTrue) ((BFalse) later))
+  (let-match many (list-mem-bin live i) (BTrue) ((BFalse) later))
   (let ((many fs)) $ dummy-fields prefix i n 0)
   (let ((many v)) $ tagged-build d s i fs)
   (Cons _ (MkArm i fs $ match many shared (((Rope) _)) ((BTrue) (rcat3 (RStr $ str-cat3 "(" prefix "_d ") v $ RStr ")")) ((BFalse) (untuple-rope (Cons _ x $ Nil _) v dd))) later))
@@ -856,7 +853,7 @@
   (let-match many indices (Cons _ i rest) ((Nil _) (values (Nil _) (Nil _) (Nil _) $ Nil _)))
   (let-match many names (Cons _ n more) ((Nil _) (values (Nil _) (Nil _) (Nil _) $ Nil _)))
   (let ((many bi) (many bn) (many ii) (many iname)) $ notail $ split-imm imms rest more)
-  (match many (nat-mem imms i) _
+  (match many (list-mem-bin imms i) _
     ((BTrue) (values bi bn (Cons _ i ii) $ Cons _ n iname))
     ((BFalse) (values (Cons _ i bi) (Cons _ n bn) ii iname))))
 
@@ -1065,11 +1062,6 @@
     ((BTrue) (decl-narrow d (adt-shape adt) $ live-key live))
     ((BFalse) (decl-shape d $ adt-shape adt))))
 
-(def-fns _ $ (many nat-list-mem : (subterm many (List $ Nat) xs) (many (Nat) x) -> (many (Bool) r))
-  (match many xs _
-    ((Nil _) (BFalse))
-    ((Cons _ y rest) (or (nat-eqb x y) $ tail $ nat-list-mem rest x))))
-
 (def-fns _
   ((many collect-code : (erased (List $ List $ Nat) ctx) (erased (List $ Multiplicity) ms) (subterm many (Code ctx ms) code) (many (Env) env) (many (Decls) d) -> (many (Decls) r))
     (let-match many code (CMatch _ _ scrut shape branches dfl live)
@@ -1156,7 +1148,7 @@
 (def-fns _ $ (many narrow-ctors : (many (Decls) d) (many (List $ Nat) s) (many (List $ Nat) live) (many (String) name) (subterm many (List $ Nat) arities) (many (Nat) i) -> (many (Rope) r))
   (let-match many arities (Cons _ n rest) ((Nil _) (REmpty)))
   (let ((many (Rope) sep)) $ match many rest _ ((Nil _) (REmpty)) ((Cons _ _ _) (RStr " | ")))
-  (let ((many (String) idx)) $ match many (nat-list-mem live i) _ ((BTrue) "yes ") ((BFalse) "no "))
+  (let ((many (String) idx)) $ match many (list-mem-bin live i) _ ((BTrue) "yes ") ((BFalse) "no "))
   (let ((many (Rope) fields)) $ match many n _ ((Zero) (REmpty)) ((Succ _) (rcat3 (RStr "{ ") (rjoin (record-types n 0) "; ") $ RStr " } -> ")))
   (rcat5 (RStr $ str-cat (ctor-name-at d s i) " : ") fields (RStr $ str-cat idx name) sep $ notail $ narrow-ctors d s live name rest $ Succ i))
 
@@ -1375,6 +1367,8 @@
   (let-match many c (TBound k) (else (values constant i memoc)))
   (match many (list-nth _ words k) _ ((NthHit _ _ _ w _) (values w i memo)) ((NthMiss _ _ _ _) (values (RStr "(to_any ())") i memo))))
 
+(let ((many show-hole)) "(Ffi_core.Leaf \"_\")")
+
 (def-fns _
   ((many show-type : (subterm many (Nat) fuel) (many (Env) env) (many (Term) ty0) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (String) name))
     (let-match many fuel (Succ k) ((Zero) (values memo "show_any")))
@@ -1386,14 +1380,14 @@
     (let ((many memo1)) $ MkShowMemo fresh (Succ count) (Cons _ (MkPair _ _ key name) known) defs ds)
     (let ((many (ShowMemo) memo2) (many (Rope) body))
       (match many (lit-show env ty) (((ShowMemo) _) ((Rope) r0))
-        ((Some _ text) (values memo1 text))
+        ((Some _ text) (values memo1 $ rwrap "(Ffi_core.Leaf " text ")"))
         ((None _)
           (let-match many ty (TApp _ _)
-            ((TFn _ _ _ _) (values memo1 $ RStr "\"_\""))
-            ((TCell _ _) (values memo1 $ RStr "\"_\""))
-            ((TValCtor _ _) (values memo1 $ RStr "\"_\"")) (else (values memo1 $ RStr "\"_\"")))
+            ((TFn _ _ _ _) (values memo1 $ RStr show-hole))
+            ((TCell _ _) (values memo1 $ RStr show-hole))
+            ((TValCtor _ _) (values memo1 $ RStr show-hole)) (else (values memo1 $ RStr show-hole)))
           (let-match many (type-adt env ty) (Some _ adt)
-            ((None _) (values memo1 $ RStr "\"_\"")))
+            ((None _) (values memo1 $ RStr show-hole)))
           ; the tag where there is one, else the sole non-phantom constructor; a union with
           ; several has no way to choose and prints `_` (section 45)
           (let ((many usable))
@@ -1404,12 +1398,12 @@
                           ((Some _ c) (Cons _ c $ Nil _))))))
           (let ((many memo3) (many arms)) $ notail $ show-arms k env ty usable (memo-match memo1 adt) $ adt-tagged adt)
           (match many arms (((ShowMemo) _) ((Rope) r2))
-            ((Nil _) (values memo3 $ RStr "\"_\""))
+            ((Nil _) (values memo3 $ RStr show-hole))
             ((Cons _ _ _)
-              (values memo3 $ dispatch-rope (memo-decls memo3) 0 adt (all-live adt) (RStr "v") arms $ Some _ $ RStr "\"_\""))))))
+              (values memo3 $ dispatch-rope (memo-decls memo3) 0 adt (all-live adt) (RStr "v") arms $ Some _ $ RStr show-hole))))))
     (match many memo2 _
       ((MkShowMemo fresh2 count2 known2 defs2 ds2)
-        (values (MkShowMemo fresh2 count2 known2 (Cons _ (rcat4 (RStr name) (RStr " (v : Obj.t) : string = ") body $ REmpty) defs2) ds2) name))))
+        (values (MkShowMemo fresh2 count2 known2 (Cons _ (rcat4 (RStr name) (RStr " (v : Obj.t) : Ffi_core.shown = ") body $ REmpty) defs2) ds2) name))))
 
   ; One arm per non-phantom constructor whose return type the instance does not refute, the opened objects
   ; merged as entering a branch does, its fields shown only then, as the reference's exception skips them.
@@ -1427,10 +1421,10 @@
       (match many live _
         ((BTrue) (notail $ show-block-fields k envb2 ctele fids memo 0 $ Nil _))
         ((BFalse) (values memo $ Nil _))))
-    ; Ffi_core.show_app is the one definition the interpreter, an extracted program and this
+    ; Ffi_core.render is the one definition the interpreter, an extracted program and this
     ; output share, so `$` is not decided again here (section 45)
     (let ((many (Rope) text))
-      (rcat4 (RStr "(Ffi_core.show_app ") (quoted cname) (rwrap " [ " (rjoin shown "; ") " ])") $ REmpty))
+      (rcat4 (RStr "(Ffi_core.Node (") (quoted cname) (rwrap ", [ " (rjoin shown "; ") " ]))") $ REmpty))
     (let ((many memo3) (many more)) $ notail $ show-arms k env ty rest memo2 tagged)
     (values memo3 $ match many live (((List $ Arm) _)) ((BTrue) (Cons _ (MkArm index (field-names arity 0) text) more)) ((BFalse) more)))
 
@@ -1441,12 +1435,12 @@
     (match many (entry-mult-of env x) (((ShowMemo) _) ((List $ Rope) rs))
       ((Erased)
         (let ((many memo3) (many more)) $ notail $ show-block-fields k env trest rest memo i $ Cons _ (RStr "(to_any ())") words)
-        (values memo3 $ Cons _ (RStr "\"_\"") more))
+        (values memo3 $ Cons _ (RStr "(fun () -> Ffi_core.Leaf \"_\")") more))
       (else
         (let ((many memo2) (many name)) $ notail $ show-type k env (type-of env x) memo)
         (let ((many fw) (many i2) (many memo2b)) $ block-word env place i words memo2)
         (let ((many memo3) (many more)) $ notail $ show-block-fields k env trest rest memo2b i2 $ Cons _ fw words)
-        (values memo3 $ Cons _ (rcat3 (RStr name) (RStr " ") fw) more)))))
+        (values memo3 $ Cons _ (rcat5 (RStr "(fun () -> ") (RStr name) (RStr " ") fw $ RStr ")") more)))))
 
 (def-fns _ $ (many show-defs : (many (ShowMemo) memo) -> (many (Rope) r))
   (let-match many memo (MkShowMemo _ _ _ defs _))
@@ -1471,12 +1465,12 @@
     ((FProgram) (values d $ rcat3 (RStr "let () = exit (driver.run_program world ") vr $ RStr ")\n"))
     ((FThunk t)
       (let ((many memo) (many name)) $ show-type show-fuel env t $ MkShowMemo (env-fresh-bound env) 0 (Nil _) (Nil _) d)
-      (values (memo-decls memo) $ rcat5 (show-defs memo) (RStr "let () = print_final (") (RStr name) (rcat3 (RStr " ((of_any ") vr $ RStr " : unit -> Obj.t) ()))") $ RStr "\n"))
+      (values (memo-decls memo) $ rcat5 (show-defs memo) (RStr "let () = print_final (Ffi_core.render (") (RStr name) (rcat3 (RStr " ((of_any ") vr $ RStr " : unit -> Obj.t) ())))") $ RStr "\n"))
     ((FPlain)
       (let-match many (named-final _ hp v) (None _)
         ((Some _ text) (values d $ rcat3 (RStr "let () = print_final ") (quoted text) $ RStr "\n")))
       (let ((many memo) (many name)) $ show-type show-fuel env ty $ MkShowMemo (env-fresh-bound env) 0 (Nil _) (Nil _) d)
-      (values (memo-decls memo) $ rcat5 (show-defs memo) (RStr "let () = print_final (") (RStr name) (rcat3 (RStr " ") vr $ RStr ")") $ RStr "\n"))))
+      (values (memo-decls memo) $ rcat5 (show-defs memo) (RStr "let () = print_final (Ffi_core.render (") (RStr name) (rcat3 (RStr " ") vr $ RStr "))") $ RStr "\n"))))
 
 (def-fns _ $ (many emit-finals : (erased (Hist Block) hs) (many (Store Block hs) hp) (subterm many (List $ Pair (Ref Block hs) $ Term) fs) (many (Env) env) (many (List $ Adt) natives) (many (Nat) idx) (many (Decls) d) -> (many (Decls) d2) (many (Rope) r))
   (let-match many fs (Cons _ p rest)

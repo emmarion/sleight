@@ -85,9 +85,10 @@ let place = function [ a; i; x ] -> Ffi_core.array_place (array a) (z i) x; [] |
 let get = spec ~needs:["Array"] 2 (binary (fun a i -> Ffi_core.array_get (array a) (z i)))
 let length = spec ~needs:["Array"] 1 (unary (fun a -> int (Ffi_core.array_length (array a))))
 let bytes_get = spec ~needs:["Bytes"] 2 (binary (fun b i -> int (Ffi_core.bytes_get (bytes b) (z i))))
-let blit = spec ~needs:["Array"] 5 (function [ s; i; d; j; n ] -> Ffi_core.array_blit (array s) (z i) (array d) (z j) (z n); [] | _ -> raise arity)
-let blit_imm = spec ~needs:["Array"] 5 (function [ s; i; d; j; n ] -> Ffi_core.array_blit_imm (array s) (z i) (array d) (z j) (z n); [] | _ -> raise arity)
-let bytes_blit = spec ~needs:["Bytes"] 5 (function [ s; i; d; j; n ] -> Ffi_core.bytes_blit (bytes s) (z i) (bytes d) (z j) (z n); [] | _ -> raise arity)
+let blit_with ty get f = spec ~needs:[ty] 5 (function [ s; i; d; j; n ] -> f (get s) (z i) (get d) (z j) (z n); [] | _ -> raise arity)
+let blit = blit_with "Array" array Ffi_core.array_blit
+let bytes_blit = blit_with "Bytes" bytes Ffi_core.bytes_blit
+let length_dec ty = spec ~needs:[ ty; "Dec" ] ~decides:"Dec" 1 (unary (fun _ -> plain "Dec" 0 []))
 let bytes_le get = spec ~needs:["Bytes"] 2 (binary (fun b i -> int (get (bytes b) (z i))))
 let bytes_le_set set = spec ~needs:["Bytes"] 3 (function [ b; i; v ] -> set (bytes b) (z i) (z v); [] | _ -> raise arity)
 let str_le get = spec 2 (binary (fun a i -> int (get (slice a) (z i))))
@@ -107,16 +108,16 @@ let fns : (string * fn_spec) list =
     ("array-place-imm", spec ~needs:["Array"] 3 place);
     ("array-length", length);
     ("array-length-many", length);
-    ("array-length-dec", spec ~needs:[ "Array"; "Dec" ] ~decides:"Dec" 1 (unary (fun _ -> plain "Dec" 0 [])));
-    ("array-length-dec-many", spec ~needs:[ "Array"; "Dec" ] ~decides:"Dec" 1 (unary (fun _ -> plain "Dec" 0 [])));
+    ("array-length-dec", length_dec "Array");
+    ("array-length-dec-many", length_dec "Array");
     ("list-to-array", spec ~needs:["Array"; "List"] 1 (unary (fun l -> arr (Ffi_core.list_to_array ~list:(fun v -> match des "List" v with 0, [] -> Nil | 1, [ x; rest ] -> Cons (x, rest) | _ -> bad "list node" v) l))));
     ("array-sub", spec ~needs:["Array"] 3 (function [ a; i; n ] -> [ arr (Ffi_core.array_sub (array a) (z i) (z n)) ] | _ -> raise arity));
     ("array-blit", blit);
     ("array-blit-many", blit);
     ("array-move", blit);
-    ("array-blit-imm", blit_imm);
-    ("array-blit-many-imm", blit_imm);
-    ("array-move-imm", blit_imm);
+    ("array-blit-imm", blit);
+    ("array-blit-many-imm", blit);
+    ("array-move-imm", blit);
     ("bytes-sub", spec ~needs:["Bytes"] 3 (function [ b; i; n ] -> [ buf (Ffi_core.bytes_sub (bytes b) (z i) (z n)) ] | _ -> raise arity));
     ("bytes-blit", bytes_blit);
     ("bytes-blit-many", bytes_blit);
@@ -140,8 +141,8 @@ let fns : (string * fn_spec) list =
     ("bytes-cmp-many", bytes_cmp);
     ("bytes-length", bytes_length);
     ("bytes-length-many", bytes_length);
-    ("bytes-length-dec", spec ~needs:[ "Bytes"; "Dec" ] ~decides:"Dec" 1 (unary (fun _ -> plain "Dec" 0 [])));
-    ("bytes-length-dec-many", spec ~needs:[ "Bytes"; "Dec" ] ~decides:"Dec" 1 (unary (fun _ -> plain "Dec" 0 [])));
+    ("bytes-length-dec", length_dec "Bytes");
+    ("bytes-length-dec-many", length_dec "Bytes");
     ("str-bytes-copy", spec ~needs:["Bytes"] 1 (unary (fun s -> buf (Ffi_core.str_bytes_copy (slice s)))));
     ("bytes-str", spec 1 (unary (fun b -> text (Ffi_core.bytes_str (bytes b)))));
     ("slots-new", spec ~needs:[ "Slots" ] 0 (fun _ -> [ VExt (Hashtbl.find registered "Slots", Slots (Ffi_core.slots_new ())) ]));
@@ -206,13 +207,15 @@ let fns : (string * fn_spec) list =
 let plain_shapes = [ ("SlotFind", [ 1; 0 ]); ("SlotIntern", [ 1; 1 ]); ("Cmp", [ 0; 0; 0 ]); ("Dec", [ 0; 0 ]); ("ZeroOrSucc", [ 0; 0 ]); ("EqDec", [ 0; 0 ]); ("Bit", [ 0; 0 ]); ("Rope", [ 0; 1; 2; 1 ]); ("List", [ 0; 2 ]); ("Maybe", [ 0; 1 ]) ]
 let spell ns = String.concat " " (List.map string_of_int ns)
 let shape_of name = match List.assoc_opt name types with Some t -> t.shape | None -> List.assoc name plain_shapes
+let templated loc f = try f () with Failure m -> Env.error loc "%s" m
+let unimplemented loc name = Env.error loc "no extern implementation for %s" (Env.tick name)
 let check_shape loc name adt =
   let ns = List.map (fun (c : ctor) -> c.arity) adt.ctors in
   let want = try shape_of name with Not_found -> Env.error loc "the FFI records no shape for %s" (Env.tick name) in
   let tagged_want = List.length want > 1 in
   if (List.length ns > 1 && not adt.tagged) || ns <> want then
     Env.error loc "the extern implementation of %s has the %sshape (%s), its declaration %s(%s)" (Env.tick name) (if tagged_want then "tagged " else "") (spell want) (if tagged_want && not adt.tagged then "the untagged " else "") (spell ns);
-  try Ffi_templates.check name ns with Failure m -> Env.error loc "%s" m
+  templated loc (fun () -> Ffi_templates.check name ns)
 
 (* Each implementation may back one declaration per program. A function's model must take as many non-erased
    arguments as its implementation does, and the plain types the implementation builds or reads must be declared
@@ -226,19 +229,19 @@ let bind loc name =
 
 let claim_fn loc name n =
   match List.assoc_opt name fns with
-  | None -> Env.error loc "no extern implementation for %s" (Env.tick name)
+  | None -> unimplemented loc name
   | Some spec ->
       if spec.takes <> n then Env.error loc "the extern implementation of %s takes %d arguments, its model %d" (Env.tick name) spec.takes n;
       List.iter
         (fun t -> match Hashtbl.find_opt adts t with Some adt -> check_shape loc t adt | None -> Env.error loc "the extern implementation of %s needs %s declared before it" (Env.tick name) (Env.tick t))
         spec.needs;
-      (try Ffi_templates.check_fn name n (Option.map shape_of spec.decides) with Failure m -> Env.error loc "%s" m);
+      templated loc (fun () -> Ffi_templates.check_fn name n (Option.map shape_of spec.decides));
       bind loc name;
       spec.run
 
 let claim_type loc name adt =
   match List.assoc_opt name types with
-  | None -> Env.error loc "no extern implementation for %s" (Env.tick name)
+  | None -> unimplemented loc name
   | Some spec -> check_shape loc name adt; bind loc name; Hashtbl.replace registered name adt; spec.view adt
 
 let result_adt name = Option.bind (List.assoc_opt name fns) (fun spec -> Option.bind spec.decides (Hashtbl.find_opt adts))

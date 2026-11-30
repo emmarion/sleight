@@ -27,13 +27,13 @@ type bit = Bit0 | Bit1
 let () = if Sys.int_size <> 63 || not (Obj.is_int (to_any (Z.of_int max_int))) then failwith "this runtime needs 63-bit ints, and zarith holding every value below 2^62 unboxed"
 let () = if Sys.max_array_length >= 1 lsl 54 || Sys.max_string_length >= 1 lsl 57 then failwith "this runtime needs arrays shorter than 2^54 and byte strings shorter than 2^57"
 
-let nat_view ~z ~nat v = let n = z v in if Z.equal n Z.zero then Zero else Succ (nat (Z.pred n))
+let nat_view ~z ~nat v = let n = z v in if n == Z.zero then Zero else Succ (nat (Z.pred n))
 let nat_of ~z ~nat = function Zero -> nat Z.zero | Succ p -> nat (Z.succ (z p))
 
 (* A number halved: H1 m is 2m+1, H2 m is 2m+2, so every positive integer has one view. *)
 let half_view ~z ~nat v =
   let n = z v in
-  if Z.equal n Z.zero then HZ else let m = nat (Z.shift_right (Z.pred n) 1) in if Z.is_odd n then H1 m else H2 m
+  if n == Z.zero then HZ else let m = nat (Z.shift_right (Z.pred n) 1) in if Z.is_odd n then H1 m else H2 m
 let half_of ~z ~nat = function HZ -> nat Z.zero | H1 m -> nat (Z.succ (Z.shift_left (z m) 1)) | H2 m -> nat (Z.add (Z.shift_left (z m) 1) (Z.of_int 2))
 
 (* A cons list of Char held as a slice of a byte string: the tail is a slice over the same buffer. *)
@@ -46,16 +46,28 @@ let str_of ~z ~slice ~str = function
    character bare where the reader's word syntax admits it, hexadecimal otherwise, and a string escaped the way
    the reader unescapes. A Nat spells as Z.to_string. *)
 (* An application's rendering (section 45): a last argument that is itself an application keeps its own parens
-   off and is written with `$` (DESIGN 2), so a right spine ends in no pile of them. Nothing else a value prints as
-   opens with `(` -- a numeral, a character, a string, `_` and a constructor name all do not -- so the test names an
-   application. One definition serves the interpreter, an extracted program and slc's output, as lit_char does. *)
-let show_app name args =
+   off and is written with `$` (DESIGN 2), so a right spine ends in no pile of them. [render] walks a work list,
+   each field computed only when it is reached, and each item owing the parens it closes. One definition serves
+   the interpreter, an extracted program and slc's output, as lit_char does. *)
+type shown = Leaf of string | Node of string * (unit -> shown) list
+
+let render s =
+  let b = Buffer.create 64 in
+  let add = Buffer.add_string b in
   let rec go = function
-    | [ s ] when String.length s > 1 && s.[0] = '(' -> [ "$ " ^ String.sub s 1 (String.length s - 2) ]
-    | s :: rest -> s :: go rest
-    | [] -> []
+    | [] -> Buffer.contents b
+    | (pre, last, closes, f) :: rest -> (
+        add pre;
+        match f () with
+        | Leaf t -> add t; add (String.make closes ')'); go rest
+        | Node (name, fields) ->
+            add (if last then "$ " else "("); add name;
+            let closes = if last then closes else closes + 1 in
+            let n = List.length fields in
+            if n = 0 then (add (String.make closes ')'); go rest)
+            else go (List.mapi (fun i f -> if i = n - 1 then (" ", true, closes, f) else (" ", false, 0, f)) fields @ rest))
   in
-  "(" ^ String.concat " " (name :: go args) ^ ")"
+  go [ ("", false, 0, fun () -> s) ]
 
 let lit_char c =
   if c = 32 then "#\\space"
@@ -80,10 +92,10 @@ let order c = if c < 0 then CLt else if c = 0 then CEq else CGt
 let nat_cmp a b = order (Z.compare a b)
 let decide b = if b then Yes else No
 let lt_dec a b = decide (Z.lt a b)
-let nat_zero_dec a = decide (Z.equal a Z.zero)
+let nat_zero_dec a = decide (a == Z.zero)
 let eq_dec b = if b then Equal else Unequal
 let bit b = if b then Bit1 else Bit0
-let nat_eq a b = eq_dec (Z.equal a b)
+let nat_eq a b = eq_dec (if Obj.is_int (to_any a) then a == b else Z.equal a b)
 let bit_length n = Z.of_int (Z.numbits n)
 let bit_test n k = bit (Z.fits_int k && Z.testbit n (Z.to_int k))
 let nat_mod = Z.rem
@@ -348,16 +360,15 @@ let renew_sentinel t = let s = ref 0 in t.sentinel <- s; t.sentinel_at <- addres
 let moved t = address (cast t.sentinel) <> t.sentinel_at
 
 let rec sync t =
+  let rehash from =
+    for i = from to t.count - 1 do Hashtbl.add t.old (address t.keys.(i)) i done;
+    Hashtbl.reset t.young; t.young_from <- t.count; renew_sentinel t; sync t in
   if t.compactions_seen <> compactions () then begin
     t.compactions_seen <- compactions ();
     Hashtbl.reset t.old;
-    for i = 0 to t.count - 1 do Hashtbl.add t.old (address t.keys.(i)) i done;
-    Hashtbl.reset t.young; t.young_from <- t.count; renew_sentinel t; sync t
+    rehash 0
   end
-  else if moved t then begin
-    for i = t.young_from to t.count - 1 do Hashtbl.add t.old (address t.keys.(i)) i done;
-    Hashtbl.reset t.young; t.young_from <- t.count; renew_sentinel t; sync t
-  end
+  else if moved t then rehash t.young_from
 
 let slots_new () =
   { keys = [||]; count = 0; old = Hashtbl.create 16; young = Hashtbl.create 16; young_from = 0;

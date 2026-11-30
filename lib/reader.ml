@@ -87,7 +87,7 @@ let files path src =
       make (at line bol i) (Buffer.contents buf) :: pragma ~quoted line bol j (k - 1)
     | None ->
     let j = if k = 0 then j else skip (fun c -> not (blank c || c = '\n')) i in
-    if i >= j then [] else if k = 0 then [ Atom (at line bol i, Src (String.trim (String.sub src i (j - i)))) ] else Atom (at line bol i, Src (String.sub src i (j - i))) :: pragma ~quoted line bol j (k - 1)
+    if i >= j then [] else if k = 0 then (let rec last j = if j > i && blank src.[j - 1] then last (j - 1) else j in [ Atom (at line bol i, Src (String.sub src i (last j - i))) ]) else Atom (at line bol i, Src (String.sub src i (j - i))) :: pragma ~quoted line bol j (k - 1)
   in
   let rec go line bol i =
     if i < n then

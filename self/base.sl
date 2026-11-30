@@ -743,11 +743,6 @@
   (let ((many hi) (many lo)) (hex-chars k q))
   (rcat (RChar hi) $ RChar lo))
 
-(def-fns _ $ (many hex-pair : (many (Char) a) (many (Char) b) -> (many (Maybe $ Char) r))
-  (match many (and (is-hex a) (is-hex b)) _
-    ((BTrue) (Some _ $ byte-of-nibbles (hex-digit a) (hex-digit b)))
-    ((BFalse) (None _))))
-
 (def-fns _ $ (many word-char : (many (Char) c) -> (many (Bool) r))
   (and (char-between c #\! #\~) $ not $ or (char-eqb c #\x28) $ or (char-eqb c #\x29) $ char-eqb c #\x3b))
 

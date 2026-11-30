@@ -12,12 +12,6 @@ is a design decision. Remove an entry when it is fixed.
    code never becomes `(values)` for `check_marks` to fold. Such a
    function is only ever called erased, so nothing runs wrongly.
 
-13. **Diagnostics found wanting by the sweep.** `slc` and the
-    reference differ in wording on some refusals; one seen is an absurd-by-proof branch written with no
-    body, `(absurd (C ...))`, which the reference refuses with "a body
-    needs a final expression" and `slc` with "malformed branch".
-
-
 18. **`self/eval.sl` answers a failed step with an ordinary value.**
     Audit 2026-10-07 A2 and A3 (`audit/2026-10-07-audit.md` and its
     reproducers under `audit/2026-10-07/`, in the tree at `aa84d4e`) are two
@@ -61,11 +55,9 @@ is a design decision. Remove an entry when it is fixed.
       `BError` scrutinee, and `CMatch`'s `None` path then runs the
       first branch over `ctor-fields` of the error block, so a matched
       error might turn into an ordinary result. A dropped one
-      disappears. Separately, `sub`, `div`, `divmod`, `nat-mod` and
-      `str-split` report through `ErPayload $ PStr "..."`. That seems to
-      allocate a string `BExt` rather than a `BError`, though the
-      ASSUMPTIONS entry on the arithmetic externs says an error block.
-      Their proof arguments may make those branches unreachable.
+      disappears. Separately, `apply-extern`'s fallback for an extern with
+      no implementation of its own reports through `ErPayload $ PStr "..."`,
+      which seems to allocate a string `BExt` rather than a `BError`.
 
     A likely structural fix, not decided: give the evaluator's results
     a `Result`-shaped type, i.e. a failure with its message or the
@@ -137,3 +129,39 @@ is a design decision. Remove an entry when it is fixed.
     committed) left the time exponential in `fold_vars` and `unify`, so
     a fix probably has to make every term walk sharing-aware, in both
     compilers.
+
+28. **`slc` and the reference word two refusals differently.** A refuted
+    branch in a run-position `match` gets "omit it or write `(absurd
+    Zero)`" at column 45 from the reference and "omit it or write
+    `absurd`" at column 44 from `slc`
+    (`proposals/self-formal/proto/aftererr/17_type_error_first.sl` on
+    the branch `claude/confident-hamilton-ug3l7r`, line 2). A macro whose
+    run crashes, `proposals/self-formal/proto/review8/bugs_macro_crash.sl`
+    there under `--eval-fuel 100`, gets "macro `m` failed: out of fuel"
+    from the reference and "compile-time evaluation failed: out of fuel"
+    from `slc`, at the same position. Reproduced at `f348279d`.
+
+29. **`slc --interpret` cuts a long list in a request short.** `heap-strs`,
+    `heap-pairs`, and `heap-jobs` in `self/eval.sl`, which read the lists
+    a `ConfinePaths` or `Exec` request carries, take a fixed fuel of
+    1000000 and answer running out with `Nil`, so a longer list seems to
+    be cut short with no report. With
+    `proposals/self-formal/proto/bugs/heap_strs_cut.sl` on the branch
+    `claude/confident-hamilton-ug3l7r` (a `reads` list of 1000000
+    entries `"absent-dir"` then `"."`, then a `Stat "."`), under
+    `ulimit -s unlimited`, `slc --interpret` prints `confine ok` and
+    `stat cwd refused`, where the reference and the binary `slc --build`
+    makes print `stat cwd ok`. `Exec`'s lists were not tried. This seems
+    to conflict with DESIGN.md §31's "A crash produces no value, never a
+    different one". Reproduced at `81c534a9`.
+
+30. **The compilers differ in acceptance when a later file fails.** With
+    `proposals/self-formal/proto/review5/01_prog_first.sl` on the branch
+    `claude/confident-hamilton-ug3l7r`, whose `Program` writes `effect`
+    and exits 0, followed on the command line by
+    `proposals/self-formal/proto/review5/01_late_error.sl` there (a
+    `compile-error`), the reference writes `effect` and exits 0,
+    reporting nothing about the second file, while `slc`, compiled or
+    under `--interpret`, reports the second file's error and exits 1
+    without running the `Program`. This follows from entry 19's
+    difference in when a final value runs. Reproduced at `f348279d`.

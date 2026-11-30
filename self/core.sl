@@ -334,8 +334,8 @@
   sp-cons "predates-subterm" (SpExpr $ ExPredatesSubterm) $
   sp-cons "coerce" (SpExpr $ ExCoerce) $ sp-cons "coercible-refl" (SpExpr $ ExCoercibleRefl) $ sp-cons "coercible-sym" (SpExpr $ ExCoercibleSym) $
   sp-cons "coercible-trans" (SpExpr $ ExCoercibleTrans) $ sp-cons "coercible-wrap" (SpExpr $ ExCoercibleWrap) $
-  sp-cons "coercible-ctor" (SpExpr $ ExCoercibleCtor) $ sp-cons "coercible-tag" (SpExpr $ ExCoercibleTag) $ sp-cons "coercible-of" (SpExpr $ ExCoercibleOf) $ sp-cons "delegate-of" (SpExpr $ ExDelegateOf) $ sp-cons "coercible-share" (SpExpr $ ExCoercibleShare) $ sp-cons "dump-context" (SpStmt $ StDumpContext) $ sp-cons "compile-error" (SpStmt $ StCompileError) $ sp-cons "compile-warn" (SpStmt $ StCompileWarn) $ sp-cons "world-do" (SpExpr $ ExWorldDo) $ sp-cons "gensym" (SpExpr $ ExGensym) $ sp-cons "gensym-unique" (SpExpr $ ExGensymUnique) $ sp-cons "settled-of" (SpExpr $ ExSettledOf) $ sp-cons "settled-type" (SpExpr $ ExSettledType) $ sp-cons "settled-erase" (SpExpr $ ExSettledErase) $ sp-cons "settled-eq" (SpExpr $ ExSettledEq) $ sp-cons "resolve" (SpExpr $ ExResolve) $ sp-cons "read-file" (SpExpr $ ExReadFile) $ sp-cons "settled-mult" (SpExpr $ ExSettledMult) $ sp-cons "settled-value" (SpExpr $ ExSettledValue) $ sp-cons "intern-nat" (SpExpr $ ExInternNat) $ sp-cons "intern-char" (SpExpr $ ExInternChar) $ sp-cons "intern-string" (SpExpr $ ExInternString) $ sp-cons "mint-settled" (SpExpr $ ExMintSettled) $ sp-cons "mint-settled-erased" (SpExpr $ ExMintSettledErased) $ sp-cons "settled-ty-apply" (SpExpr $ ExSettledTyApply) $ sp-cons "settled-val-apply" (SpExpr $ ExSettledValApply) $ sp-cons "def-opaque" (SpStmt $ StDefOpaque) $ sp-cons "def-prim" (SpStmt $ StDefPrim) $ sp-cons "goal" (SpStmt $ StGoal) $ sp-cons "qed" (SpStmt $ StQed) $ sp-cons "slot-eq" (SpExpr $ ExSlotEq) $ sp-cons "cell-same" (SpExpr $ ExCellSame) $ sp-cons "fn-same" (SpExpr $ ExFnSame) $ sp-cons "native-compute" (SpExpr $ ExNativeCompute) $
-  sp-cons "place-at" (SpExpr $ ExPlaceAt) $ sp-cons "place-at-many" (SpExpr $ ExPlaceAtMany) $ sp-cons "unplace-at" (SpExpr $ ExUnplaceAt) $ sp-cons "unplace-at-many" (SpExpr $ ExUnplaceAtMany) $ sp-cons "placed-slot" (SpExpr $ ExPlacedSlot) $ sp-cons "placed-eq" (SpExpr $ ExPlacedEq) $
+  sp-cons "coercible-ctor" (SpExpr $ ExCoercibleCtor) $ sp-cons "coercible-tag" (SpExpr $ ExCoercibleTag) $ sp-cons "coercible-of" (SpExpr $ ExCoercibleOf) $ sp-cons "delegate-of" (SpExpr $ ExDelegateOf) $ sp-cons "coercible-share" (SpExpr $ ExCoercibleShare) $ sp-cons "dump-context" (SpStmt $ StDumpContext) $ sp-cons "compile-error" (SpStmt $ StCompileError) $ sp-cons "compile-warn" (SpStmt $ StCompileWarn) $ sp-cons "world-do" (SpExpr $ ExWorldDo) $ sp-cons "gensym" (SpExpr $ ExGensym) $ sp-cons "gensym-unique" (SpExpr $ ExGensymUnique) $ sp-cons "settled-of" (SpExpr $ ExSettledOf) $ sp-cons "settled-type" (SpExpr $ ExSettledType) $ sp-cons "settled-erase" (SpExpr $ ExSettledErase) $ sp-cons "settled-eq" (SpExpr $ ExSettledEq) $ sp-cons "resolve" (SpExpr $ ExResolve) $ sp-cons "read-file" (SpExpr $ ExReadFile) $ sp-cons "settled-mult" (SpExpr $ ExSettledMult) $ sp-cons "settled-value" (SpExpr $ ExSettledValue) $ sp-cons "intern-nat" (SpExpr $ ExInternNat) $ sp-cons "intern-char" (SpExpr $ ExInternChar) $ sp-cons "intern-string" (SpExpr $ ExInternString) $ sp-cons "mint-settled" (SpExpr $ ExMintSettled) $ sp-cons "mint-settled-erased" (SpExpr $ ExMintSettledErased) $ sp-cons "settled-ty-apply" (SpExpr $ ExSettledTyApply) $ sp-cons "settled-val-apply" (SpExpr $ ExSettledValApply) $ sp-cons "def-opaque" (SpStmt $ StDefOpaque) $ sp-cons "def-prim" (SpStmt $ StDefPrim) $ sp-cons "goal" (SpStmt $ StGoal) $ sp-cons "qed" (SpStmt $ StQed) $
+  sp-cons "place-at" (SpExpr $ ExPlaceAt) $ sp-cons "place-at-many" (SpExpr $ ExPlaceAtMany) $ sp-cons "unplace-at" (SpExpr $ ExUnplaceAt) $ sp-cons "unplace-at-many" (SpExpr $ ExUnplaceAtMany) $ sp-cons "placed-slot" (SpExpr $ ExPlacedSlot) $ sp-cons "placed-eq" (SpExpr $ ExPlacedEq) $ sp-cons "slot-eq" (SpExpr $ ExSlotEq) $ sp-cons "cell-same" (SpExpr $ ExCellSame) $ sp-cons "fn-same" (SpExpr $ ExFnSame) $ sp-cons "native-compute" (SpExpr $ ExNativeCompute) $
   sp-cons "erased" (SpMark $ MkErased) $ sp-cons "many" (SpMark $ MkMany) $ sp-cons "unique" (SpMark $ MkUnique) $ sp-cons ":" (SpMark $ MkColon) $
   sp-cons "is" (SpMark $ MkIs) $ sp-cons "->" (SpMark $ MkArrow) $ sp-cons "subterm" (SpMark $ MkSubterm) $
   sp-cons "enum" (SpMark $ MkEnum) $ sp-cons "union" (SpMark $ MkUnion) $ sp-cons "tail" (SpMark $ MkTail) $ sp-cons "notail" (SpMark $ MkNoTail) $
@@ -773,21 +773,6 @@
     (let-match many bs (Cons _ b rest)
       ((Nil _) (Nil _)))
     (match many b _ ((MkBranch _ _ d ids body) (Cons _ (MkBranch _ _ d ids $ notail $ recast _ ns ms same body) $ notail $ recast-branches _ ns ms same rest)))))
-
-(def-fns _ $ (many func-params : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (List $ Nat) ps))
-  (match many f _ ((MkFunc _ _ _ _ _ ps _ _ _) ps) ((MkAlias _ _ _ _ _) (Nil _))))
-
-(def-fns _ $ (many func-name : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (String) b))
-  (match many f _ ((MkFunc _ _ _ n _ _ _ _ _) n) ((MkAlias _ _ n _ _) n)))
-
-(def-fns _ $ (many func-id : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (Nat) b))
-  (match many f _ ((MkFunc _ _ _ _ id _ _ _ _) id) ((MkAlias _ _ _ id _) id)))
-
-(def-fns _ $ (many func-impl : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (Maybe $ Impl) b))
-  (match many f _ ((MkFunc _ _ _ _ _ _ _ impl _) impl) ((MkAlias _ _ _ _ _) (None _))))
-
-(def-fns _ $ (many func-top : (erased (List $ Nat) gids) (erased (List $ List $ Nat) ctx) (many (Func gids ctx) f) -> (many (Bool) b))
-  (match many f _ ((MkFunc _ _ _ _ _ _ _ _ top) top) ((MkAlias _ _ _ _ _) (BFalse))))
 
 ; ---- Apartness of ids (the prelude's Apart), the order either way, so a refuted branch stays refutable.
 
@@ -2449,9 +2434,6 @@
   (match many e _ ((MkEnv _ _ _ _ nf ff fr tb _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) (values nf ff fr tb))))
 (def-fns _ $ (many env-fresh-bound : (many (Env) e) -> (many (Nat) r))
   (match many e _ ((MkEnv _ _ _ _ _ _ fr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fr)))
-(def-fns _ $ (many env-facts : (many (Env) e) -> (erased (Nat) n) (many (Facts n) f))
-  (let ((erased _) (erased _) (many _) (many tb)) $ env-table e)
-  (match many tb _ ((MkTable n0 f0 _ _ _ _ _ _ _ _ _ _) (values n0 f0))))
 (def-fns _ $ (many env-run-pos : (many (Env) e) -> (many (Bool) r))
   (let-match many e (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
   (match many rp _ ((TrustHere) (BTrue)) (else (BFalse))))
@@ -2794,14 +2776,14 @@
   (Cons _ (located (env-at-loc e l) ": note: " $ str-cat (frame-mark e l) m) $ notail $ note-lines e more rest))
 (def-fns _ $ (many diagnostic : (many (Env) e) (many (String) kind) (many (List $ Pair (Loc) $ String) notes) (many (String) x) -> (many (String) r))
   (join-strs (Cons _ (located e kind $ str-cat (frame-mark e $ env-loc e) x) $ note-lines e notes $ Nil _) "\n"))
-(def-fns _ $ (many said-has : (subterm many (List $ Said) ss) (many (String) text) -> (many (Bool) r))
+(def-fns _ $ (many said-has : (many (Bool) whole) (subterm many (List $ Said) ss) (many (String) text) -> (many (Bool) r))
   (let-match many ss (Cons _ x rest) ((Nil _) (BFalse)))
   (let-match many x (SaidError _ t)
-    (else (tail $ said-has rest text)))
-  (match many (str-eqb t text) _ ((BTrue) (BTrue)) ((BFalse) (tail $ said-has rest text))))
+    (else (tail $ said-has whole rest text)))
+  (match many (match many whole (((Bool) _)) ((BTrue) (str-eqb t text)) ((BFalse) (str-contains t text))) _ ((BTrue) (BTrue)) ((BFalse) (tail $ said-has whole rest text))))
 (def-fns _ $ (many env-fail : (many (Env) e) (many (String) text) -> (many (Env) r))
   (let ((many said)) $ env-said e)
-  (match many (and (said-failed (BFalse) said) $ or (str-contains text "<error: ") $ said-has said text) _
+  (match many (and (said-failed (BFalse) said) $ or (str-contains text "<error: ") $ said-has (BTrue) said text) _
     ((BTrue) e)
     ((BFalse) (env-set-said e $ Cons _ (SaidError (env-loc e) text) said))))
 (def-fns _ $ (many env-refuse : (many (Env) e) -> (many (Env) r))
@@ -2899,7 +2881,7 @@
   (let-match many env (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
   (let ((erased _) (erased _) (many tb0)) $ match many rp (((Nat) n0) ((Facts n0) f0) ((Table n0 f0 bnd) _))
     ((TrustHere) (values n f tb))
-    ((TrustThen tn tf c tb1) (match many (nat-cmp c bnd) (((Nat) n0) ((Facts n0) f0) ((Table n0 f0 bnd) _)) ((CLt _ _ _ _ p) (values tn tf $ table-weaken _ _ _ _ tb1 $ lt-weaken c bnd p)) (else (values n f tb)))))
+    ((TrustThen tn tf c tb1) (match many (nat-cmp c $ Succ bnd) (((Nat) n0) ((Facts n0) f0) ((Table n0 f0 bnd) _)) ((CLt _ _ _ _ p) (values tn tf $ table-weaken _ _ _ _ tb1 p)) (else (values n f tb)))))
   (let ((erased _) (erased _) (many tb2)) $ reenter-lits (env-lits env) _ _ bnd tb0)
   (env-set-run-pos (env-set-table env _ _ bnd tb2) (BTrue)))
 
@@ -3016,11 +2998,12 @@
   (values a $ Some _ b))
 
 ; Forwards [y]'s state to [x] (section 19's state-forwarding let).
-(def-fns _ $ (many forward-state : (many (Env) e) (many (Nat) x) (many (Nat) y) -> (many (Env) r))
+(def-fns _ $ (many forward-state : (many (Env) e) (many (Nat) x) (many (Nat) y) (many (Bool) own) -> (many (Env) r))
   (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
   (let-match many (idmap-get _ y en) (Hit _ _ _ info _) ((Miss _ _ _ _) e))
-  (match many info _
-    ((MkEInfo _ _ _ s _ _ _ _) (MkEnv _ hp sc (entries-set-state _ en x s) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))))
+  (let-match many info (MkEInfo l _ _ s _ _ _ _))
+  (let ((many s2)) $ match many s (((State l) _)) ((SSettled _ v m) (SSettled _ v $ match many own (((Nat) _)) ((BTrue) x) ((BFalse) m))) (else s))
+  (MkEnv _ hp sc (entries-set-state _ en x s2) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
 
 (def-fns _ $ (many set-hypothetical : (many (Env) e) (many (Nat) x) -> (many (Env) r))
   (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
@@ -3038,10 +3021,10 @@
 
 (def-fns _ $ (many forward-binder : (many (Env) e) (many (Nat) x) (many (Nat) y) (many (Multiplicity) mult) -> (many (Env) r))
   (let ((many run)) $ env-run-pos e)
-  (let-match many (is-settled e y) (BTrue) ((BFalse) (match many run (((Env) _)) ((BTrue) e) ((BFalse) (forward-state e x y)))))
+  (let-match many (is-settled e y) (BTrue) ((BFalse) (match many run (((Env) _)) ((BTrue) e) ((BFalse) (forward-state e x y $ BFalse)))))
   (match many mult _
     ((Once) (match many run (((Env) _)) ((BTrue) e) ((BFalse) (set-hypothetical e x))))
-    ((Many) (match many run (((Env) _)) ((BTrue) (minted-from e x y)) ((BFalse) (forward-state e x y))))
+    ((Many) (match many run (((Env) _)) ((BTrue) (minted-from e x y)) ((BFalse) (forward-state e x y $ BFalse))))
     ((Erased) (minted-from (match many run (((Env) _)) ((BTrue) e) ((BFalse) (set-state-closed e x $ BToken _))) x y))))
 
 (def-fns _ $ (many forward-marks : (many (Env) e) (many (Nat) x) (many (Nat) y) -> (many (Env) r))
@@ -3170,8 +3153,6 @@
     ((BFalse) env)
     ((BTrue) (env-set-tracking env $ MkTracking on bs $ idmap-set _ x (RefLevel want) rf))))
 
-(def-fns _ $ (many entry-word : (many (Env) env) (many (Nat) x) -> (many (Bool) r))
-  (list-mem-bin (env-words env) x))
 (def-fns _ $ (many insert-desc : (many (Nat) x) (subterm many (List $ Nat) xs) -> (many (List $ Nat) r))
   (let-match many xs (Cons _ y rest)
     ((Nil _) (Cons _ x xs)))
@@ -3591,11 +3572,6 @@
 (def-fns _ $ (many metaless : (many (Env) env) (many (Term) t) -> (many (Term) r))
   (mapv t (OpMeta env) 0))
 
-(def-fns _ $ (many abstract-sg : (many (List $ Nat) ids) (many (Sg) sg) -> (many (Sg) r))
-  (match many sg _
-    ((SgTy t) (SgTy $ abstract ids t))
-    ((SgIs t ty) (SgIs (abstract ids t) $ abstract ids ty))))
-
 
 (def-fns _ $ (many type-of : (many (Env) env) (many (Nat) x) -> (many (Term) r))
   (let ((erased _) (erased _) (erased bnd) (many tb)) $ env-table env)
@@ -3617,7 +3593,6 @@
   (let ((many env2) (many _)) $ bind-token env (Some _ $ NSrc name) (None _) (BFalse) (Erased) ty rule delegate-id)
   env2)
 
-(let ((many special-adt-stub)) (MkAdt "Special" (BTrue) (Nil _) (None _) (BFalse)))
 
 ; Binds each form's %-constructor (ASSUMPTIONS 5) and the form's own entry holding that constructor's value;
 ; returns the constructors for the Special Matchable.
@@ -4110,8 +4085,6 @@
     ((Refuted _) fe))
   (match many (unify-in env a b $ BTrue) _ ((UOk env2) (Forcing env2)) ((UContra m) (Refuted m))))
 
-(let ((many nat-adt)) (MkAdt "Nat" (BTrue) (Nil _) (Some _ (ExtNat)) (BFalse)))
-(let ((many str-adt)) (MkAdt "String" (BTrue) (Nil _) (Some _ (ExtString)) (BFalse)))
 
 (def-fns _ $ (many shadow-covered : (many (Env) env) (many (Nat) prior) (many (Nat) x) -> (many (Bool) r))
   (let ((many ids)) $ scope-ids $ env-scope env)
