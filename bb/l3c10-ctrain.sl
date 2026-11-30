@@ -155,13 +155,14 @@
   (let-match many (match many kr (((FdR x) z)) ((Zero) (FdNo x)) ((Succ _) (rg-merge q G dq R5 y t x d5 dd pw p6 pg))) (FdNo _) ((FdOk _ R2 d2) (values (Succ kr) q R2 Sf d2)))
   (values (Succ kr) q (Cons _ (MkRg q 1) R5) Sf (DeG q 1 R5 y x d5 (TgS q p1 (Zero) dq G y y t x pd dd pw (TgZ p1 y) p6 pg))))
 
-(def-fns _ $ (many rg-fold : (subterm many (List (Rn)) R) (erased (List (Bool)) x) (erased (Den R x) d) -> (many (Nat) k qt) (many (List (Rn)) R2 Sf) (erased (Den R2 x) d2))
+(def-fns _ $ (many rg-fold : (subterm many (Nat) fuel) (many (List (Rn)) R) (erased (List (Bool)) x) (erased (Den R x) d) -> (many (Nat) k qt) (many (List (Rn)) R2 Sf) (erased (Den R2 x) d2))
   (let ((many kc) (many q0) (many R0) (many Sf0) (erased d0)) (rg-chain 1000000000 R x d (mk-q R x d)))
   (let-match many kc (Zero) ((Succ _) (values kc q0 R0 Sf0 d0)))
+  (let-match many fuel (Succ f) ((Zero) (values 0 0 R R d)))
   (let-match many R (Cons _ r0 R1) ((Nil _) (values 0 0 R R d)))
   (let-match many r0 (MkRn _ _) (else (values 0 0 R R d)))
   (let ((erased t) (erased d1) (erased h)) (den-uncons r0 R1 x d))
-  (let ((many k) (many qt) (many R3) (many Sf) (erased d3)) (notail $ rg-fold R1 t d1))
+  (let ((many k) (many qt) (many R3) (many Sf) (erased d3)) (notail $ rg-fold f R1 t d1))
   (values k qt (Cons _ r0 R3) Sf (den-recons r0 R3 t x d3 h)))
 
 (def-fns _ $ (many rg-unf : (subterm many (Nat) fuel) (many (Nat) qt) (many (List (Rn)) Sf R) (erased (List (Bool)) x) (erased (Den R x) d) -> (many (Bool) c) (many (List (Rn)) R2) (erased (Den R2 x) d2))
@@ -186,7 +187,7 @@
   (let-match many e (MkRq q L h R))
   (let-match erased dc (MkDc _ _ _ _ l r dl dr))
   (let ((many k) (many qt2) (many R2) (many Sf2) (erased dr2)) (match many Sf (((Nat) k) ((Nat) qt2) ((List (Rn)) R2) ((List (Rn)) Sf2) ((Den R2 r) dr2))
-    ((None _) (rg-fold R r dr))
+    ((None _) (rg-fold 4096 R r dr))
     ((Some _ S) (let ((many _) (many R2) (erased dr2)) (rg-unf 1000000000 qt S R r dr)) (values 0 qt R2 S dr2))))
   (values k qt2 Sf2 (MkRq q L h R2) (MkRch l3 c0 a c (MkRq q L h R2) t r0 (MkDc q L R2 h l r dl dr2) z)))
 
