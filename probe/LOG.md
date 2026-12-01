@@ -1,0 +1,35 @@
+# p3 probe log
+- worktree /home/user/sleight-probe3, branch c10-probe3 (from 02c99799); old c10-probe branch exists (25b48bb5, older probe) - untouched.
+- harness: p3/pt built by p3/bld.sh (goal list + ctrain, probe-d.sl, maint.sl). run: p3/run.sh ck tag nmoves step ; marker "exit N" at end of tag.err; stats: python3 stat.py tag.out.gz ; span: python3 span.py ckfile
+- harness move numbers = notes' numbering - 10,597. ck2758375 = notes move 2,768,972 (verified: r3 ran from ck758375 for 2M moves, END 2758375).
+- c1: from ck2758375, 2M moves, cks every 500k -> c1.out.gz (cks inline in output, extract with sed after 'C <mv>')
+- coordinator: merge claude/festive-mayer-n9rwby (c03c0c1b) into my branch before committing; final goal checks need own slc build via sh self/release.sh in own worktree (not symlink)
+- harness pt2 = pt with nR counted only every 8192 moves (nR=0 otherwise); validated: pt2 from ck2758375 to 2831046 gives the same checkpoint text as pt (ck2831046.txt here). pt spent ~6 ms/move mostly in nlen-runs R.
+- c2: BIN=pt2 from ck2831046, 2M moves, cks every 250k.
+- WALL (s15 order): c2 from ck2831046 (notes move 2,841,643) stuck >20 min CPU in the first move, stack in mac-absorbf (idx 41) -> c-rfold -> rg-fold recursing 0.7-1.1M frames deep over the right runs (nR 2.1M) with caml_oldify_local_roots on top; killed. (gdb `bt -30` on that stack got OOM-killed: avoid deep bt.)
+- FINDING: s15-lm has no counter-phase macros (AEND, TRAIN, bigj). Under s15 the epoch-4 (level-5) counter ran ~2 counter cycles in 2M moves (words with gaps 2^(7870+4k), 15,697 runs apart: k=0 by 2,768,972, k=1 by 2,841,643). pt3 = harness with index 200 = c10-move-h (the goals' c10-run6 move): 9 cycles per 20k moves, ~3.3 ms/move.
+- c3: OD=200 BIN=pt3 from ck2831046, 1M moves, cks every 250k. words.py counts cycles.
+- c3 (c10, pt3) 2,841,643 -> 3,841,643 (notes numbering = harness+10,597): 4,039 s user; cycles (words) at harness 3081046/3331046/3581046/3831046: 121/240/360/479 -> ~2,100 moves/cycle; ~4-4.6 ms/move rising; steady RSS ~1.5 GB at nR 9.6M, but checkpoint printing (rope+flatten) spiked RSS to 5.0 GB.
+- pt4 (probe-f.sl) = pt3 + streaming checkpoint output (65,536 runs per write): same text (md5) as pt3, 0.83 vs 2.19 GB at nR 4M.
+- drv.sh runs chunks; summary in drv.sum (move, nL, nR, words, kmax, span).
+- coordinator 2: merge claude/festive-mayer-n9rwby (now 20804501) before committing; rebuild own slc (sh self/release.sh in worktree) for final checks
+- CORRECTION: s15 at 2,841,643 is not stuck in one move: each move takes ~2.3 s because idx 41 (mac-absorbf) rg-fold scans the whole right side (nR 2.1M) when no chain is near the head, then fails; every other index alone is fast (idx.sh). In the stack phase with nR ~33M this would be ~30+ s per move. Fix candidate: bound rg-fold's scan.
+- rg-fold bounded to 4096 items (bb/l3c10-ctrain.sl, uncommitted yet): quick goal PASS 82 s 0.83 GB; full 615501 goal OMP=2 PASS 25:52 wall 2,971 s user 3.45 GB (alongside the drv run). s15 from ck2831046: 2,000 moves in ~3 s (was ~2.3 s/move).
+- reading a text checkpoint is superlinear: 46 MB (nR 9.6M) took ~384 s to load (D line); o=200 gives ~12% on moves. Plan: one long run instead of 1M chunks.
+- d3831046 chunk: 1M moves 5,951 s user, peak 2.7 GB; cycles 599/718/838/958 at 4081046/4331046/4581046/4831046 (harness). Long run L1 from ck4831046 (3M moves, OCAMLRUNPARAM o=200).
+- read all of DESIGN.md (rule 19) after the edit; committed e5b9d9fe on c10-probe3 (bound + notes). L1 long run in progress (d4831046).
+- loading ck4831046 (74 MB, nR 17.1M) took 1,286 s.
+- OCAMLRUNPARAM s=8M: load of ck5081046 (nR 19M) 46-57 s instead of ~20+ min (deep non-tail recursion in rd-cfg + minor GC scanning the stack, it seems); moves only ~10% faster (5.8 ms/move).
+- main-run samples: rn-normal under c-certify-c, rns-same (rq-same), i.e. O(nR) work in certify-based macros each time they run; per counter cycle ~13 s at nR ~20M.
+- coordinator 3: Rocq 10^615508 via step count of the M9 after JUNC (>=2^2044676). Rch's step count t is erased in Sleight (rle.sl MkRch), so a step-count bound would need a counted lemma for that M9.
+- words.py had a 4000-digit cap (k<=1354); fixed to 9000. ck5831046: 1436 words, nR 24.6M.
+- merged f823cd99 into c10-probe3 (a930bba3), rebuilt slc: quick PASS 79 s 0.84 GB; 615501 OMP=2 PASS 26:10 wall 2,987 s user 3.45 GB.
+- d4831046 stopped (STOP) at harness 6,938,386 (notes 6,948,983): 18,490 s user, peak 7.27 GB. Counter seems to end near harness ~6,921,000 (1,914 words at 6,831,046); then the walk to the left starts: ~1,413 runs per move; at 6,938,386 nL 23.4M, nR 21.1M; harness cost was ~50 ms/move (nlen-runs L each move). ck6938386.txt (190 MB).
+- pt6 = probe-g.sl (L also counted every 8192 moves), built on merged code (bounded rg-fold). Next: L2 run with c10 order from ck6938386, s=8M,o=200.
+- L2 (s=8M,o=200) GUARD KILL at 10.4 GB after 27k moves (walk). Retry o=60.
+- L2 retry (s=8M,o=60, pt6, c10 order) from 6,938,386: walk ends near 6,963,200 (nL 61.4M, matching lin3s12's L = 61.5M runs); move 6,965,355 39 s (FDESC writing the descent explicitly: R starts with 27,424 explicit markers, levels ~27,471 down); then slow progress (~50 right runs per 1000 moves). RSS 7.7 GB. Stopped at ~7.11M. ck7088386.txt (535 MB).
+- L3: s15 order (pt6, bounded fold) from ck6938386, 200k moves, cks every 25k. (c10 run log kept as c10walk.out.gz)
+- L3 s15 from 6,938,386: first 34k moves ~970 s; M9 ~11 ms avg; idx 1 (VDESC) 40.9 s at 6,965,328; idx 46 49.6 s at 6,965,773; idx 26 (resume-h) 101 moves 169 s; idx 42 (CHILD) 13 moves max 14 s; idx 43 36 moves; RSS ~8.1 GB.
+- ck6988386 (s15): nL 54.8M nR 3.33M; R holds G(15696,15695), G(62792,62791), G(961544,961543), runs of 151,225/302,449/578,909 digits before the 2,044,653-bit gap; span still 615,501.88.
+- L3 ended at harness 6,994,364 (notes 7,004,961) without final checkpoint (output truncated; possibly OOM-kill of gzip). Register level ~125,588 there. Latest resumable checkpoint: ck6988386.txt (s15 path, notes 6,998,983); ck6938386.txt (walk start).
+- Commits on c10-probe3: e5b9d9fe (rg-fold bound + notes), a930bba3 (merge f823cd99), 50cea551 (notes update). Not pushed.
