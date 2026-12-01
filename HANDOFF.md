@@ -42,7 +42,7 @@ These are the open questions at the end of `bb/L3.md`:
 
 - A local Claude session on the owner's 12-core, 24 GB Mac works on the
   Rocq side (busycoq-L3 and bb6-notes), and it was moving to a larger
-  machine on 2026-12-01; bb6-notes `HANDOFF.md` is its own handoff.
+  machine (36 cores, 512 GB, as it reported) on 2026-12-01; bb6-notes `HANDOFF.md` is its own handoff.
 - It sends push notices here. It has stopped fetching this repository
   on its own.
 - Each message sent to it from a cloud session raised an approval card
