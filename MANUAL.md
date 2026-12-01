@@ -134,10 +134,13 @@ standard input. A `prog` without a `/` is looked up in the `PATH` that
 `env` gives, not the program's own. At most `max-parallel` jobs run at
 once, started in the order of `jobs`, the next as soon as one finishes.
 `None` is the number of processors `nproc` reports, run with the
-driver's own environment, so `OMP_NUM_THREADS` there lowers it even
-under `--no-env`; failing that, `getconf _NPROCESSORS_ONLN`; failing
-that, 1. The request answers `MkExecResults`, one result per job in the
-order of `jobs`, with erased proofs that the two lists have one length:
+driver's own environment, so where `nproc` is GNU coreutils',
+`OMP_NUM_THREADS` there lowers it even under `--no-env`; failing that,
+`getconf _NPROCESSORS_ONLN`; failing that, 1. `getconf` does not read
+`OMP_NUM_THREADS`, so on a host with no `nproc`, such as a Mac without
+GNU coreutils, the variable has no effect. The request answers
+`MkExecResults`, one result per job in the order of `jobs`, with erased
+proofs that the two lists have one length:
 `MkExited` with the child's exit code and everything it wrote to
 standard output and standard error, or `Fail` for a program that
 cannot be found or started and for one a signal kills. One job's
