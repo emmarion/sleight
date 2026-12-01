@@ -16,15 +16,15 @@ a few percent).
   each `main <index>` is run separately, four at a time. Job 0 is the
   Skelet #1 run, jobs 1 to 110 the tree jobs.
 - Instruction counts and the per-function split come from
-  `valgrind --tool=callgrind` on job 30 (a small job, about 1.5 s), and
+  `valgrind --tool=callgrind` on job 36 (a small job, about 1.5 s), and
   per-decider counts and times from a copy of `main.ml` with counters
   patched into chosen functions. That patching is outside the repository.
 
 ## Where the time goes
 
-Summed user time of the 110 tree jobs, and the job 30 instruction count:
+Summed user time of the 110 tree jobs, and the job 36 instruction count:
 
-| state | tree jobs (core-s) | job 30 (instructions) |
+| state | tree jobs (core-s) | job 36 (instructions) |
 |---|---|---|
 | d6f98d8 (start) | 451.5 | 13.76G |
 | + filled-split options (below) | 431.6 | 12.44G |
@@ -35,9 +35,13 @@ The full check went from about 154 s wall / 506 s user to about 139 to
 jobs were alive from about 19 s to about 141 s, so the batch looks well
 balanced and wall time appears to follow total core time over four
 cores. The largest jobs are job 0 (Skelet #1, about 29 s) and the
-subtrees 77 (about 19 s), 62 (16 s), 60 (15 s) and 54 (13 s).
+subtrees 2 (about 19 s), 3 (16 s), 4 (15 s), and 6 (13 s).
+`cut-src` lists first the eight subtrees that took longest in one sampled
+run on a 36-core machine, so that they start with the first jobs rather
+than end the batch; the proof does not depend on the list's order. On
+that machine this took the check from about 17 s to about 15.5 s.
 
-Job 30 at the last state, inclusive shares of its instructions:
+Job 36 at the last state, inclusive shares of its instructions:
 
 - certificate search reached through `stage-try` (`gen-cert`, `search`,
   `process`, `push-sn`, `sym-id`, `sn-edges`, `reg-gram`, `buf-eq`, ...):
@@ -50,12 +54,12 @@ Job 30 at the last state, inclusive shares of its instructions:
 - GC about 4 to 6%, and the rest (`build`, `build-all`, `pset`, `seen`,
   `below-of`, `uf-of`, `range`, `opts`) about 12%.
 
-In job 30, 75% of the 5.17M tree nodes at the start were machines whose
+In job 36, 75% of the 5.17M tree nodes at the start were machines whose
 last undefined entry had just been given a move (so every transition is
 defined and none halts), 15% cyclers caught by `nsim`, 5% halts, 5%
 splits, and under 0.5% (23K) reached step 300 and went to certificate
 search; each of those costs on the order of 170K instructions there.
-Job 77 has 9.4M `nsim` calls and 254K machines at step 300; on it,
+Job 2 has 9.4M `nsim` calls and 254K machines at step 300; on it,
 search alone is about 40% of the time.
 
 ## What the code does now, with measured effect
@@ -86,19 +90,19 @@ bb/bb5.sl is unchanged.
 ## Tried and not kept
 
 - Raising the first stage's limit from 300 to 600, 1000 or 2000 steps:
-  jobs 30 and 77 get slower (job 77: 21.2 s at 300, 23.1, 26.7, 36.8 s).
+  jobs 2 and 36 get slower (job 2: 21.2 s at 300, 23.1, 26.7, 36.8 s).
 - A larger OCaml minor heap (`OCAMLRUNPARAM=s=1M`, `4M`, `8M`): no gain.
 - Emitting non-recursive functions as `let` instead of `let rec` (tried
   by editing the captured OCaml): about 1 to 2%.
 - Reordering the eight stage-1 settings or lowering their caps: over
-  460K stage-1 machines from jobs 30, 54 and 77, a greedy order over
+  460K stage-1 machines from jobs 2, 6, and 36, a greedy order over
   each setting at full, half and quarter cap that keeps the same machines
   solved saves about 7% of stage-1 search time, so perhaps 2 to 3%
   overall; the present order looks close to the best of those tried.
 - Making `lsim` tail-recursive through the `coerce` idiom of `plook`:
   slightly more instructions.
 - A two-pass `list_to_array` in the runtime (self/runtime.ml), tried on
-  the captured OCaml: job 30 went from 11.69G to 11.66G instructions,
+  the captured OCaml: job 36 went from 11.69G to 11.66G instructions,
   although `check-cert`'s calls to it show about 2.9% inclusive; most of
   that cost appears to be in the per-element list view, not the copy.
 
