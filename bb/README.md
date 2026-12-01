@@ -35,7 +35,9 @@ Each prints `--goal proved: PASS`. Most of the work runs as native code
 in parallel jobs, one per core. `--inline 25` is passed on to ocamlopt.
 In one set of measurements on a 12-core Mac with OCaml 4.14, higher
 levels made the jobs no faster but the compile slower, and lower ones
-made the jobs slower. The check took about 36 s there.
+made the jobs slower. The check took about 36 s there. In one
+measurement on a 36-core Apple M5 Ultra with OCaml 5.4.1 it took about
+18 s wall and about 3.5 min CPU.
 
 ## Checking the BB(6) champion's halting time
 
@@ -88,8 +90,9 @@ bb/l3c10bound-615501.sh
 ```
 
 It took about 17 minutes with three workers (`OMP_NUM_THREADS=3`) in
-one measurement. `bb/L3.md` lists every L3 goal and describes the code
-behind them.
+one measurement, and about 80 s on a 36-core Apple M5 Ultra with all 32
+of its jobs at once in another. `bb/L3.md` lists every L3 goal and
+describes the code behind them.
 The bounds count no steps. A run under `native-compute` reaches a
 configuration whose tape, trimmed of trailing blanks, holds more than
 N cells, and a step adds at most one cell (`bb/space.sl`), so any halt

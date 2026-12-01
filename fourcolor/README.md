@@ -98,6 +98,10 @@ default 8 MB stack:
 | `FourColorM` | slc | about 35 s | about 4.3 min | about 1.3 GB |
 | `FourColorM` | reference | about 53 s | about 4.6 min | about 1.1 GB |
 
+On a 36-core Apple M5 Ultra, with OCaml 5.4.1, the default 8 MB stack,
+and a download running alongside, `FourColor` with slc took about 15 s
+wall, about 2.4 min CPU, and about 1.6 GB peak resident in one run.
+
 With OCaml 4.14.1, both goals took, with slc, about 5% more wall time,
 about 8% more CPU and about 15% less memory, and with the reference
 compiler about twice the wall time, about a quarter more CPU and about
