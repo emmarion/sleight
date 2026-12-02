@@ -13,5 +13,5 @@ vars=(-e "PATH=$PATH" -e PI_PROVIDER=local -e "PI_LOCAL_MODEL=$model")
 while IFS= read -r v; do [ -n "$v" ] && vars+=(-e "$v"); done < <(env | grep -E '^PI_' | grep -vE '^PI_(PROVIDER|LOCAL_MODEL)=' || true)
 stamp=$(date +%Y%m%d-%H%M%S) log=results/$stamp.log
 mkdir -p results
-tmux new-session -d -s "pi-$stamp" -c "$PWD" "${vars[@]}" "./pi.py$(printf ' %q' "$@") 2>&1 | tee -a $log; exec bash"
+tmux new-session -d -s "pi-$stamp" -c "$PWD" "${vars[@]}" "./pi.py$(printf ' %q' "$@") 2>&1 | tee -a $log"
 echo "started pi.py with $model in tmux session pi-$stamp, logging to agent/$log; attach: tmux attach -t pi-$stamp"
