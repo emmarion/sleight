@@ -974,7 +974,12 @@ class OpenAI(OpenAICompat):
 class Local(OpenAICompat):
     base = os.environ.get("PI_LOCAL_URL", "http://localhost:8080/v1").rstrip("/")
     key_env = "PI_LOCAL_API_KEY"
-    _model = None
+
+    def model(self):
+        served = _fetch(self.base + "/models", self.auth()).get("data") or []
+        if served and not any(m.get("id") == MODEL for m in served):
+            sys.exit(f"the server at {self.base} serves {', '.join(m.get('id', '?') for m in served)}, not {MODEL}")
+        return next((m for m in served if m.get("id") == MODEL), {})
 
     def auth(self):
         key = os.environ.get(self.key_env)
