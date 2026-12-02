@@ -17,3 +17,5 @@
     (sortdown xs ys1 us1 rel1 n len1 nfit a2 perm1 n (le-refl n) h1 (suffix-none ys1 n len1)))
   (let ((erased ds) (erased cp) (erased a4) (erased c2)) (from-u62 ys us2 rel2 a3))
   (values ys ds (coerce a3 c2) cp (MkSortedPerm _ _ xs ys (sorted-of-suffix ys n mf len2 sf mf1) perm)))
+
+(qed (MkHeapsort (level-of heapsort-fast) heapsort-fast))

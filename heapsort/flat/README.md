@@ -24,4 +24,4 @@ dune exec bin/main.exe -- --warnings-as-errors std/nat.sl std/list.sl std/macro.
   them, and the loops, whose levels come later, may call any of them.
   Lemmas these functions call precede `(def-lvl Inv)`.
 - `loops.sl`: `sift` and `sift-to`, `heapify` and `sortdown`.
-- `sort.sl`: `heapsort-fast`, which `perf.sl` calls.
+- `sort.sl`: `heapsort-fast`, which `perf.sl` calls, and the `qed` that proves `spec.sl`'s goal with it.
