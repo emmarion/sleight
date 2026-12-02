@@ -1,7 +1,9 @@
 # heapsort-fast solutions
 
-Heap sorts certified against `agent/tasks/heapsort-fast/spec.sl`, written by
-agents on the heapsort-fast task. Each directory's `files.txt` lists its files
+Heap sorts written by agents on the heapsort-fast task before it had a goal:
+they have no `qed` proving `agent/tasks/heapsort-fast/spec.sl`'s goal, and
+slc warns on them, so they do not pass the task's `check`.
+`heapsort/flat/` does. Each directory's `files.txt` lists its files
 in order. Each sorts `perf.sl`'s 2^20 pseudo-random integers below 2^30, once,
 and prints the time and what the sort allocates. `heapsort/bench/` times them
 against the other heap sorts in `heapsort/`.
