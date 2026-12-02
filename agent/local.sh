@@ -1,8 +1,10 @@
 #!/bin/bash
 set -eu
 URL=${PI_LOCAL_URL:-http://localhost:8080/v1}
+wait=
+[ "${1:-}" = --wait ] && { wait=1; shift; }
 [ $# -ge 1 ] || {
-    echo "usage: $0 PI-ARGS...   start pi.py PI-ARGS (paths relative to agent/) in a tmux session, with the model that the server at \$PI_LOCAL_URL [$URL] serves, such as agent/llm.sh's, passing on PI_* variables" >&2
+    echo "usage: $0 [--wait] PI-ARGS...   start pi.py PI-ARGS (paths relative to agent/) in a tmux session, with the model that the server at \$PI_LOCAL_URL [$URL] serves, such as agent/llm.sh's, passing on PI_* variables; --wait returns once the session ends" >&2
     exit 2
 }
 cd "$(dirname "$0")"
@@ -15,3 +17,7 @@ stamp=$(date +%Y%m%d-%H%M%S) log=results/$stamp.log
 mkdir -p results
 tmux new-session -d -s "pi-$stamp" -c "$PWD" "${vars[@]}" "./pi.py$(printf ' %q' "$@") 2>&1 | tee -a $log"
 echo "started pi.py with $model in tmux session pi-$stamp, logging to agent/$log; attach: tmux attach -t pi-$stamp"
+if [ -n "$wait" ]; then
+    while tmux has-session -t "pi-$stamp" 2>/dev/null; do sleep 5; done
+    tail -n 1 "$log"
+fi
