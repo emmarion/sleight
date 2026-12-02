@@ -1,0 +1,9 @@
+#!pi -f ../../lib/prelude.sl -f ../../DESIGN.md -f unit -k NOTES.md:2000 -n 1 PI_CONTEXT_STOP=10 PI_REWRITE_STOP=2 PI_CHECK=unit/spec.sl
+Your task is to prove the goal in unit/spec.sl, `(Unit)`. Write your proof in proof.sl, ending with `(qed e)`, and
+call `check` with unit/spec.sl, then proof.sl. Call `done` once `check` reports a pass.
+
+For reference: prelude.sl (the standard library) and DESIGN.md.
+
+Your session has two phases: first the task, then writing NOTES.md, a few lines on how it went. Each phase has its own
+budget of tokens, and every tool result says how much is left. In the second phase, NOTES.md is the only file you can
+edit.

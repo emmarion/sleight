@@ -906,7 +906,7 @@ class OpenAICompat:
         return "finish_reason: content_filter" if reply["choices"][0].get("finish_reason") == "content_filter" else None
 
     def window(self):
-        return self.limit("max_context_length") or self.model().get("max_model_len")
+        return self.limit("max_context_length") or self.model().get("max_model_len") or self.model().get("context_length")
 
     def send(self, messages):
         body = {
@@ -982,7 +982,8 @@ class Local(OpenAICompat):
 
     def parse(self, reply):
         msg, text, calls = super().parse(reply)
-        return dict({k: v for k, v in msg.items() if v is not None}, role="assistant", content=text or ""), text, calls
+        msg = {("reasoning_content" if k == "reasoning" else k): v for k, v in msg.items() if v is not None}
+        return dict(msg, role="assistant", content=text or ""), text, calls
 
 
 ADAPTERS = {"anthropic": Anthropic, "openai": OpenAI, "neuralwatt": OpenAICompat, "local": Local}
