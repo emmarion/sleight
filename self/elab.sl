@@ -2421,7 +2421,7 @@
     ((Nil _) (match many ress _ ((Nil _) env) ((Cons _ _ _) (env-error env "expected fewer values")))))
   (let-match many ress (Cons _ r rrest) ((Nil _) (env-error env "expected more values")))
   (let ((many (Env) at-site) (many (Maybe $ Syn) raw) (many (List $ Pair (Spot) $ Maybe $ Syn) more)) $ next-site env sites)
-  (let ((many env2)) $ env-back env $ check-result-place (settle-res (check-sg at-site (sg-inst ids $ entry-sg e) r raw) r) e ids r)
+  (let ((many env2)) $ env-back env $ check-result-place (check-sg at-site (sg-inst ids $ entry-sg e) r raw) e ids r)
   (let ((many env3) (many r2)) $ result-var env2 (head-slot-named tele) r)
   (tail $ check-results rest env3 rrest (Cons _ (res-term r2) ids) more))
 
@@ -2439,12 +2439,17 @@
     ((Nil _) whole))
   (match many (and (is-special env v $ SpExpr $ ExValues) $ nat-eqb (list-length _ entries) n) _ ((BTrue) (written-sites entries)) ((BFalse) whole)))
 
+(def-fns _ $ (many settle-results : (subterm many (List $ Res) ress) (many (Env) env) (many (List $ Pair (Spot) $ Maybe $ Syn) sites) -> (many (Env) r))
+  (let-match many ress (Cons _ r rest) ((Nil _) env))
+  (let ((many at-site) (many _) (many more)) $ next-site env sites)
+  (tail $ settle-results rest (env-back env $ settle-res at-site r) more))
+
 (def-fns _ $ (many check-results-count : (many (Env) env) (many (List $ Syn) body) (many (List $ Entry) tele) (many (List $ Res) ress) (many (List $ Term) ids) -> (many (Env) r))
   (let ((many n)) $ list-length _ tele)
   (let ((many m)) $ list-length _ ress)
-  (match many (nat-cmp n m) _
-    ((CEq _ _ _) (check-results tele env ress ids $ result-sites env body n))
-    (else (count-error env " values" n m))))
+  (let-match many (nat-cmp n m) (CEq _ _ _) (else (count-error env " values" n m)))
+  (let ((many sites)) $ result-sites env body n)
+  (settle-results ress (check-results tele env ress ids sites) sites))
 
 ; prove-subterm (section 18): the first, canonicalized, is a strict subtree of the second through constructor
 ; applications only.
