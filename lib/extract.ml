@@ -81,7 +81,7 @@ type cx = {
   out : Buffer.t;
   fills : string list ref;
   actions : Buffer.t;
-  shows : (term * string * string ref) list ref;
+  shows : (term * string * int * string ref) list ref;
   words : Buffer.t;
   narrows : ((int list * int list) * string) list ref;
   temps : int ref;
@@ -571,14 +571,51 @@ let literal_show cx ty =
 
 let hole = "(Ffi_core.Leaf \"_\")"
 
-let rec show cx env ty =
+exception Refined
+
+let var_count t = fold_vars (fun _ n t -> match t with Var _ -> n + 1 | _ -> n) 0 0 t
+let is_type env x = equal (Env.type_of env x) Prelude.type_term
+let show_key cx hs ty = map_vars (fun _ t -> match t with Var x when not (IntMap.mem x cx.env.entries) -> Var (-1) | t -> t) 0 (abstract hs ty)
+let known cx key = Option.map (fun (_, name, _, _) -> name) (List.find_opt (fun (k, _, _, _) -> equal k key) !(cx.shows))
+let applied name printers = if printers = [] then name else Printf.sprintf "(%s)" (String.concat " " (name :: printers))
+
+let rec show cx env holes stack ty =
   let ty = Env.canon env ty in
-  let key = map_vars (fun _ t -> match t with Var x when not (IntMap.mem x cx.env.entries) -> Var (-1) | t -> t) 0 ty in
-  match List.find_opt (fun (k, _, _) -> equal k key) !(cx.shows) with
-  | Some (_, name, _) -> name
+  match ty with
+  | Var h when Option.join (List.assoc_opt h holes) <> None -> Option.get (List.assoc h holes)
+  | _ ->
+  let hs = List.rev (fold_vars (fun _ acc t -> match t with Var x when List.mem_assoc x holes && not (List.mem x acc) -> x :: acc | _ -> acc) 0 [] ty) in
+  let call name = applied name (List.filter_map (fun h -> List.assoc h holes) hs) in
+  let key = show_key cx hs ty and n = var_count ty in
+  match known cx key with
+  | Some name -> call name
   | None ->
+      let grown = match key with App (Var t, _) -> List.exists (function App (Var t', _), m -> t = t' && m < n | _ -> false) stack | _ -> false in
+      match if grown then general cx env holes stack ty else None with
+      | Some e -> e
+      | None -> call (generate cx env hs key n stack ty)
+
+and general cx env holes stack ty =
+  match ty with
+  | App ((Var t as head), args) -> (
+      match Env.type_of env t with
+      | TyCtor ps -> (
+          let saved = !(cx.shows) in
+          let env', fids = Elab.open_tele env ps in
+          let pattern = App (head, List.map (fun x -> Var x) fids) in
+          let key = show_key cx fids pattern in
+          match match known cx key with Some name -> name | None -> generate cx env' fids key (var_count pattern) stack pattern with
+          | exception Refined -> cx.shows := saved; None
+          | name -> Some (applied name (List.concat (List.map2 (fun x a -> if is_type env' x then [ show cx env holes stack a ] else []) fids args))))
+      | _ -> None)
+  | _ -> None
+
+and generate cx env hs key n stack ty =
+      let params = List.filter (is_type env) hs in
+      let holes = List.map (fun h -> (h, Option.map (Printf.sprintf "p%d") (find_index (( = ) h) params))) hs in
+      let stack = (key, n) :: stack in
       let name = Printf.sprintf "show_%d" (List.length !(cx.shows)) and body = ref "" in
-      cx.shows := (key, name, body) :: !(cx.shows);
+      cx.shows := (key, name, List.length params, body) :: !(cx.shows);
       let named tid = try Elab.listed_ctors env Reader.nowhere tid with Env.Error _ -> [] in
       let adt_of tid = match named tid with (_, ct) :: _ -> List.find_opt (fun a -> a == ct.V.adt) cx.adts | [] -> None in
       (* one arm: the constructor's name over its fields, an erased one printing as `_` and taking no binder
@@ -586,10 +623,15 @@ let rec show cx env ty =
          interpreter rather than being decided again. *)
       let branch tid a c =
         match Elab.listed_entry (named tid) c with None -> None | Some cid ->
-        try
+        match
           let tele, ret = Elab.ctor_type env Reader.nowhere cid in
           let env', fids = Elab.open_tele env tele in
-          let env' = Env.merge_opens (Env.unify_force (Env.forcing env') (instantiate (List.rev_map (fun x -> Var x) fids) ret) ty) in
+          (tele, fids, Env.merge_opens (Env.unify_force (Env.forcing env') (instantiate (List.rev_map (fun x -> Var x) fids) ret) ty))
+        with
+        | exception (Env.Contradiction _ | Env.Error _ | Not_found) -> None
+        | _, _, env' when List.exists (fun h -> not (equal (Env.canon env' (Var h)) (Var h))) hs -> raise Refined
+        | tele, fids, env' ->
+        try
           let rec args i acc = function
             | [] -> []
             | ((_ : entry), x) :: rest when (Env.entry env' x).mult = Erased -> Printf.sprintf "(fun () -> %s)" hole :: args i ("\"_\"" :: acc) rest
@@ -605,7 +647,7 @@ let rec show cx env ty =
                             "!" ^ name
                         | Hypothetical -> "(to_any ())"), i)
                   | None -> (Printf.sprintf "f%d" i, i + 1) in
-                Printf.sprintf "(fun () -> %s %s)" (show cx env' (Env.type_of env' x)) word :: args i (word :: acc) rest
+                Printf.sprintf "(fun () -> %s %s)" (show cx env' holes stack (Env.type_of env' x)) word :: args i (word :: acc) rest
           in
           let text = Printf.sprintf "(Ffi_core.Node (%s, [ %s ]))" (quote c.V.cname) (concat "; " (args 0 [] (List.combine tele fids))) in
           ignore a;
@@ -685,8 +727,8 @@ let item cx = function
             match kind with
             | Program.Main -> Printf.sprintf "run_main %s" e
             | Program -> Printf.sprintf "exit (run_program %s)" e
-            | Thunk t -> Printf.sprintf "print_final (Ffi_core.render (%s ((of_any %s : unit -> Obj.t) ())))" (show cx cx.env t) e
-            | Plain -> Printf.sprintf "print_final (Ffi_core.render (%s %s))" (show cx cx.env ty) e)
+            | Thunk t -> Printf.sprintf "print_final (Ffi_core.render (%s ((of_any %s : unit -> Obj.t) ())))" (show cx cx.env [] [] t) e
+            | Plain -> Printf.sprintf "print_final (Ffi_core.render (%s %s))" (show cx cx.env [] [] ty) e)
       in
       Buffer.add_string cx.actions (Printf.sprintf "let () = source := %s; %s\n" (quote path) text)
   | Env.Native (i, v, a) ->
@@ -697,7 +739,7 @@ let emit env items =
   let cx = collect env items in
   List.iter (item cx) items;
   let driver = if Program.prelude_opt env "Exit" = None then "let print_final = print_endline" else driver cx in
-  let shows = List.rev_map (fun (_, name, body) -> Printf.sprintf "%s (v : Obj.t) : Ffi_core.shown = %s" name !body) !(cx.shows) in
+  let shows = List.rev_map (fun (_, name, n, body) -> Printf.sprintf "%s %s(v : Obj.t) : Ffi_core.shown = %s" name (String.concat "" (List.init n (Printf.sprintf "(p%d : Obj.t -> Ffi_core.shown) "))) !body) !(cx.shows) in
   let types = types cx in
   concat "\n"
     [ "[@@@warning \"-a\"]";

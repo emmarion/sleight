@@ -2236,7 +2236,7 @@
 (def-adts $ (NativeRun : -> Type)
   enum
   (many NativeEval : -> (NativeRun))
-  (many NativeCompiled : (many (Maybe $ String) inline) -> (NativeRun)))
+  (many NativeCompiled : (many (Bool) templates) (many (Maybe $ String) inline) -> (NativeRun)))
 
 (def-adts $ (Macros : -> Type)
   enum
@@ -3592,7 +3592,7 @@
 (def-fns _ $ (many ty-entry : (many (String) name) (many (Term) t) -> (many (Entry) e))
   (MkEntry (Some _ $ NSrc name) (BFalse) (Erased) (SgTy t) (None _) (None _)))
 
-(let ((many empty-env)) (MkEnv _ (store-empty Block) scope-empty (MEmpty _) _ _ (Zero) empty-table (TrustHere) (Nil _) (MkLitTable (nm-empty _) (nm-empty _)) (Nil _) (None _) (MkEnclosing (None _) (Nil _) (None _) (BFalse)) (Nil _) (Nil _) tracking-empty (Nil _) (MkLoc "" (MkSpot 0 0)) scope-empty unique-empty (Nil _) (MkMacros 0 0 (Nil _) (Nil _) 1000000000 (BFalse) (MkGoals (GoalUnrequired) (None _) (Many) (TErr "no goal") "" $ None _) (MkTrail (MEmpty _) held-none) $ NativeCompiled $ None _)))
+(let ((many empty-env)) (MkEnv _ (store-empty Block) scope-empty (MEmpty _) _ _ (Zero) empty-table (TrustHere) (Nil _) (MkLitTable (nm-empty _) (nm-empty _)) (Nil _) (None _) (MkEnclosing (None _) (Nil _) (None _) (BFalse)) (Nil _) (Nil _) tracking-empty (Nil _) (MkLoc "" (MkSpot 0 0)) scope-empty unique-empty (Nil _) (MkMacros 0 0 (Nil _) (Nil _) 1000000000 (BFalse) (MkGoals (GoalUnrequired) (None _) (Many) (TErr "no goal") "" $ None _) (MkTrail (MEmpty _) held-none) $ NativeCompiled (BTrue) $ None _)))
 
 (def-fns _ $ (many bind-builtin : (many (Env) env) (many (String) name) (many (Term) ty) (many (Maybe $ Term) rule) -> (many (Env) r))
   (let ((many env2) (many _)) $ bind-token env (Some _ $ NSrc name) (None _) (BFalse) (Erased) ty rule delegate-id)

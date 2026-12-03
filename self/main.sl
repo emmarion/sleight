@@ -128,7 +128,7 @@
   (let ((many fuel)) $ flag-value flags "--eval-fuel")
   (let ((many inline)) $ flag-value flags "--inline")
   (let ((many base-env)) (env-set-goals (env-set-sources (env-set-help (env-place-at (make-builtins) null-id $ TVar null-id) help) sources) $ MkGoals gm (None _) (Many) (TErr "no goal") "" $ None _))
-  (let ((many builtins)) $ env-set-native (env-set-fn-same (match many fuel (((Env) _)) ((Some _ f) (env-set-fuel base-env $ parse-nat f)) ((None _) base-env)) $ has-flag flags "--fn-same") $ match many (has-flag flags "--no-native") _ ((BTrue) (NativeEval)) ((BFalse) (NativeCompiled inline)))
+  (let ((many builtins)) $ env-set-native (env-set-fn-same (match many fuel (((Env) _)) ((Some _ f) (env-set-fuel base-env $ parse-nat f)) ((None _) base-env)) $ has-flag flags "--fn-same") $ match many (has-flag flags "--no-native") _ ((BTrue) (NativeEval)) ((BFalse) (NativeCompiled (not $ has-flag flags "--no-templates") inline)))
   (let ((unique ew)) (MkElabWorld _ $ place-at _ w))
   (let ((many files)) $ srcs-files srcs)
   (let ((unique ew1) (many env0)) $ run-files ew (not $ has-flag flags "--no-shape-note") files (env-set-warn-unused (env-set-externs (match many prelude (((Env) _)) ((BTrue) builtins) ((BFalse) (env-set-prelude builtins $ env-scope builtins))) $ BTrue) $ has-flag flags "--warn-unused") prelude)

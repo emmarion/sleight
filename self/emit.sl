@@ -767,18 +767,21 @@
   (let ((many body)) $ match many fields (((Rope) _)) ((Nil _) (RStr $ str-cat "Ffi_core." $ ctor-name ctor)) ((Cons _ _ _) (rcat3 (RStr $ str-cat3 "(Ffi_core." (ctor-name ctor) " (") (commas fields) $ RStr "))")))
   (Cons _ (MkArm (ctor-index ctor) fields body) $ notail $ ffi-arms rest))
 
-(def-fns _ $ (many ffi-view : (many (String) label) (many (String) tname) (many (Env) env) (many (Decls) d) -> (many (Rope) r))
-  (match many (prelude-adt env tname) _
-    ((None _) (REmpty))
-    ((Some _ adt)
-      (rcat5 (RStr "~") (RStr label) (RStr ":(fun v -> ") (dispatch-rope d 0 adt (all-live adt) (RStr "v") (ffi-arms $ adt-ctors adt) $ None _) $ RStr ") "))))
+(def-fns _ $ (many ffi-extra-of : (many (String) name) -> (many (String) label) (many (String) tname) (many (String) rest))
+  (let-match many (str-eqb name "flatten") (BFalse) ((BTrue) (values "rope" "Rope" "~slice:of_any ~z:of_any ~str:to_any ")))
+  (let-match many (str-eqb name "list-to-array") (BFalse) ((BTrue) (values "list" "List" "")))
+  (match many (str-eqb name "array-new") (((String) _) ((String) _) ((String) _)) ((BTrue) (values "" "" "~blank:(to_any ()) ")) ((BFalse) (values "" "" ""))))
+
+(def-fns _ $ (many ffi-view-adt : (many (String) name) (many (Env) env) -> (many (Maybe $ Adt) r))
+  (let ((many _) (many tname) (many _)) $ ffi-extra-of name)
+  (match many (str-is-empty tname) _ ((BTrue) (None _)) ((BFalse) (prelude-adt env tname))))
 
 (def-fns _ $ (many ffi-extra : (many (String) name) (many (Env) env) (many (Decls) d) -> (many (Rope) r))
-  (let-match many (str-eqb name "flatten") (BFalse)
-    ((BTrue) (rcat (ffi-view "rope" "Rope" env d) $ RStr "~slice:of_any ~z:of_any ~str:to_any ")))
-  (let-match many (str-eqb name "list-to-array") (BFalse)
-    ((BTrue) (ffi-view "list" "List" env d)))
-  (match many (str-eqb name "array-new") _ ((BTrue) (RStr "~blank:(to_any ()) ")) ((BFalse) (REmpty))))
+  (let ((many label) (many _) (many rest)) $ ffi-extra-of name)
+  (match many (ffi-view-adt name env) _
+    ((None _) (RStr rest))
+    ((Some _ adt)
+      (rcat5 (RStr "~") (RStr label) (RStr ":(fun v -> ") (dispatch-rope d 0 adt (all-live adt) (RStr "v") (ffi-arms $ adt-ctors adt) $ None _) $ RStr $ str-cat ") " rest))))
 
 (def-fns _ $ (many objs : (subterm many (List $ Rope) ps) -> (many (List $ Rope) r))
   (match many ps _
@@ -1115,14 +1118,15 @@
         ((Some _ im)
           (let-match many im (MkImpl se _))
           (let-match many se (MkSomeExtern _ e))
-          (match many (find-template (decl-templates d) "fn" (ext-name _ e) 0) _
-            ((Some _ ps) (decl-call-template d fid ps $ outcomes-of (ext-name _ e) ps))
-            ((None _) d)))))
+          (let-match many (find-template (decl-templates d) "fn" (ext-name _ e) 0) (None _)
+            ((Some _ ps) (decl-call-template d fid ps $ outcomes-of (ext-name _ e) ps)))
+          (let-match many (ffi-view-adt (ext-name _ e) env) (Some _ adt) ((None _) d))
+          (collect-match adt (all-live adt) d))))
     (tail $ collect-group _ _ rest env d1))
 
   ((many collect-block : (erased (Hist Block) a) (subterm many (Block (Ref Block a)) b) (many (Env) env) (many (Decls) d) -> (many (Decls) r))
     (let-match many b (BGroup _ _ _ g _)
-      ((BTag _ c _) (collect-cell c d))
+      ((BTag _ c _) (collect-ctor c d))
       ((BCtorFn _ c) (collect-ctor c d))
       ((BMat _ adt) (collect-adt adt d))
       ((BExt _ p) (match many p _ ((PHandle x _ m _) (handle-decl d x m)) ((PRaw _ r) (syn-handle-decl d r)) (else d)))
@@ -1301,7 +1305,7 @@
       ((Some _ j) (values (SrcAt j) reached i))
       ((None _) (match many (heap-role _ blk) _
         ((RoleData) (values (SrcAt i) reached (Succ i)))
-        ((RoleImm n) (values (SrcImm n) reached (Succ i)))
+        ((RoleImm n) (values (SrcImm n) reached i))
         ((RoleDef) (values (SrcAt i) (refs-mark _ (block-refs _ blk) reached) (Succ i)))))))
   (let ((many (IdMap $ Named) heads2)) $ match many (block-head _ blk env) _ ((HDyn) heads) (else h (idmap-set _ pos (NmKnown (addr-rope _ at2) h) heads)))
   (tail $ heap-index _ hp rest next env texts2 (idmap-set _ pos src index) marked heads2))
@@ -1335,6 +1339,8 @@
   (let-match many (merged-at (ref-pos Block _ at2) i index) (None _)
     ((Some _ j) (tail $ heap-emit _ hp rest i env d index reached heads kinds nk kinds-r allocs texts (heap-alias seen name (nat-rope j) aliases) defs fills stores)))
   (let ((many role)) $ heap-role _ blk)
+  (let-match many (match many role (((Bool) _)) ((RoleImm _) (BTrue)) (else (BFalse))) (BFalse)
+    ((BTrue) (tail $ heap-emit _ hp rest i env d index reached heads kinds nk kinds-r allocs texts aliases (match many seen (((Rope) _)) ((BTrue) (rcat defs $ block-let _ at2 _ blk env heads d)) ((BFalse) defs)) fills stores)))
   (let ((many (HeapKind) kind) (many (Rope) stored))
     (match many blk _
       ((BTag _ c fields)
@@ -1356,11 +1362,10 @@
           ((NMiss _ _ _ _) (values (nm-set _ e nk kinds) (Succ nk) (rcat kinds-r $ RStr $ str-cat3 "(fun () -> " e "); ") (nat-rope $ nat-add nk 4) texts))))))
   (let ((many (Rope) aliases3) (many (Rope) defs3) (many (List $ Rope) fills3))
     (match many role _
-      ((RoleData) (values (heap-alias seen name ir aliases) defs fills))
-      ((RoleImm _) (values aliases (match many seen (((Rope) _)) ((BTrue) (rcat defs $ block-let _ at2 _ blk env heads d)) ((BFalse) defs)) fills))
       ((RoleDef)
         (let ((many (List $ Rope) copied)) $ match many blk _ ((BGroup _ _ _ _ _) fills) (else (Cons _ (rcat4 (RStr "heap.(") ir (RStr ") <- ") name) fills)))
-        (values aliases (rcat defs $ block-let _ at2 _ blk env heads d) copied))))
+        (values aliases (rcat defs $ block-let _ at2 _ blk env heads d) copied))
+      (else (values (heap-alias seen name ir aliases) defs fills))))
   (tail $ heap-emit _ hp rest (Succ i) env d index reached heads kinds2 nk2 kinds-r3 (rcat3 allocs token $ RStr " ") texts3 aliases3 defs3 fills3 stored))
 
 ; ---- The driver (lib/driver_core.ml): its operations on the prelude's values, each a direct build or match
@@ -1413,16 +1418,28 @@
 
 (def-adts $ (ShowMemo : -> Type)
   enum
-  (many MkShowMemo : (many (Nat) fresh) (many (Nat) count) (many (List $ Pair (Term) $ String) known) (many (List $ Rope) defs) (many (Decls) decls) -> (ShowMemo)))
+  (many MkShowMemo : (many (Nat) fresh) (many (Nat) count) (many (List $ Pair (Term) $ String) known) (many (List $ Rope) defs) (many (Decls) decls) (many (Bool) refined) -> (ShowMemo)))
 
-(def-fns _ $ (many memo-match : (many (ShowMemo) memo) (many (Adt) adt) -> (many (ShowMemo) r))
-  (match many memo _ ((MkShowMemo fresh count known defs d) (MkShowMemo fresh count known defs $ collect-match adt (all-live adt) d))))
+(def-fns _ $ (many memo-set-decls : (many (ShowMemo) memo) (many (Decls) d) -> (many (ShowMemo) r))
+  (match many memo _ ((MkShowMemo fresh count known defs _ rf) (MkShowMemo fresh count known defs d rf))))
 
 (def-fns _ $ (many memo-decls : (many (ShowMemo) memo) -> (many (Decls) d))
-  (match many memo _ ((MkShowMemo _ _ _ _ d) d)))
+  (match many memo _ ((MkShowMemo _ _ _ _ d _) d)))
+
+(def-fns _ $ (many memo-match : (many (ShowMemo) memo) (many (Adt) adt) -> (many (ShowMemo) r))
+  (memo-set-decls memo $ collect-match adt (all-live adt) $ memo-decls memo))
 
 (def-fns _ $ (many memo-decl-const : (many (ShowMemo) memo) (many (Nat) y) -> (many (ShowMemo) r))
-  (match many memo _ ((MkShowMemo fresh count known defs d) (MkShowMemo fresh count known defs $ decl-const d y))))
+  (memo-set-decls memo $ decl-const (memo-decls memo) y))
+
+(def-fns _ $ (many memo-refined : (many (ShowMemo) memo) -> (many (Bool) r))
+  (match many memo _ ((MkShowMemo _ _ _ _ _ rf) rf)))
+
+(def-fns _ $ (many memo-refine : (many (ShowMemo) memo) -> (many (ShowMemo) r))
+  (match many memo _ ((MkShowMemo fresh count known defs d _) (MkShowMemo fresh count known defs d $ BTrue))))
+
+(def-fns _ $ (many memo-take-defs : (many (ShowMemo) memo) -> (many (ShowMemo) r) (many (List $ Rope) defs))
+  (match many memo _ ((MkShowMemo fresh count known defs d rf) (values (MkShowMemo fresh count known (Nil _) d rf) defs))))
 
 (def-fns _ $ (many memo-find : (subterm many (List $ Pair (Term) $ String) known) (many (Env) env) (many (Term) ty) -> (many (Maybe $ String) r))
   (let-match many known (Cons _ p rest) ((Nil _) (None _)))
@@ -1458,15 +1475,116 @@
 
 (let ((many show-hole)) "(Ffi_core.Leaf \"_\")")
 
+(def-fns _ $ (many hole-of : (subterm many (List $ Pair (Nat) $ Maybe $ String) holes) (many (Nat) x) -> (many (Maybe $ Maybe $ String) r))
+  (let-match many holes (Cons _ p rest) ((Nil _) (None _)))
+  (let-match many p (MkPair _ _ h pr))
+  (match many (nat-eqb h x) _ ((BTrue) (Some _ pr)) ((BFalse) (tail $ hole-of rest x))))
+
+(def-fns _ $ (many hole-printer : (many (List $ Pair (Nat) $ Maybe $ String) holes) (many (Term) ty) -> (many (Maybe $ String) r))
+  (let-match many ty (TVar x) (else (None _)))
+  (match many (hole-of holes x) _ ((Some _ pr) pr) ((None _) (None _))))
+
+(def-fns _ $ (many holes-in : (many (List $ Pair (Nat) $ Maybe $ String) holes) (subterm many (List $ Nat) xs) (many (List $ Nat) acc) -> (many (List $ Nat) hs))
+  (let-match many xs (Cons _ x rest) ((Nil _) (list-rev _ acc)))
+  (match many (and (is-some _ $ hole-of holes x) $ not $ list-mem-bin acc x) _
+    ((BTrue) (tail $ holes-in holes rest $ Cons _ x acc))
+    ((BFalse) (tail $ holes-in holes rest acc))))
+
+(def-fns _ $ (many hole-printers : (many (List $ Pair (Nat) $ Maybe $ String) holes) (subterm many (List $ Nat) hs) -> (many (List $ String) r))
+  (let-match many hs (Cons _ h rest) ((Nil _) (Nil _)))
+  (let ((many more)) $ notail $ hole-printers holes rest)
+  (match many (hole-printer holes $ TVar h) _ ((Some _ p) (Cons _ p more)) ((None _) more)))
+
+(def-fns _ $ (many is-type-var : (many (Env) env) (many (Nat) x) -> (many (Bool) r))
+  (term-eq (canon-env env $ type-of env x) type-term))
+
+(def-fns _ $ (many hole-params : (many (Env) env) (subterm many (List $ Nat) hs) (many (Nat) i) -> (many (List $ Pair (Nat) $ Maybe $ String) r) (many (Nat) n))
+  (let-match many hs (Cons _ h rest) ((Nil _) (values (Nil _) i)))
+  (let ((many (Maybe $ String) p) (many (Nat) i2)) $ match many (is-type-var env h) _ ((BTrue) (values (Some _ $ str-cat "p" $ nat-str i) (Succ i))) ((BFalse) (values (None _) i)))
+  (let ((many more) (many n)) $ notail $ hole-params env rest i2)
+  (values (Cons _ (MkPair _ _ h p) more) n))
+
+(def-fns _ $ (many param-decls : (subterm many (Nat) n) -> (many (String) r))
+  (match many n _ ((Zero) "") ((Succ k) (str-cat (notail $ param-decls k) $ str-cat3 "(p" (nat-str k) " : Obj.t -> Ffi_core.shown) "))))
+
+(def-fns _ $ (many applied : (many (String) name) (many (List $ String) ps) -> (many (String) r))
+  (match many ps _ ((Nil _) name) ((Cons _ _ _) (str-cat3 "(" (join-strs (Cons _ name ps) " ") ")"))))
+
+(def-fns _ $ (many hole-moved : (many (Env) env) (subterm many (List $ Nat) hs) -> (many (Bool) r))
+  (let-match many hs (Cons _ h rest) ((Nil _) (BFalse)))
+  (or (not $ term-eq (canon-env env $ TVar h) $ TVar h) $ tail $ hole-moved env rest))
+
+(def-fns _ $ (many same-head : (many (Term) a) (many (Term) b) -> (many (Bool) r))
+  (let-match many a (TApp ha _) (else (BFalse)))
+  (let-match many b (TApp hb _) (else (BFalse)))
+  (let-match many ha (TVar x) (else (BFalse)))
+  (let-match many hb (TVar y) (else (BFalse)))
+  (nat-eqb x y))
+
+(def-fns _ $ (many grown : (subterm many (List $ Pair (Term) (Nat)) stack) (many (Term) key) (many (Nat) n) -> (many (Bool) r))
+  (let-match many stack (Cons _ p rest) ((Nil _) (BFalse)))
+  (let-match many p (MkPair _ _ k m))
+  (match many (and (same-head k key) $ nat-lt m n) _ ((BTrue) (BTrue)) ((BFalse) (tail $ grown rest key n))))
+
+(def-fns _ $ (many var-count : (many (Term) t) -> (many (Nat) n))
+  (list-length _ $ term-vars t $ Nil _))
+
+(def-fns _ $ (many show-key : (many (ShowMemo) memo) (many (List $ Nat) hs) (many (Term) ty) -> (many (Term) key))
+  (match many memo _ ((MkShowMemo fresh _ _ _ _ _) (mapv (abstract hs ty) (OpWild fresh) 0))))
+
+(def-fns _ $ (many memo-lookup : (many (ShowMemo) memo) (many (Env) env) (many (Term) key) -> (many (Maybe $ String) r))
+  (match many memo _ ((MkShowMemo _ _ known _ _ _) (memo-find known env key))))
+
 (def-fns _
-  ((many show-type : (subterm many (Nat) fuel) (many (Env) env) (many (Term) ty0) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (String) name))
+  ((many show-type : (subterm many (Nat) fuel) (many (Env) env) (many (List $ Pair (Nat) $ Maybe $ String) holes) (many (List $ Pair (Term) (Nat)) stack) (many (Term) ty0) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (String) name))
     (let-match many fuel (Succ k) ((Zero) (values memo "show_any")))
+    (let-match many (memo-refined memo) (BFalse) ((BTrue) (values memo "show_any")))
     (let ((many ty)) $ canon-env env ty0)
-    (let-match many memo (MkShowMemo fresh count known defs ds))
-    (let ((many key)) $ mapv ty (OpWild fresh) 0)
-    (let-match many (memo-find known env key) (None _) ((Some _ name) (values memo name)))
+    (let-match many (hole-printer holes ty) (None _) ((Some _ p) (values memo p)))
+    (let ((many hs)) $ holes-in holes (term-vars ty $ Nil _) (Nil _))
+    (let ((many printers)) $ hole-printers holes hs)
+    (let ((many key)) $ show-key memo hs ty)
+    (let-match many (memo-lookup memo env key) (None _) ((Some _ name) (values memo $ applied name printers)))
+    (let ((many n)) $ var-count ty)
+    (let ((many memo2) (many general)) $ match many (grown stack key n) (((ShowMemo) _) ((Maybe $ String) _))
+      ((BTrue) (notail $ show-general k env holes stack ty memo))
+      ((BFalse) (values memo $ None _)))
+    (let-match many general (None _) ((Some _ e) (values memo2 e)))
+    (let ((many memo3) (many name)) $ notail $ show-generate k env hs key n stack ty memo2)
+    (values memo3 $ applied name printers))
+
+  ((many show-general : (subterm many (Nat) fuel) (many (Env) env) (many (List $ Pair (Nat) $ Maybe $ String) holes) (many (List $ Pair (Term) (Nat)) stack) (many (Term) ty) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (Maybe $ String) r))
+    (let-match many fuel (Succ k) ((Zero) (values memo $ None _)))
+    (let-match many ty (TApp h args) (else (values memo $ None _)))
+    (let-match many h (TVar t) (else (values memo $ None _)))
+    (let-match many (canon-env env $ type-of env t) (TTyCtor ps) (else (values memo $ None _)))
+    (let ((many env2) (many fids) (erased _)) $ open-tele ps env (None _) (None _) (None _) (Nil _) $ BFalse)
+    (let ((many pattern)) $ TApp h $ list-rev _ $ tvars-rev fids $ Nil _)
+    (let ((many key)) $ show-key memo fids pattern)
+    (let ((many (ShowMemo) memo1) (many (String) name)) $ match many (memo-lookup memo env key) _
+      ((Some _ name) (values memo name))
+      ((None _) (notail $ show-generate k env2 fids key (var-count pattern) stack pattern memo)))
+    (let-match many (memo-refined memo1) (BFalse) ((BTrue) (values memo $ None _)))
+    (let ((many memo2) (many printers)) $ notail $ show-args k env holes stack env2 fids args memo1)
+    (values memo2 $ Some _ $ applied name printers))
+
+  ((many show-args : (subterm many (Nat) fuel) (many (Env) env) (many (List $ Pair (Nat) $ Maybe $ String) holes) (many (List $ Pair (Term) (Nat)) stack) (many (Env) envh) (many (List $ Nat) fids) (many (List $ Term) args) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (List $ String) r))
+    (let-match many fuel (Succ k) ((Zero) (values memo $ Nil _)))
+    (let-match many fids (Cons _ x rest) ((Nil _) (values memo $ Nil _)))
+    (let-match many args (Cons _ a more) ((Nil _) (values memo $ Nil _)))
+    (let ((many (ShowMemo) memo1) (many (Maybe $ String) p)) $ match many (is-type-var envh x) _
+      ((BTrue) (let ((many m1) (many e)) $ notail $ show-type k env holes stack a memo) (values m1 $ Some _ e))
+      ((BFalse) (values memo $ None _)))
+    (let ((many memo2) (many ps)) $ notail $ show-args k env holes stack envh rest more memo1)
+    (values memo2 $ match many p (((List $ String) _)) ((Some _ e) (Cons _ e ps)) ((None _) ps)))
+
+  ((many show-generate : (subterm many (Nat) fuel) (many (Env) env) (many (List $ Nat) hs) (many (Term) key) (many (Nat) n) (many (List $ Pair (Term) (Nat)) stack0) (many (Term) ty) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (String) name))
+    (let-match many fuel (Succ k) ((Zero) (values memo "show_any")))
+    (let-match many memo (MkShowMemo fresh count known defs ds rf))
+    (let ((many holes) (many np)) $ hole-params env hs 0)
+    (let ((many stack)) $ Cons _ (MkPair _ _ key n) stack0)
     (let ((many name)) $ str-cat "show_" $ nat-str count)
-    (let ((many memo1)) $ MkShowMemo fresh (Succ count) (Cons _ (MkPair _ _ key name) known) defs ds)
+    (let ((many memo1)) $ MkShowMemo fresh (Succ count) (Cons _ (MkPair _ _ key name) known) defs ds rf)
     (let ((many (ShowMemo) memo2) (many (Rope) body))
       (match many (lit-show env ty) (((ShowMemo) _) ((Rope) r0))
         ((Some _ text) (values memo1 $ rwrap "(Ffi_core.Leaf " text ")"))
@@ -1485,18 +1603,18 @@
               ((BFalse) (match many (lone-ctor adt) (((List $ Ctor) _))
                           ((None _) (Nil _))
                           ((Some _ c) (Cons _ c $ Nil _))))))
-          (let ((many memo3) (many arms)) $ notail $ show-arms k env ty usable (memo-match memo1 adt) $ adt-tagged adt)
+          (let ((many memo3) (many arms)) $ notail $ show-arms k env holes hs stack ty usable (memo-match memo1 adt) $ adt-tagged adt)
           (match many arms (((ShowMemo) _) ((Rope) r2))
             ((Nil _) (values memo3 $ RStr show-hole))
             ((Cons _ _ _)
               (values memo3 $ dispatch-rope (memo-decls memo3) 0 adt (all-live adt) (RStr "v") arms $ Some _ $ RStr show-hole))))))
     (match many memo2 _
-      ((MkShowMemo fresh2 count2 known2 defs2 ds2)
-        (values (MkShowMemo fresh2 count2 known2 (Cons _ (rcat4 (RStr name) (RStr " (v : Obj.t) : Ffi_core.shown = ") body $ REmpty) defs2) ds2) name))))
+      ((MkShowMemo fresh2 count2 known2 defs2 ds2 rf2)
+        (values (MkShowMemo fresh2 count2 known2 (Cons _ (rcat4 (RStr name) (RStr $ str-cat " " $ param-decls np) (RStr "(v : Obj.t) : Ffi_core.shown = ") body) defs2) ds2 rf2) name))))
 
   ; One arm per non-phantom constructor whose return type the instance does not refute, the opened objects
   ; merged as entering a branch does, its fields shown only then, as the reference's exception skips them.
-  ((many show-arms : (subterm many (Nat) fuel) (many (Env) env) (many (Term) ty) (many (List $ Ctor) ctors) (many (ShowMemo) memo) (many (Bool) tagged) -> (many (ShowMemo) memo2) (many (List $ Arm) arms))
+  ((many show-arms : (subterm many (Nat) fuel) (many (Env) env) (many (List $ Pair (Nat) $ Maybe $ String) holes) (many (List $ Nat) hs) (many (List $ Pair (Term) (Nat)) stack) (many (Term) ty) (many (List $ Ctor) ctors) (many (ShowMemo) memo) (many (Bool) tagged) -> (many (ShowMemo) memo2) (many (List $ Arm) arms))
     (let-match many fuel (Succ k) ((Zero) (values memo $ Nil _)))
     (let-match many ctors (Cons _ c rest) ((Nil _) (values memo $ Nil _)))
     (let-match many c (MkCtor cname cid index arity _ _ _ _))
@@ -1506,33 +1624,33 @@
       (match many (merge-all $ unify-force (Forcing envb) (instantiate (tvars-rev fids $ Nil _) ret) ty) _
         ((UOk e2) (values e2 $ BTrue))
         ((UContra _) (values envb $ BFalse))))
+    (let ((many memo1)) $ match many (and live $ hole-moved envb2 hs) (((ShowMemo) _)) ((BTrue) (memo-refine memo)) ((BFalse) memo))
     (let ((many (ShowMemo) memo2) (many (List $ Rope) shown))
       (match many live _
-        ((BTrue) (notail $ show-block-fields k envb2 ctele fids memo 0 $ Nil _))
-        ((BFalse) (values memo $ Nil _))))
+        ((BTrue) (notail $ show-block-fields k envb2 holes stack ctele fids memo1 0 $ Nil _))
+        ((BFalse) (values memo1 $ Nil _))))
     ; Ffi_core.render is the one definition the interpreter, an extracted program and this
     ; output share, so `$` is not decided again here (section 45)
     (let ((many (Rope) text))
       (rcat4 (RStr "(Ffi_core.Node (") (quoted cname) (rwrap ", [ " (rjoin shown "; ") " ]))") $ REmpty))
-    (let ((many memo3) (many more)) $ notail $ show-arms k env ty rest memo2 tagged)
+    (let ((many memo3) (many more)) $ notail $ show-arms k env holes hs stack ty rest memo2 tagged)
     (values memo3 $ match many live (((List $ Arm) _)) ((BTrue) (Cons _ (MkArm index (field-names arity 0) text) more)) ((BFalse) more)))
 
-  ((many show-block-fields : (subterm many (Nat) fuel) (many (Env) env) (many (List $ Entry) tele) (many (List $ Nat) fids) (many (ShowMemo) memo) (many (Nat) i) (many (List $ Rope) words) -> (many (ShowMemo) memo2) (many (List $ Rope) shown))
+  ((many show-block-fields : (subterm many (Nat) fuel) (many (Env) env) (many (List $ Pair (Nat) $ Maybe $ String) holes) (many (List $ Pair (Term) (Nat)) stack) (many (List $ Entry) tele) (many (List $ Nat) fids) (many (ShowMemo) memo) (many (Nat) i) (many (List $ Rope) words) -> (many (ShowMemo) memo2) (many (List $ Rope) shown))
     (let-match many fuel (Succ k) ((Zero) (values memo $ Nil _)))
     (let-match many fids (Cons _ x rest) ((Nil _) (values memo $ Nil _)))
     (let ((many (Maybe $ Term) place) (many (List $ Entry) trest)) $ match many tele _ ((Nil _) (values (None _) $ Nil _)) ((Cons _ e er) (values (entry-place e) er)))
     (match many (entry-mult-of env x) (((ShowMemo) _) ((List $ Rope) rs))
       ((Erased)
-        (let ((many memo3) (many more)) $ notail $ show-block-fields k env trest rest memo i $ Cons _ (RStr "(to_any ())") words)
+        (let ((many memo3) (many more)) $ notail $ show-block-fields k env holes stack trest rest memo i $ Cons _ (RStr "(to_any ())") words)
         (values memo3 $ Cons _ (RStr "(fun () -> Ffi_core.Leaf \"_\")") more))
       (else
-        (let ((many memo2) (many name)) $ notail $ show-type k env (type-of env x) memo)
+        (let ((many memo2) (many name)) $ notail $ show-type k env holes stack (type-of env x) memo)
         (let ((many fw) (many i2) (many memo2b)) $ block-word env place i words memo2)
-        (let ((many memo3) (many more)) $ notail $ show-block-fields k env trest rest memo2b i2 $ Cons _ fw words)
+        (let ((many memo3) (many more)) $ notail $ show-block-fields k env holes stack trest rest memo2b i2 $ Cons _ fw words)
         (values memo3 $ Cons _ (rcat5 (RStr "(fun () -> ") (RStr name) (RStr " ") fw $ RStr ")") more)))))
 
-(def-fns _ $ (many show-defs : (many (ShowMemo) memo) -> (many (Rope) r))
-  (let-match many memo (MkShowMemo _ _ _ defs _))
+(def-fns _ $ (many show-defs : (many (List $ Rope) defs) -> (many (Rope) r))
   (match many defs _
     ((Nil _) (REmpty))
     ((Cons _ _ _) (rcat3 (RStr "let rec ") (rjoin (list-rev _ defs) "\nand ") $ RStr "\n"))))
@@ -1543,32 +1661,37 @@
   (let-match many b (BCtorFn _ _) (else (None $ String)))
   (Some _ "_"))
 
-(def-fns _ $ (many final-rope : (many (Env) env) (erased (Hist Block) hs) (many (Store Block hs) hp) (many (Ref Block hs) v) (many (Term) ty) (many (Maybe $ Adt) native) (many (Nat) idx) (many (Decls) d) -> (many (Decls) d2) (many (Rope) r))
+(def-fns _ $ (many show-final : (many (Env) env) (many (Term) ty) (many (Rope) arg) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (Rope) r))
+  (let ((many memo1) (many name)) $ show-type show-fuel env (Nil _) (Nil _) ty memo)
+  (let ((many memo2) (many defs)) $ memo-take-defs memo1)
+  (values memo2 $ rcat5 (show-defs defs) (RStr "let () = print_final (Ffi_core.render (") (RStr name) arg $ RStr ")\n"))
+
+(def-fns _ $ (many final-rope : (many (Env) env) (erased (Hist Block) hs) (many (Store Block hs) hp) (many (Ref Block hs) v) (many (Term) ty) (many (Maybe $ Adt) native) (many (Nat) idx) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (Rope) r))
   (let ((many vr)) $ addr-rope _ v)
   (let-match many native (None _)
     ((Some _ adt)
-      (let ((many d1)) $ collect-match adt (all-live adt) d)
-      (values d1 $ rcat4 (rcat3 (RStr "let () = if Sys.argv.(1) = \"") (RStr $ nat-str idx) $ RStr "\" then let v = (of_any ") vr (RStr " : unit -> Obj.t) () in ") $ rcat (dispatch-rope d1 0 adt (all-live adt) (RStr "v") (ctor-arms d1 (adt-ctors adt) $ AkIndex) $ None _) $ RStr "\n")))
-  (match many (classify-final env ty) _
-    ((FMain) (values d $ rcat3 (RStr "let () = driver.run_main world ") vr $ RStr "\n"))
-    ((FProgram) (values d $ rcat3 (RStr "let () = exit (driver.run_program world ") vr $ RStr ")\n"))
-    ((FThunk t)
-      (let ((many memo) (many name)) $ show-type show-fuel env t $ MkShowMemo (env-fresh-bound env) 0 (Nil _) (Nil _) d)
-      (values (memo-decls memo) $ rcat5 (show-defs memo) (RStr "let () = print_final (Ffi_core.render (") (RStr name) (rcat3 (RStr " ((of_any ") vr $ RStr " : unit -> Obj.t) ())))") $ RStr "\n"))
-    ((FPlain)
-      (let-match many (named-final _ hp v) (None _)
-        ((Some _ text) (values d $ rcat3 (RStr "let () = print_final ") (quoted text) $ RStr "\n")))
-      (let ((many memo) (many name)) $ show-type show-fuel env ty $ MkShowMemo (env-fresh-bound env) 0 (Nil _) (Nil _) d)
-      (values (memo-decls memo) $ rcat5 (show-defs memo) (RStr "let () = print_final (Ffi_core.render (") (RStr name) (rcat3 (RStr " ") vr $ RStr "))") $ RStr "\n"))))
+      (let ((many d1)) $ collect-match adt (all-live adt) $ memo-decls memo)
+      (values (memo-set-decls memo d1) $ rcat4 (rcat3 (RStr "let () = if Sys.argv.(1) = \"") (RStr $ nat-str idx) $ RStr "\" then let v = (of_any ") vr (RStr " : unit -> Obj.t) () in ") $ rcat (dispatch-rope d1 0 adt (all-live adt) (RStr "v") (ctor-arms d1 (adt-ctors adt) $ AkIndex) $ None _) $ RStr "\n")))
+  (let-match many (classify-final env ty) (FPlain)
+    ((FMain) (values memo $ rcat3 (RStr "let () = driver.run_main world ") vr $ RStr "\n"))
+    ((FProgram) (values memo $ rcat3 (RStr "let () = exit (driver.run_program world ") vr $ RStr ")\n"))
+    ((FThunk t) (show-final env t (rcat3 (RStr " ((of_any ") vr $ RStr " : unit -> Obj.t) ()))") memo)))
+  (let-match many (named-final _ hp v) (None _)
+    ((Some _ text) (values memo $ rcat3 (RStr "let () = print_final ") (quoted text) $ RStr "\n")))
+  (show-final env ty (rcat3 (RStr " ") vr $ RStr ")") memo))
 
-(def-fns _ $ (many emit-finals : (erased (Hist Block) hs) (many (Store Block hs) hp) (subterm many (List $ Pair (Ref Block hs) $ Term) fs) (many (Env) env) (many (List $ Adt) natives) (many (Nat) idx) (many (Decls) d) -> (many (Decls) d2) (many (Rope) r))
+(def-fns _ $ (many emit-finals : (erased (Hist Block) hs) (many (Store Block hs) hp) (subterm many (List $ Pair (Ref Block hs) $ Term) fs) (many (Env) env) (many (List $ Adt) natives) (many (Nat) idx) (many (ShowMemo) memo) -> (many (ShowMemo) memo2) (many (Rope) r))
   (let-match many fs (Cons _ p rest)
-    ((Nil _) (values d $ REmpty)))
+    ((Nil _) (values memo $ REmpty)))
   (let-match many p (MkPair _ _ v ty))
   (let ((many native) (many nrest)) $ match many natives (((Maybe $ Adt) _) ((List $ Adt) _)) ((Cons _ a more) (values (Some _ a) more)) ((Nil _) (values (None _) $ Nil _)))
-  (let ((many d1) (many r1)) $ final-rope env _ hp v ty native idx d)
-  (let ((many d2) (many r2)) $ notail $ emit-finals _ hp rest env nrest (Succ idx) d1)
-  (values d2 $ rcat r1 r2))
+  (let ((many memo1) (many r1)) $ final-rope env _ hp v ty native idx memo)
+  (let ((many memo2) (many r2)) $ notail $ emit-finals _ hp rest env nrest (Succ idx) memo1)
+  (values memo2 $ rcat r1 r2))
+
+(def-fns _ $ (many finals-decls : (erased (Hist Block) hs) (many (Store Block hs) hp) (many (List $ Pair (Ref Block hs) $ Term) fs) (many (Env) env) (many (List $ Adt) natives) (many (Decls) d) -> (many (Decls) d2) (many (Rope) r))
+  (let ((many memo) (many r)) $ emit-finals _ hp fs env natives (Zero) $ MkShowMemo (env-fresh-bound env) 0 (Nil _) (Nil _) d $ BFalse)
+  (values (memo-decls memo) r))
 
 ; The prelude's types the driver and any printer may name, declared whether or not the program reaches them.
 (def-fns _ $ (many collect-prelude : (subterm many (List $ String) names) (many (Env) env) (many (Decls) d) -> (many (Decls) r))
@@ -1586,7 +1709,7 @@
   (let ((erased hs) (many hp) (many en) (many fi)) $ env-store env)
   (let ((many d0)) $ collect-prelude (Cons _ "Array" $ Cons _ "Nat" $ Cons _ "String" $ Cons _ "Program" $ Cons _ "Request" $ Cons _ "Stopwatch" $ Cons _ "Maybe" $ Cons _ "Result" $ Cons _ "List" $ Cons _ "Pair" $ Cons _ "EntryKind" $ Cons _ "Change" $ Cons _ "Unit" $ Cons _ "Usage" $ Cons _ "Exited" $ Cons _ "ExecJob" $ Cons _ "ExecResults" $ Nil _) env $ MkDecls (Nil _) (Nil _) (match many templates (((List $ Template) _)) ((BTrue) (parse-templates $ split-on extern-templates #\newline)) ((BFalse) (Nil _))) (Nil _))
   (let-match many hp (MkStore _ _ bound lb _))
-  (let ((many d0b) (many _)) $ emit-finals _ hp (list-rev _ fi) env natives (Zero) d0)
+  (let ((many d0b) (many _)) $ finals-decls _ hp (list-rev _ fi) env natives d0)
   (let ((many d0c) (many cids)) $ decl-take-consts d0b)
   (let ((many roots)) $ settled-refs _ en cids $ roots-of-finals _ fi env en (Nil _))
   (let ((many acc2) (many reached) (many d2))
@@ -1597,7 +1720,7 @@
   (let ((many index) (many marked) (many heads)) $ heap-index _ hp order 0 env (nm-empty _) (MEmpty _) (refs-mark _ reached $ MEmpty _) $ MEmpty _)
   (let ((many kinds) (many allocs) (many texts) (many aliases) (many defs) (many fills) (many stores))
     $ heap-emit _ hp order 0 env d2 index marked heads (nm-empty _) 0 (REmpty) (REmpty) (REmpty) (REmpty) (REmpty) (Nil _) (REmpty))
-  (let ((many d3) (many finals)) $ emit-finals _ hp (list-rev _ fi) env natives (Zero) d2)
+  (let ((many d3) (many finals)) $ finals-decls _ hp (list-rev _ fi) env natives d2)
   (rcat5 (RStr runtime-header) (decls-rope d3) (driver-rope d3 env reads writes bytes with-env with-exec)
     (rcat5 (rcat5 (RStr "let heap : Obj.t array = Ffi_core.heap_alloc [| ") kinds (RStr "|] ") (quoted $ rope-str texts) $ rcat3 (RStr " \"") allocs $ RStr "\"\n") aliases defs (fill-chunks fills 0 0 $ REmpty)
       $ rcat3 (RStr "let () = Ffi_core.heap_fill heap \"") stores $ RStr "\"\n")
