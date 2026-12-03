@@ -33,7 +33,11 @@ is a design decision. Remove an entry when it is fixed.
       level excludes a cycle (`store-write` stores a body over the whole
       current history, and `CCellWrite` writes `BTag` blocks). On one,
       the report is an error block, with the limits of the third group
-      below.
+      below. Two further sites, read from the code at `c45f4227` and
+      not reproduced, still seem to turn `list-refs` running out of
+      fuel into an empty list: `raw-construct` (`self/eval.sl`) builds
+      an empty `RList`, and `env-expand` (`self/elab-main.sl`) answers
+      a macro's expansion with no forms.
     - *A block of the wrong shape, or a missing argument.* `rope-walk`
       returns `REmpty` on a block that is neither `BTag` nor a
       string/char `BExt`. `list-refs` and `ctor-fields` return `Nil`
