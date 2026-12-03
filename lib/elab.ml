@@ -1409,7 +1409,7 @@ and elab_form ?sink ~final demand cc expect_tele env expect raw =
               let code = if pos = Erased then V.CErased else match tag with Some (w, _) -> V.CConst w | None -> if newtype_of env ctor <> None then List.hd codes else V.CApp (hcode, codes, V.Ctor) in
               let place = match tag with Some (_, s) -> Some s | None -> term_place env (App (h.term, List.rev acc)) in
               (env, [ { term = App (h.term, List.rev acc); ty = instantiate acc ret; erasure = pos; place } ], code)
-          | Cell (c, slots) -> elab_cell_invoke ~frames ?tele:expect_tele env expect l (callee pos) h hcode c slots args
+          | Cell (c, slots) -> elab_cell_invoke ~demand ~frames ?tele:expect_tele env expect l (callee pos) h hcode c slots args
           | UniqueFn (lv, params, rets) -> elab_call ~unique:true ?sink ~demand ~frames cc env ?tele:expect_tele expect l (loc head) (callee pos) h hcode lv params rets args
           | Fn (lv, params, rets) -> elab_call ?sink ~demand ~frames cc env ?tele:expect_tele expect l (loc head) (callee pos) h hcode lv params rets args
           | ty -> error l "%s : %s is not applicable" (qshow env h.term) (qshow env ty) in
@@ -1645,17 +1645,21 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       let place = if shared then None else r.place in
       (placed env x place, [ { (res_of env x) with place } ], if pos = Erased then V.CErased else V.CLet ([input_id], input, wrap ((if shared then V.CCellCopy (ct, code, writes) else V.CCellWrite (ct, code, writes)))))
   | Sp.CellMatch, _ -> elab_cell_match ~demand tele env expect l args
-  | Sp.At, [ m; List (_, head :: args) ] ->
+  | Sp.At, [ m; (List (_, _ :: _) as call) ] ->
       let m = mult_or env l m in
+      let hpos = if m = Erased then Erased else pos in
+      let env, call, frame = expand_one (!settle_head hpos) env call in
+      Env.with_frame frame @@ fun () ->
+      let head, args = match call with List (_, head :: args) -> (head, args) | _ -> error l "%s" (help env (Sp.misuse Sp.At)) in
       let env, args, splices = spliced_framed env (unframed args) in
       let frames, args = List.split args in
       Env.with_splices l splices @@ fun () ->
-      let env, h, hcode = elab_head env (if m = Erased then Erased else pos) l head in
+      let env, h, hcode = elab_head env hpos l head in
       let hty = canon env h.ty in
       let desc = describe env pos head h.term hty in
       let taken want = if m <> want then error_in env l "the head %s : %s is taken at %s here; write %s" (qshow env h.term) (qshow env hty) (tick (speller env (mult_name want))) (tick (Printf.sprintf "(%s %s (...))" (speller env (Sp.name Sp.At)) (speller env (mult_name want)))) in
       let env,rs,code = match hty with
-       | Cell (c, slots) -> taken pos; elab_cell_invoke ~full:true ?tele ~frames env expect l desc h hcode c slots args
+       | Cell (c, slots) -> elab_cell_invoke ~taken ~demand ?tele ~frames env expect l desc h hcode c slots args
        | UniqueFn (lv, params, rets) -> taken Unique; elab_call ~unique:true ~assert_at:true ?sink ~demand ~frames V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
        | Fn (lv, params, rets) -> taken Erased; elab_call ~assert_at:true ?sink ~demand ~frames V.Plain env ?tele expect l (loc head) desc h hcode lv params rets args
        | _ -> error_in env l "`at` wraps a `Cell` invocation or a call, and %s : %s is neither" (qshow env h.term) (qshow env h.ty) in
@@ -2019,10 +2023,12 @@ and cell_items env pos l ~stores (what, il, c, params) slots items =
     (env, r.term :: ss, (i, Option.is_some imm, V.CVar x) :: ws, (x, code) :: bs)) (env, [], [], []) (List.mapi (fun i s -> i,s) slots) marked in
   (env, List.rev slots, List.rev writes, fun body -> List.fold_left (fun b (x,c) -> V.CLet ([x], c, b)) body bindings)
 
-and elab_cell_invoke ?(full = false) ?(frames = []) ?tele env expect l callee h hcode ctor slots args =
-  let pos = pos_of expect in
+and elab_cell_invoke ?taken ?(demand = Fixed) ?(frames = []) ?tele env expect l callee h hcode ctor slots args =
   let c = match canon env ctor with Var c -> c | _ -> error_in env l "`Cell` constructor is not a variable" in
-  let ct, params, ret = cell_shape env l pos c in
+  let ct, params, ret = cell_shape env l (pos_of expect) c in
+  let pos = demanded env demand (pos_of expect) ret in
+  Option.iter (fun taken -> taken pos) taken;
+  let full = taken <> None in
   (* the cell is taken at the position's multiplicity: read and copied at `many` where it stores, consumed at
      `unique` (section 37) *)
   let shared = pos = Many in
