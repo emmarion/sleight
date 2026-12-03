@@ -63,10 +63,11 @@ let checkable_lines report src toks =
        if not (Z.equal line !cur) then begin
          cur := line;
          let indent = Z.to_int col - 1 in
-         let bol = off - indent in
-         if String.exists (( = ) '\t') (String.sub src bol (off - bol)) then
-           report { at = l; note = false; msg = "indentation uses a tab, not spaces only" };
-         out := { pos = l; indent; nesting = !depth } :: !out
+         let lead = String.sub src (off - indent) indent in
+         if String.for_all (fun c -> c = ' ' || c = '\t' || c = '\r') lead then begin
+           if String.exists (( = ) '\t') lead then report { at = l; note = false; msg = "indentation uses a tab, not spaces only" };
+           out := { pos = l; indent; nesting = !depth } :: !out
+         end
        end;
        match tok with
        | LParen -> incr depth

@@ -1426,7 +1426,9 @@
   (match many (list-mem-bin (env-objects env) x) _ ((BTrue) 1) ((BFalse) 3)))
 
 (def-fns _ $ (many held-needs-many : (many (Env) env) (many (Nat) tid) (many (Nat) mid) -> (many (Env) r))
-  (match many (readable env mid) (((Env) _)) ((BTrue) env) ((BFalse) (env-error env $ str-cat3 (say env "the `Matchable` for ") (qshown env tid) " is erased or out of scope, so a non-erased match cannot take a value of it apart"))))
+  (let-match many (readable env mid) (BFalse) ((BTrue) env))
+  (let ((many env1)) $ match many (and (mult-is-once $ entry-mult-of env mid) $ list-mem-bin (scope-ids $ env-scope env) mid) (((Env) _)) ((BTrue) (use-entry env (Many) mid (BFalse))) ((BFalse) env))
+  (env-error env1 $ str-cat3 (say env1 "the `Matchable` for ") (qshown env1 tid) " is erased or out of scope, so a non-erased match cannot take a value of it apart"))
 
 ; The opened Matchable for a type, at most one (merge-opens): among the objects the index names for it, the
 ; first whose canonical type confirms it.

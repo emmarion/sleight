@@ -68,6 +68,7 @@
   (many TError : (many (Spot) pos) (many (String) msg) -> (Tok))
   (many TPragma : (many (Spot) pos) (many (List $ Syn) words) -> (Tok))
   (many TTab : (many (Spot) pos) -> (Tok))
+  (many TSpanEnd : (many (Spot) pos) -> (Tok))
   (many THalt : (many (Spot) pos) (many (String) msg) -> (Tok))
   (many TFile : (many (String) name) -> (Tok)))
 
@@ -169,6 +170,9 @@
   (let ((many l) (many _)) $ spot-coords p)
   (nat-eqb l line))
 
+(def-fns _ $ (many span-end : (many (Nat) line) (many (Nat) line2) (many (Nat) col2) (many (List $ Tok) acc) -> (many (List $ Tok) r))
+  (match many (nat-eqb line line2) _ ((BTrue) acc) ((BFalse) (Cons _ (TSpanEnd $ MkSpot line2 $ Succ col2) acc))))
+
 (def-fns _ $ (many push-tab : (many (Nat) line) (many (Nat) col) (many (List $ Tok) acc) -> (many (List $ Tok) r))
   (match many (tab-on line acc) _ ((BTrue) acc) ((BFalse) (Cons _ (TTab $ MkSpot line $ Succ col) acc))))
 
@@ -220,19 +224,17 @@
   (match many (str-is-empty f) _ ((BTrue) bad) ((BFalse) (TFile f))))
 
 (def-fns _ $ (many lit-walk : (many (String) s) (erased (Nat) len) (erased (StrLength s len) ls) (erased (Nat) n) (erased (Lt n (Succ len)) le)
-    (many (Nat) i) (subterm many (Nat) left) (erased (Add i left n) sum) (many (Bool) pragma) (many (Nat) line) (many (Nat) col) (many (List $ Tok) acc) ->
-    (many (Bool) stop) (many (Nat) line2) (many (Nat) col2) (many (List $ Tok) acc2))
-  (let-match many left (Succ l1) ((Zero) (values (BFalse) line col acc)))
+    (many (Nat) i) (subterm many (Nat) left) (erased (Add i left n) sum) (many (Bool) pragma) (many (Nat) line) (many (Nat) col) ->
+    (many (Bool) stop) (many (Nat) line2) (many (Nat) col2))
+  (let-match many left (Succ l1) ((Zero) (values (BFalse) line col)))
   (let ((erased lt)) (lt-le-trans i n len (add-lt i l1 n sum) le))
   (let ((many c) (erased _) (erased _) (erased _) (erased _)) (str-get s i len ls lt))
   (let ((erased sum2)) (add-shift i l1 n sum))
   (let-match many (char-eq c #\newline) (Equal _ _ _)
-    ((Unequal _ _ _ _ _)
-      (let ((many acc2)) $ match many (char-eq c #\tab) (((List $ Tok) _)) ((Equal _ _ _) (push-tab line col acc)) ((Unequal _ _ _ _ _) acc))
-      (tail $ lit-walk s len ls n le (Succ i) l1 sum2 pragma line (Succ col) acc2)))
+    ((Unequal _ _ _ _ _) (tail $ lit-walk s len ls n le (Succ i) l1 sum2 pragma line (Succ col))))
   (match many pragma _
-    ((BTrue) (values (BTrue) line col acc))
-    ((BFalse) (tail $ lit-walk s len ls n le (Succ i) l1 sum2 pragma (Succ line) 0 acc))))
+    ((BTrue) (values (BTrue) line col))
+    ((BFalse) (tail $ lit-walk s len ls n le (Succ i) l1 sum2 pragma (Succ line) 0))))
 
 (def-fns _ $ (erased suffix-sub : (erased (String) a) (erased (Char) q) (erased (String) t s) (subterm erased (Append a (SCons q t) s) p) ->
     (erased (Subterm (String) t (String) s) r))
@@ -319,19 +321,19 @@
     (let ((many len) (erased ls)) (str-length s))
     (let-match many (lt-dec count (Succ len)) (Yes _ _ _ _ le) ((No _ _ _ _ _) (unterminated pos acc)))
     (let ((many pragma)) $ match many kind (((Bool) _)) ((SKPragma _ _ _) (BTrue)) (else (BFalse)))
-    (let ((many stop) (many line2) (many col2) (many acc2)) (lit-walk s len ls count le (Zero) count (AddZero count) pragma line col acc))
-    (let-match many stop (BFalse) ((BTrue) (end-toks (THalt pos "a pragma ends with its line") acc2)))
+    (let ((many stop) (many line2) (many col2)) (lit-walk s len ls count le (Zero) count (AddZero count) pragma line col))
+    (let-match many stop (BFalse) ((BTrue) (end-toks (THalt pos "a pragma ends with its line") acc)))
     (let-match many u (ReadOk body _ _)
-      ((ReadBadEscape _ e) (end-toks (bad-escape (MkSpot line2 $ Succ col2) e) acc2))
-      (else (unterminated pos acc2)))
+      ((ReadBadEscape _ e) (end-toks (bad-escape (MkSpot line2 $ Succ col2) e) acc))
+      (else (unterminated pos acc)))
     (let ((many _) (many after) (erased ap) (erased _)) (str-split s count len ls le))
-    (let-match many after (SCons _ rest) ((SNil) (unterminated pos acc2)))
+    (let-match many after (SCons _ rest) ((SNil) (unterminated pos acc)))
     (let ((erased st)) (suffix-sub _ _ _ _ ap))
     (let-match many kind (SKPragma pp ws nm)
-      ((SKLit) (tail $ tokenize (subterm st) rest line2 (Succ col2) $ Cons _ (TItem $ RString pos body) acc2))
-      ((SKName) (tail $ tokenize (subterm st) rest line2 (Succ col2) $ Cons _ (TItem $ RAtom pos $ NSrc body) acc2)))
+      ((SKLit) (tail $ tokenize (subterm st) rest line2 (Succ col2) $ span-end line line2 col2 $ Cons _ (TItem $ RString pos body) acc))
+      ((SKName) (tail $ tokenize (subterm st) rest line2 (Succ col2) $ span-end line line2 col2 $ Cons _ (TItem $ RAtom pos $ NSrc body) acc)))
     (let ((many w)) $ match many nm (((Syn) _)) ((BTrue) (RAtom pos $ NSrc body)) ((BFalse) (RString pos body)))
-    (tail $ pragma-line (subterm st) rest line2 (Succ col2) pp (Cons _ w ws) (None _) (REmpty) (REmpty) acc2)))
+    (tail $ pragma-line (subterm st) rest line2 (Succ col2) pp (Cons _ w ws) (None _) (REmpty) (REmpty) acc)))
 
 ; A frame is an open form: where it opened, whether $ opened it, and its items so far, reversed.
 (def-adts $ (Frame : -> Type)
@@ -509,13 +511,17 @@
     ((TItem r) (ind-mark (raw-pos r) st))
     ((TError p _) (ind-mark p st))
     ((TTab p) (match many st _ ((MkIndentSt l op u ls ts) (MkIndentSt l op u ls $ Cons _ p ts))))
+    ((TSpanEnd p)
+      (let-match many st (MkIndentSt _ op u ls ts))
+      (let ((many l) (many _)) $ spot-coords p)
+      (MkIndentSt l op u ls ts))
     (else st)))
 
 (def-fns _ $ (many ind-fold : (subterm many (List $ Tok) toks) (many (IndentSt) st) -> (many (IndentSt) r))
   (let-match many toks (Cons _ t rest) ((Nil _) st))
   (tail $ ind-fold rest $ ind-tok st t))
 
-; A line is read as tabbed when a tab sits on it before its first token, a literal's included.
+; A line is read as tabbed when a tab sits on it before its first token.
 (def-fns _ $ (many tab-before : (subterm many (List $ Spot) ts) (many (Nat) l) (many (Nat) c) -> (many (List $ Spot) rest) (many (Bool) r))
   (let-match many ts (Cons _ t more) ((Nil _) (values ts (BFalse))))
   (let ((many tl) (many tc)) $ spot-coords t)

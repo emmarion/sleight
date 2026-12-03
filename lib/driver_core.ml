@@ -330,7 +330,7 @@ let make ?str_of_host ?str_to_slice ?nat_to_z ?nat_of_z o =
     | GetArgs -> list of_string w.args
     | GetEnv name -> (match w.env (to_string name) with Some v -> o.some (of_string v) | None -> o.none)
     | GetEnvs -> list (fun (n, v) -> o.pair (of_string n) (of_string v)) (List.sort compare (w.envs ()))
-    | AppendFile (path, s) -> write_to [ Open_append; Open_creat; Open_wronly ] path s
+    | AppendFile (path, s) -> write_to [ Open_append; Open_creat; Open_wronly; Open_binary ] path s
     | ReadRemaining -> of_string (w.read_rest ())
     | ListDir path -> fenced path (fun p -> result (fun () -> list of_string (List.sort compare (Array.to_list (Sys.readdir p)))))
     | GetCwd -> of_string (w.cwd ())
