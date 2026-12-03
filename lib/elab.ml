@@ -2694,14 +2694,12 @@ and elab_def_fns ?(unique = false) spos env l args =
       in
       let fns = List.map2 define fids headers in
       let env = { env with uses = !capture_uses } in
-      let fns = List.filter (fun (x, _) -> not (Hashtbl.mem V.aliases x)) fns in
+      let fns = List.filter (fun (x, _) -> not (Hashtbl.mem V.aliases x) && (entry env x).mult <> Erased) fns in
       if env.run_pos then
         let values = Eval.close env.values fns in
         if fns <> [] then trace := Fns fns :: !trace;
-        (List.fold_left (fun env x -> set_state env x (Settled (IntMap.find (V.resolve x) values))) env fids, Fun.id)
-      else
-        let fns = List.filter (fun (x, _) -> (entry env x).mult <> Erased) fns in
-        (env, if fns = [] then Fun.id else fun rest -> V.CLetRec (fns, rest))
+        (List.fold_left (fun env x -> set_state env x (Settled (if (entry env x).mult = Erased then V.VToken else IntMap.find (V.resolve x) values))) env fids, Fun.id)
+      else (env, if fns = [] then Fun.id else fun rest -> V.CLetRec (fns, rest))
 
 (* Validates the tail/delegate marks in a body (section 19), returning the delegated callee if any. Lets that only
    rename (all a coerce leaves), return exactly what they bind, or bind constants nothing mentions (a nested
