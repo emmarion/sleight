@@ -1,0 +1,17 @@
+; expect: (Cons _ 42 $ Cons _ 42 $ Nil _)
+(def-adts $ (Box : -> Type)
+  enum
+  (many MkBox : (many (Nat) n) -> (Box)))
+(def-fns _ $ (many hide-box : (many (Nat) n) ->
+    (erased (TyCtor -> Type) T)
+    (erased (ValCtor (many (Nat) k) -> (T)) C)
+    (many (Matchable enum T (many C)) m)
+    (many (T) x))
+  (values Box MkBox (matchable-of Box) (MkBox n)))
+(let ((erased T) (erased C) (many m) (many x)) (hide-box 42))
+(open-adt many m)
+(def-fns _ $ (many unbox : (many (T) y) -> (many (Nat) r))
+  (let-match many y (C k))
+  k)
+(let-match many x (C n))
+(Cons (Nat) n $ Cons (Nat) (unbox x) $ Nil (Nat))

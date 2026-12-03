@@ -324,7 +324,11 @@ let rec term_place env = function
   | _ -> None
 let term_res env loc t = { term = t; ty = infer env loc t; erasure = Erased; place = None }
 
-let ctor_of env loc c = match (entry env c).state with Settled (V.VCtorFn ct) -> ct | _ -> error loc "%s is not a run-position constructor" (qname env c)
+let ctor_of env loc c =
+  let listed () = Option.bind (listing env c) (fun (mid, _, cs) -> Option.bind (adt_of env mid) (fun adt -> Option.bind (discriminant (shapes env loc cs) c) (List.nth_opt adt.V.ctors))) in
+  match (entry env c).state with
+  | Settled (V.VCtorFn ct) -> ct
+  | _ -> match (try listed () with Error _ | Refused | Invalid_argument _ -> None) with Some ct -> ct | None -> error loc "%s is not a run-position constructor" (qname env c)
 let settled env v = if env.run_pos then Settled v else Hypothetical
 let ran env mult code = if not env.run_pos then None else Some (if mult = Erased then V.VToken else List.hd (Eval.eval env.values code))
 let ran_state env mult code = Option.fold ~none:Hypothetical ~some:(fun v -> Settled v) (ran env mult code)

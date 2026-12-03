@@ -2171,7 +2171,7 @@
         (match many run _
           ((BTrue)
             (let-match many sctx (Nil _) ((Cons _ _ _) (values ew3 env10b ctx $ SNone _)))
-            (let-match many (ctor-of env10b c3) (Some _ ct) ((None _) (values ew3 env10b ctx $ SNone _)))
+            (let-match many (listed-ctor env10b mid ss c3) (Some _ ct) ((None _) (values ew3 env10b ctx $ SNone _)))
             (let ((many env11)) (notail $ env-run-let fuel callbacks _ env10b many-one source-code (Cons _ saved (Nil _))))
             (let ((many env12)) (env-set-fields env11 saved ct fids mults))
             (let ((many env13)) (match many alias (((Env) _)) ((None _) env12) ((Some _ x) (forward-state env12 x saved $ BTrue))))

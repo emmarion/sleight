@@ -1675,6 +1675,12 @@
 (def-fns _ $ (many match-shape : (many (Env) env) (many (List $ List $ Nat) ctx) (many (Nat) x) (many (Nat) tid) (many (Disc) disc) (many (List $ CShape) ss) -> (many (Shape ctx) r))
   (match many (adt-of env x) _ ((Some _ adt) (ShKnown _ adt)) ((None _) (ShHeld _ (var-code env ctx x) $ mint-adt env tid disc ss (None _) $ match many (type-of env x) (((Bool) _)) ((TMatchable _ nt _ _ _) nt) (else (BFalse))))))
 
+(def-fns _ $ (many listed-ctor : (many (Env) env) (many (Nat) mid) (many (List $ CShape) ss) (many (Nat) c) -> (many (Maybe $ Ctor) r))
+  (let-match many (ctor-of env c) (None _) ((Some _ ct) (Some _ ct)))
+  (let-match many (adt-of env mid) (Some _ adt) ((None _) (None _)))
+  (let-match many (shape-index (non-phantom ss) c 0) (Some _ i) ((None _) (None _)))
+  (match many (list-nth _ (adt-ctors adt) i) _ ((NthHit _ _ _ ct _) (Some _ ct)) ((NthMiss _ _ _ _) (None _))))
+
 (def-fns _ $ (many mint : (many (Env) env) (many (Term) ty) -> (many (Env) r) (many (Res) res))
   (let ((many env2) (many x)) $ bind env (None _) (None _) (BFalse) (Erased) ty (None _) delegate-id)
   (values env2 $ res-of env2 x))
@@ -4806,8 +4812,9 @@
           (let ((many env6a)) $ match many disc (((Env) _)) ((DUnion) (env-error env5b (say env5b "`comptime-match` needs an `enum`, not a `union`"))) ((DEnum) env5b))
           (let ((many env6b) (many mk)) $ marker-checked env6a tid mctors c)
           (match many (mult-is-many mk) (((Env) _)) ((BTrue) env6b) ((BFalse) (env-error env6b $ str-cat3 (say env6b "`comptime-match`: ") (qshown env6b c) " is phantom, so no non-erased value is headed by it"))))))
+    (let ((many (Maybe $ Ctor) cto)) $ match many found _ ((None _) (ctor-of env6 c)) ((Some _ info) (match many info _ ((MkMatchInfo mid _ cs _) (listed-ctor env6 mid (shapes cs env6) c)))))
     (let ((many (Env) env7))
-      (match many (ctor-of env6 c) _
+      (match many cto _
         ((None _) (env-error env6 $ str-cat (qshown env6 c) " is not a run-position constructor"))
         ((Some _ ct)
           (let ((many env6b) (many mi)) $ env-destruct env6 x ct)
@@ -4821,7 +4828,7 @@
     (let ((many env10) (many fids) (many u)) $ open-fields env8 tele (raw-names ordinary) (raw-sites ordinary env8) (Some _ mults) (res-of env8 x) c ret)
     (let-match many u (UOk env11)
       ((UContra msg) (values (match many (env-failed env10) (((Env) _)) ((BTrue) env10) ((BFalse) (env-error env10 $ str-cat3 "internal: the verified value contradicts the facts in force (" (clash-str env10 msg) ")"))) $ SNone _)))
-    (let ((many env12)) (match many (ctor-of env11 c) (((Env) _)) ((None _) env11) ((Some _ ct) (env-set-fields env11 x ct fids mults))))
+    (let ((many env12)) (match many cto (((Env) _)) ((None _) env11) ((Some _ ct) (env-set-fields env11 x ct fids mults))))
     (let ((many env13) (many _)) (pattern-cell-option env12 (BTrue) mode (res-of env12 x) c fids extra cellname))
     (values env13 $ SNone _))
 
