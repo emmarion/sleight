@@ -2603,7 +2603,13 @@ and elab_def_fns ?(unique = false) spos env l args =
         | List (_, List (fl, m :: rest) :: body) -> (
             let mult = written ~noun:" function" env spos fl (if unique then "def-unique" else "def-fns") (mult_or env fl m) in
             let marks, rest = def_marks env fl [ Sp.Absurd; Sp.Extern; Sp.At ] rest in
-            let delegates, rest = match rest with n :: a :: f :: rest when is_special env a Sp.At -> let b = reference env (loc f) f "a function name" in (Some (b, named_of env (loc f) "a function name" b), n :: rest) | _ -> (None, rest) in
+            let env, delegates, rest = match rest with
+              | n :: a :: f :: rest when is_special env a Sp.At ->
+                  let env = admitted env f in
+                  let b = reference env (loc f) f "a function name" in
+                  if (entry env b).mult = Erased && mult <> Erased then error_in env (loc f) "`at` needs a variable declared `many` or `unique`";
+                  (env, Some (b, named_of env (loc f) "a function name" b), n :: rest)
+              | _ -> (env, None, rest) in
             match rest with
             | n :: colon :: sg when is_special env colon Sp.Colon ->
                 let ps, rs = split_arrow env fl sg in
@@ -2661,10 +2667,10 @@ and elab_def_fns ?(unique = false) spos env l args =
         if extern && delegated <> None then error_in env fl "a function marked `extern` cannot have a `delegate` body: its implementation is promised only under its own signature, and a `Delegate` proof would let a `coerce` run it under the callee's; mark the call `tail`";
         (match delegates, delegated with
          | None, None -> ()
-         | None, Some callee -> error_in env fl "%s delegates to %s, so its header must name the callee: write `at` and the callee after the name" (tick (spell_binder name)) (qshow envb callee)
-         | Some (b, f), Some callee ->
-             if not (equal (canon envb callee) (Var f)) then error_in env fl "%s is declared `at` %s but delegates to %s" (tick (spell_binder name)) (qname env f) (qshow envb callee);
-             Hashtbl.replace V.aliases x (V.resolve b)
+         | None, Some callee -> error_in env fl "%s delegates to %s, so its header must name the callee: write `at` and the callee after the name" (tick (spell_binder name)) (qshow envb (Var callee))
+         | Some (_, f), Some callee ->
+             if not (equal (canon envb (Var callee)) (Var f)) then error_in env fl "%s is declared `at` %s but delegates to %s" (tick (spell_binder name)) (qname env f) (qshow envb (Var callee));
+             Hashtbl.replace V.aliases x (V.resolve callee)
          | Some (_, f), None -> error_in env fl "%s is declared `at` %s but its body is not a `delegate` call" (tick (spell_binder name)) (qname env f));
         (* an at-function's body erases to nothing and is never run through the proof; what remains is the
            dummy a first-class call without the proof reaches (section 39) *)
@@ -2716,7 +2722,7 @@ and check_marks env l pids code =
           match ok with
           | [ V.CApp (V.CVar f, args, _) ] ->
               if vars_of args <> pids then error_in env l "a `delegate` call must pass the function's non-erased parameters straight through";
-              Some (Var f)
+              Some f
           | _ -> error_in env l "`delegate` needs exactly one call to a named function" )
 
 and declares_trusted env l sp = if not env.externs then error_in env l "only the prelude may write %s; a program that declares its own runs with `--no-prelude`" (tick (speller env (Sp.name sp)))

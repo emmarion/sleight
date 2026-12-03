@@ -2316,7 +2316,8 @@
         ((None _) (values env0n (None _)))
         ((Some _ fraw)
           (let ((many env0v) (many db)) $ var-of-raw (env-at env0n $ raw-pos fraw) fraw "a function name")
-          (let ((many env0f) (many df)) $ named-of env0v db "a function name")
+          (let ((many env0w)) $ refuse-when env0v (and (mult-is-many mult) $ not $ mult-is-many $ entry-mult-of env0v db) "`at` needs a variable declared `many` or `unique`")
+          (let ((many env0f) (many df)) $ named-of env0w db "a function name")
           (values (env-back env0n env0f) (Some _ $ MkPair _ _ db df)))))
     (let-match many items3 (Cons _ colon sg) ((Nil _) (values ew (bad0) (HStop _) (Nil _) (BStop _))))
     (let ((many env1)) $ match many (is-mark env0d colon $ MkColon) (((Env) _)) ((BTrue) env0d) ((BFalse) (bad0)))
@@ -2380,9 +2381,9 @@
   ((many define-fn : (unique (ElabWorld) ew) (subterm many (Nat) fuel) (subterm erased (Nat) callbacks) (subterm erased hop-8 is _) (subterm many (Nat) sugar) (subterm erased (Syn) f) (many (Header f) h) (many (Env) env) (many (List $ List $ Nat) ctx) (many (List $ Nat) gall) (many (Nat) x) (many (Nat) lvl) (many (Bool) top) -> (unique (ElabWorld) ewr at ew)
       (many (Env) r) (many (Func gall ctx) fn))
     (let-match many h (MkHeader _ hpos name mult uq isabs isext isat dpair impl params rets sig-ids body pb))
-    (let ((many dbind) (many delegates)) $ match many dpair (((Maybe $ Nat) _) ((Maybe $ Nat) _))
-      ((None _) (values (None _) (None _)))
-      ((Some _ dp) (let-match many dp (MkPair _ _ dpb dpc)) (values (Some _ dpb) (Some _ dpc))))
+    (let ((many delegates)) $ match many dpair (((Maybe $ Nat) _))
+      ((None _) (None _))
+      ((Some _ dp) (let-match many dp (MkPair _ _ _ dpc)) (Some _ dpc)))
     (let ((many env0)) $ match many uq (((Env) _)) ((BTrue) (set-entry-mult env x $ Erased)) ((BFalse) env))
     (let ((many body-erased)) $ or (env-usage-erased env) $ or isabs $ not $ mult-is-many mult)
     (let ((many envb0t) (many pids) (erased _)) $ open-tele params (env-set-usage-erased (env-set-run-pos env0 $ BFalse) body-erased) (None _) (None _) (None _) (Nil _) $ BFalse)
@@ -2420,7 +2421,7 @@
             (match many isext (((Env) _))
               ((BTrue) (env-error (env-at env2 hpos) (say env2 "a function marked `extern` cannot have a `delegate` body: its implementation is promised only under its own signature, and a `Delegate` proof would let a `coerce` run it under the callee's; mark the call `tail`")))
               ((BFalse) env2)))
-          (env-set-aliases env2b $ idmap-set _ x (alias-target env2b $ maybe-or _ dbind callee) $ env-aliases env2b))))
+          (env-set-aliases env2b $ idmap-set _ x (alias-target env2b callee) $ env-aliases env2b))))
     ; the delegate annotation names the function the one `delegate` call names (section 41)
     (let ((many (Env) env3d))
       (match many delegates _
@@ -2446,7 +2447,7 @@
       ((BFalse) code2))
     (values ew1 env3e $ match many delegated (((Func gall ctx) _))
       ((None _) (MkFunc _ _ physical (spell-binder name) x rt code3 impl top))
-      ((Some _ callee) (MkAlias _ _ (spell-binder name) x $ var-code env3e (Cons _ gall ctx) $ alias-target env3e $ maybe-or _ dbind callee))))
+      ((Some _ callee) (MkAlias _ _ (spell-binder name) x $ var-code env3e (Cons _ gall ctx) $ alias-target env3e callee))))
 
   ; def-adts (sections 8, 21, 54): type constructors bound first, each as soon as its header is read so a
   ; later header may mention it, then each type's constructors, Matchable and Newtype; every constructor
