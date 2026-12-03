@@ -1967,7 +1967,7 @@
   (let-match many x (MkOpened _ kx nx))
   (match many y _
     ((MkOpened _ ky ny)
-      (and (nat-eqb (open-kind-code kx) $ open-kind-code ky) $ and (nat-lt (open-kind-code kx) 2) $ nats-share nx ny))))
+      (and (nat-eqb (open-kind-code kx) $ open-kind-code ky) $ and (nat-lt (open-kind-code kx) 2) $ terms-share nx ny))))
 
 ; The first of [ys] sharing a name with x; only one older than x, of a smaller id (an object is opened after
 ; the entries it may share with were bound), when [older-only].

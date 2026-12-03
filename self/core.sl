@@ -1828,12 +1828,12 @@
 ; the type constructor first.
 (def-adts $ (Opened : -> Type)
   enum
-  (many MkOpened : (many (Nat) x) (many (OpenKind) kind) (many (List $ Nat) names) -> (Opened)))
+  (many MkOpened : (many (Nat) x) (many (OpenKind) kind) (many (List $ Term) names) -> (Opened)))
 
 (def-fns _ $ (many opened-x : (many (Opened) o) -> (many (Nat) x))
   (match many o _ ((MkOpened x _ _) x)))
 
-(def-fns _ $ (many opened-names : (many (Opened) o) -> (many (List $ Nat) ns))
+(def-fns _ $ (many opened-names : (many (Opened) o) -> (many (List $ Term) ns))
   (match many o _ ((MkOpened _ _ ns) ns)))
 
 ; The opened objects of a table, newest first, indexed by the names they hold, and those [touched] since the
@@ -1843,10 +1843,6 @@
 (def-adts $ (Opens : ((Nat) n) ((Facts n) f) -> Type)
   enum
   (many MkOpens : (erased (Nat) n) (erased (Facts n) f) (many (List $ Opened) list) (many (IdMap $ List $ Nat) index) (many (List $ Nat) touched) -> (Opens n f)))
-
-(def-fns _ $ (many nats-share : (subterm many (List $ Nat) xs) (many (List $ Nat) ys) -> (many (Bool) r))
-  (let-match many xs (Cons _ x rest) ((Nil _) (BFalse)))
-  (match many (list-mem-bin ys x) _ ((BTrue) (BTrue)) ((BFalse) (tail $ nats-share rest ys))))
 
 (def-fns _ $ (many nats-remove : (subterm many (List $ Nat) xs) (many (Nat) x) -> (many (List $ Nat) r))
   (let-match many xs (Cons _ y rest)
@@ -1861,24 +1857,24 @@
 (def-fns _ $ (many index-of : (many (Nat) n) (many (IdMap $ List $ Nat) ix) -> (many (List $ Nat) r))
   (match many (idmap-get _ n ix) _ ((Hit _ _ _ os _) os) ((Miss _ _ _ _) (Nil _))))
 
-(def-fns _ $ (many index-add : (subterm many (List $ Nat) names) (many (Nat) o) (many (IdMap $ List $ Nat) ix) -> (many (IdMap $ List $ Nat) r))
-  (match many names _
-    ((Nil _) ix)
-    ((Cons _ n rest) (tail $ index-add rest o $ idmap-set _ n (Cons _ o $ index-of n ix) ix))))
+(def-fns _ $ (many index-add : (subterm many (List $ Term) names) (many (Nat) o) (many (IdMap $ List $ Nat) ix) -> (many (IdMap $ List $ Nat) r))
+  (let-match many names (Cons _ t rest) ((Nil _) ix))
+  (let-match many t (TVar n) (else (tail $ index-add rest o ix)))
+  (tail $ index-add rest o $ idmap-set _ n (Cons _ o $ index-of n ix) ix))
 
-(def-fns _ $ (many index-drop : (subterm many (List $ Nat) names) (many (Nat) o) (many (IdMap $ List $ Nat) ix) -> (many (IdMap $ List $ Nat) r))
-  (match many names _
-    ((Nil _) ix)
-    ((Cons _ n rest) (tail $ index-drop rest o $ idmap-set _ n (nats-remove (index-of n ix) o) ix))))
+(def-fns _ $ (many index-drop : (subterm many (List $ Term) names) (many (Nat) o) (many (IdMap $ List $ Nat) ix) -> (many (IdMap $ List $ Nat) r))
+  (let-match many names (Cons _ t rest) ((Nil _) ix))
+  (let-match many t (TVar n) (else (tail $ index-drop rest o ix)))
+  (tail $ index-drop rest o $ idmap-set _ n (nats-remove (index-of n ix) o) ix))
 
 ; The object of id x replaced, with the names it held.
-(def-fns _ $ (many opened-swap : (subterm many (List $ Opened) os) (many (Opened) o) -> (many (List $ Opened) r) (many (List $ Nat) old))
+(def-fns _ $ (many opened-swap : (subterm many (List $ Opened) os) (many (Opened) o) -> (many (List $ Opened) r) (many (List $ Term) old))
   (let-match many os (Cons _ p rest) ((Nil _) (values (Nil _) (Nil _))))
   (let-match many (nat-eqb (opened-x p) $ opened-x o) (BFalse) ((BTrue) (values (Cons _ o rest) $ opened-names p)))
   (let ((many r) (many old)) $ notail $ opened-swap rest o)
   (values (Cons _ p r) old))
 
-(def-fns _ $ (many opened-take : (subterm many (List $ Opened) os) (many (Nat) x) -> (many (List $ Opened) r) (many (List $ Nat) names))
+(def-fns _ $ (many opened-take : (subterm many (List $ Opened) os) (many (Nat) x) -> (many (List $ Opened) r) (many (List $ Term) names))
   (let-match many os (Cons _ p rest) ((Nil _) (values (Nil _) (Nil _))))
   (let-match many (nat-eqb (opened-x p) x) (BFalse) ((BTrue) (values rest $ opened-names p)))
   (let ((many r) (many names)) $ notail $ opened-take rest x)
@@ -2048,15 +2044,20 @@
     ((Nil _) (Nil _)))
   (match many mc _ ((MkMCtor _ t) (Cons _ (var-id t) $ notail $ mctor-ids rest))))
 
+(def-fns _ $ (many mctor-terms : (subterm many (List $ MCtor) cs) -> (many (List $ Term) r))
+  (let-match many cs (Cons _ mc rest)
+    ((Nil _) (Nil _)))
+  (match many mc _ ((MkMCtor _ t) (Cons _ t $ notail $ mctor-terms rest))))
+
 ; The kind of an opened object and the type constructor and constructors it names, canonically.
-(def-fns _ $ (many open-names : (erased (Nat) n) (erased (Facts n) f) (erased (Nat) bnd) (many (Table n f bnd) tb) (many (Nat) x) -> (many (OpenKind) k) (many (List $ Nat) names))
+(def-fns _ $ (many open-names : (erased (Nat) n) (erased (Facts n) f) (erased (Nat) bnd) (many (Table n f bnd) tb) (many (Nat) x) -> (many (OpenKind) k) (many (List $ Term) names))
   (let-match many (type-in _ _ bnd tb x) (TApp h args)
-    ((TMatchable _ _ _ t cs) (values (OKMatchable) $ Cons _ (var-id t) $ mctor-ids cs))
+    ((TMatchable _ _ _ t cs) (values (OKMatchable) $ Cons _ t $ mctor-terms cs))
     (else (values (OKNone) $ Nil _)))
   (let-match many h (TVar c) (else (values (OKNone) $ Nil _)))
   (let-match many (and (nat-eqb c atfn-id) $ nat-eqb (list-length _ args) 2) (BTrue) ((BFalse) (values (OKNone) $ Nil _)))
   (let-match many (list-nth _ args 1) (NthHit _ _ _ g _) ((NthMiss _ _ _ _) (values (OKNone) $ Nil _)))
-  (values (OKAtFn) $ Cons _ (var-id g) $ Nil _))
+  (values (OKAtFn) $ Cons _ g $ Nil _))
 
 (def-fns _ $ (many opened-in : (erased (Nat) n) (erased (Facts n) f) (erased (Nat) bnd) (many (Table n f bnd) tb) (many (Nat) x) -> (many (Opened) o))
   (let ((many k) (many names)) $ open-names _ _ bnd tb x)
@@ -2412,7 +2413,11 @@
 (def-fns _ $ (many entries-set-state : (erased (Hist Block) hl) (many (IdMap $ EInfo hl) en) (many (Nat) x) (many (State hl) st) -> (many (IdMap $ EInfo hl) r))
   (let-match many (idmap-get _ x en) (Hit _ _ _ info _)
     ((Miss _ _ _ _) (idmap-set _ x (MkEInfo _ (None _) (Many) st (BFalse) (Some _ x) (BFalse) (None _)) en)))
-  (match many info _ ((MkEInfo _ n m _ mi io me site) (idmap-set _ x (MkEInfo _ n m st mi io me site) en))))
+  (let-match many info (MkEInfo _ n m _ mi io me site))
+  (let ((many en2)) $ idmap-set _ x (MkEInfo _ n m st mi io me site) en)
+  (let-match many st (SSettled _ v _) ((SHypothetical _) en2))
+  (let-match many (idmap-get _ (Succ x) en2) (Miss _ _ _ _) (else en2))
+  (idmap-set _ (Succ x) (MkEInfo _ (None _) (under m $ Many) (SSettled _ v $ Succ x) (BFalse) (Some _ $ Succ x) (BFalse) (None _)) en2))
 
 ; A closed block, one holding no reference, allocated as the value of [x]: a descriptor, a payload, the token.
 (def-fns _ $ (many heap-set-closed : (erased (Hist Block) hl) (many (Heap hl) h) (many (Nat) x) (many (Block (Ref Block (HEmpty Block))) b) ->
@@ -2882,7 +2887,7 @@
   (let ((erased _) (erased _) (many tb0)) $ match many rp (((Nat) n0) ((Facts n0) f0) ((Table n0 f0 bnd) _))
     ((TrustHere) (values n f tb))
     ((TrustThen tn tf c tb1) (match many (nat-cmp c $ Succ bnd) (((Nat) n0) ((Facts n0) f0) ((Table n0 f0 bnd) _)) ((CLt _ _ _ _ p) (values tn tf $ table-weaken _ _ _ _ tb1 p)) (else (values n f tb)))))
-  (let ((erased _) (erased _) (many tb2)) $ reenter-lits (env-lits env) _ _ bnd tb0)
+  (let ((erased _) (erased _) (many tb2)) $ reenter-lits (list-rev _ $ env-lits env) _ _ bnd tb0)
   (env-set-run-pos (env-set-table env _ _ bnd tb2) (BTrue)))
 
 (def-fns _ $ (many entry : (many (Env) env) (many (Nat) x) -> (erased (Hist Block) hs) (many (EInfo hs) r))
@@ -3750,6 +3755,14 @@
     ((Contra _ _ m) (Contra _ _ $ match many force (((Clash) _)) ((BTrue) m) ((BFalse) (match many m (((Clash) _)) ((CIllTyped _ _) m) (else (CIllTyped x t))))))
     (else (lift _ bnd _ _ tb p o))))
 
+(def-fns _ $ (many terms-mem : (subterm many (List $ Term) ts) (many (Term) t) -> (many (Bool) r))
+  (let-match many ts (Cons _ u rest) ((Nil _) (BFalse)))
+  (or (term-eq u t) $ tail $ terms-mem rest t))
+
+(def-fns _ $ (many terms-share : (subterm many (List $ Term) xs) (many (List $ Term) ys) -> (many (Bool) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (BFalse)))
+  (or (terms-mem ys x) $ tail $ terms-share rest ys))
+
 (def-fns _ $ (many mctors-list : (subterm many (List $ MCtor) cs) (many (Nat) x) -> (many (Bool) r))
   (let-match many cs (Cons _ c rest) ((Nil _) (BFalse)))
   (let-match many c (MkMCtor _ t))
@@ -3765,7 +3778,7 @@
   (let ((many (Bool) here))
     (match many (and (list-mem-bin cands ox) $ nat-eqb (open-kind-code k) 0) _
       ((BFalse) (BFalse))
-      ((BTrue) (match many names (((Bool) _)) ((Nil _) (BFalse)) ((Cons _ _ ctors) (and (list-mem-bin ctors x) $ list-mem-bin ctors y))))))
+      ((BTrue) (match many names (((Bool) _)) ((Nil _) (BFalse)) ((Cons _ _ ctors) (and (terms-mem ctors $ TVar x) $ terms-mem ctors $ TVar y))))))
   (match many here _
     ((BTrue) (BTrue))
     ((BFalse) (tail $ listed-in rest cands x y))))
@@ -3778,7 +3791,7 @@
 (def-fns _ $ (many atfn-open-in : (subterm many (List $ Opened) os) (many (Nat) f) -> (many (Bool) r))
   (let-match many os (Cons _ o rest) ((Nil _) (BFalse)))
   (let-match many o (MkOpened _ k names))
-  (match many (and (nat-eqb (open-kind-code k) 1) $ list-mem-bin names f) _
+  (match many (and (nat-eqb (open-kind-code k) 1) $ terms-mem names $ TVar f) _
     ((BTrue) (BTrue))
     ((BFalse) (tail $ atfn-open-in rest f))))
 
@@ -3846,7 +3859,8 @@
 ; which is the term not being fresh once the variable is ruled out (section 7).
 (def-fns _ $ (many bind-var : (erased (Nat) n) (erased (Facts n) f) (many (Nat) bnd) (many (Table n f bnd) tb) (many (Env) env) (many (Nat) x) (erased (In x n f) p) (many (Term) t) (many (Term) a) (many (Term) b) (many (Bool) force) -> (many (Outcome n bnd) r))
   (let-match many (or (dangling t 0) $ not $ or force $ is-meta env x) (BFalse) ((BTrue) (contradiction _ bnd a b)))
-  (let-match many (rule-out-refresh _ _ bnd tb x p t) (Some _ added)
+  (let ((many (Maybe $ Added n f bnd) fresh)) $ match many (list-mem-bin (term-vars t $ Nil _) x) _ ((BTrue) (None _)) ((BFalse) (rule-out-refresh _ _ bnd tb x p t)))
+  (let-match many fresh (Some _ added)
     ((None _) (Contra _ _ $ CCat (CName x) $ CCat (CText " occurs in ") $ CTerm t)))
   (match many added _
     ((MkAdded k _ _ _ tb2) (Less _ _ _ _ tb2 (env-set-table env _ _ bnd tb2) $ prove-subterm k n))))
@@ -3978,9 +3992,16 @@
                 (lift _ bnd _ _ tb2 p $ notail $ unify-mctors (subterm p) k f2 bnd tb2 cs3 pcs3 cs4 pcs4 env2 a b force))
               ((TSlotOf cn)
                 (let-match many b (TSlotOf cn2) (else (contradiction _ bnd a b)))
-                (let ((many c3) (erased _)) $ chase-in _ _ bnd tb cn)
-                (let ((many c4) (erased _)) $ chase-in _ _ bnd tb cn2)
-                (match many (term-eq c3 c4) _ ((BTrue) (Same _ _ env)) ((BFalse) (contradiction _ bnd a b))))
+                (let-match many tb (MkTable _ f0 _ _ _ _ _ _ c1 _ _ _))
+                (let-match many (refresh-list (Cons _ cn $ Cons _ cn2 $ Nil _) _ f0 _ c1) (Some _ box)
+                  ((None _)
+                    (let ((many c3) (erased _)) $ chase-in _ _ bnd tb cn)
+                    (let ((many c4) (erased _)) $ chase-in _ _ bnd tb cn2)
+                    (match many (term-eq c3 c4) _ ((BTrue) (Same _ _ env)) ((BFalse) (contradiction _ bnd a b)))))
+                (let-match many box (MkFrLBox _ _ _ ps))
+                (let ((erased pc) (erased ps2)) $ frl-cons _ _ _ _ ps)
+                (let ((erased pc2) (erased _)) $ frl-cons _ _ _ _ ps2)
+                (tail $ unify _ _ bnd tb cn pc cn2 pc2 env force))
               (else (contradiction n bnd a b))))))))
 
   ((many unify-list : (subterm erased (Nat) n) (erased (Facts n) f) (many (Nat) bnd) (many (Table n f bnd) tb) (subterm many (List $ Term) as) (erased (FrL n f as) pas) (many (List $ Term) bs) (erased (FrL n f bs) pbs) (many (Env) env) (many (Bool) force) -> (many (Outcome n bnd) r))

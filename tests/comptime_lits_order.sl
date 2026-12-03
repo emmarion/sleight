@@ -1,0 +1,17 @@
+; expect: 1
+(def-fns _ $ (many mac : (unique (MacroWorld) mw at vacant-slot) (many (Pos) here) (many (List (Raw)) _args) ->
+    (unique (MacroWorld) mw2 at mw) (many (List (Raw)) out))
+  (let ((many n)) (Succ 9998))
+  (let ((unique mw1) (many h1)) (intern-nat mw n))
+  (let ((unique mw2) (many r1)) (settled-val-apply mw1 (settled-of many Succ) h1))
+  (let-match many r1 (Some _ hs1) ((None _) (values mw2 (Cons _ (RawSettled here _ _ _ (settled-of many 2)) (Nil _)))))
+  (let ((unique mw3) (many r2)) (settled-val-apply mw2 (settled-of many Succ) h1))
+  (let-match many r2 (Some _ hs2) ((None _) (values mw3 (Cons _ (RawSettled here _ _ _ (settled-of many 3)) (Nil _)))))
+  (let ((unique mw4) (many eq)) (settled-eq _ _ _ _ _ _ mw3 hs1 hs2))
+  (match many eq (((MacroWorld) _ at mw) ((List (Raw)) _))
+    ((ESome _ _) (values mw4 (Cons _ (RawSettled here _ _ _ (settled-of many 1)) (Nil _))))
+    ((ENone _) (values mw4 (Cons _ (RawSettled here _ _ _ (settled-of many 0)) (Nil _))))))
+(let ((many m)) (MkMacro _ mac))
+(def-fns _ $ (many trigger : -> (many (Nat) n))
+  (m))
+(trigger)
