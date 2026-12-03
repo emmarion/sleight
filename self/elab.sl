@@ -2398,12 +2398,16 @@
   (error-unless-msg env ok msg-at))
 
 ; A result that is not a variable is bound to an anonymous one for the entries after it, so that a later
-; entry's `at` can name the slot it sits in (DESIGN.md section 15).
-(def-fns _ $ (many result-term : (many (Env) env) (many (Res) r) -> (many (Env) r2) (many (Term) t))
-  (let-match many (match many (res-term r) (((Bool) _)) ((TVar _) (BTrue)) (else (BFalse))) (BFalse) ((BTrue) (values env $ res-term r)))
-  (let-match many (res-place r) (Some _ p) ((None _) (values env $ res-term r)))
+; entry's `at` or `slot-of` can name the slot it sits in (DESIGN.md sections 15, 35).
+(def-fns _ $ (many result-var : (many (Env) env) (many (Bool) slotted) (many (Res) r) -> (many (Env) r2) (many (Res) r3))
+  (let-match many (match many (res-term r) (((Bool) _)) ((TVar _) (BTrue)) (else (BFalse))) (BFalse) ((BTrue) (values env r)))
+  (let-match many (or slotted $ is-some _ $ res-place r) (BTrue) ((BFalse) (values env r)))
   (let ((many env2) (many y)) $ bind-as env (BFalse) (BTrue) (None _) (None _) (BFalse) (res-erasure r) (res-ty r) (Some _ $ res-term r) delegate-id)
-  (values (env-place-at env2 y p) $ TVar y))
+  (let ((many env3)) $ placed-at env2 y $ res-place r)
+  (values env3 $ res-of env3 y))
+
+(def-fns _ $ (many head-slot-named : (many (List $ Entry) tele) -> (many (Bool) r))
+  (list-mem-bin (slot-named-signature tele 0 $ Nil _) 0))
 
 (def-fns _ $ (many next-site : (many (Env) env) (many (List $ Pair (Spot) $ Maybe $ Syn) sites) -> (many (Env) r) (many (Maybe $ Syn) raw) (many (List $ Pair (Spot) $ Maybe $ Syn) more))
   (let-match many sites (Cons _ site ps) ((Nil _) (values env (None _) sites)))
@@ -2418,8 +2422,8 @@
   (let-match many ress (Cons _ r rrest) ((Nil _) (env-error env "expected more values")))
   (let ((many (Env) at-site) (many (Maybe $ Syn) raw) (many (List $ Pair (Spot) $ Maybe $ Syn) more)) $ next-site env sites)
   (let ((many env2)) $ env-back env $ check-result-place (settle-res (check-sg at-site (sg-inst ids $ entry-sg e) r raw) r) e ids r)
-  (let ((many env3) (many t)) $ result-term env2 r)
-  (tail $ check-results rest env3 rrest (Cons _ t ids) more))
+  (let ((many env3) (many r2)) $ result-var env2 (head-slot-named tele) r)
+  (tail $ check-results rest env3 rrest (Cons _ (res-term r2) ids) more))
 
 (def-fns _ $ (many written-sites : (subterm many (List $ Syn) rs) -> (many (List $ Pair (Spot) $ Maybe $ Syn) r))
   (match many rs _ ((Nil _) (Nil _)) ((Cons _ r rest) (Cons _ (MkPair _ _ (raw-pos r) $ Some _ r) $ notail $ written-sites rest))))

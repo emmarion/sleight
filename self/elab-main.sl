@@ -2261,7 +2261,7 @@
       (match many run _
         ((BTrue) env2m)
         ((BFalse) (match many (res-term r) (((Env) _)) ((TVar y) (forward-binder env2m x y mult)) (else env2m)))))
-    (let ((unique ew4) (many env4) (many ids) (erased lk)) $ notail $ bind-let ew1 fuel callbacks _ sugar root brest (env-in-expansion env3 $ env-expansion env) rrest lr2 run trest (Cons _ (res-term r) done) srest)
+    (let ((unique ew4) (many env4) (many ids) (erased lk)) $ notail $ bind-let ew1 fuel callbacks _ sugar root brest (env-in-expansion env3 $ env-expansion env) rrest lr2 run trest (Cons _ (TVar x) done) srest)
     (values ew4 env4 (Cons _ x ids) (LsCons _ _ b x brest ids lk)))
 
   ; def-fns (sections 17, 54): headers bound Hypothetical, each body elaborated at the block's level under its own
@@ -2717,15 +2717,15 @@
         (let ((many here) (many trest)) $ tele-split tele done)
         (let ((many f) (many fs)) $ list-pop _ frames 0)
         (let ((unique ew1) (many env1) (many rs) (many h) (erased lock)) $ notail $ elab-expr-demand ew fuel callbacks _ sugar arg (env-entering env f) ctx (Cons _ m $ Nil _) here (CCPlain) (Fixed _))
-        (let ((many env2)) $ env-in-expansion env1 $ env-expansion env)
+        (let ((many env2) (many r)) $ result-var (env-in-expansion env1 $ env-expansion env) (match many tele (((Bool) _)) ((Some _ es) (head-slot-named es)) ((None _) (BFalse))) $ first-res _ _ rs lock)
         (let-match many h (MkHoisted _ _ c1 pre1 code))
-        (let ((unique ew2) (many env3) (many ress) (many c2) (many pre2) (many codes) (erased pk)) $ notail $ elab-values ew1 fuel callbacks _ sugar arest env2 c1 mrest trest fs $ Cons _ (res-term $ first-res _ _ rs lock) done)
+        (let ((unique ew2) (many env3) (many ress) (many c2) (many pre2) (many codes) (erased pk)) $ notail $ elab-values ew1 fuel callbacks _ sugar arest env2 c1 mrest trest fs $ Cons _ (res-term r) done)
         (let ((many codes2) (erased pk2))
           (match many m (((List $ Code c2 many-one) cs) ((Picked (Code c2 many-one) expect cs) p))
             ((Many) (let ((many one)) $ weaken-along _ _ many-one pre2 code) (values (Cons _ one codes) (PkMany _ mrest one codes pk)))
             ((Once) (let ((many one)) $ weaken-along _ _ many-one pre2 $ runtime-one _ m code) (values (Cons _ one codes) (PkOnce _ mrest one codes pk)))
             ((Erased) (values codes (PkErased _ mrest codes pk)))))
-        (values ew2 env3 (Cons _ (first-res _ _ rs lock) ress) c2 (SSeq _ _ _ pre1 pre2) codes2 pk2))))
+        (values ew2 env3 (Cons _ r ress) c2 (SSeq _ _ _ pre1 pre2) codes2 pk2))))
 
   ((many native-calls : (unique (ElabWorld) ew) (subterm many (Nat) fuel) (subterm erased (Nat) callbacks) (subterm erased hop-8 is _) (subterm many (Nat) sugar) (subterm many (List $ Syn) args) (many (Env) env) (many (List $ List $ Nat) ctx) (many (List $ Multiplicity) expect) (many (Maybe $ List $ Entry) tele) (many (List $ NativeHead) ns) (many (List $ Maybe $ Nat) cids) (many (List $ Term) done) -> (unique (ElabWorld) ewr at ew) (many (Env) r) (many (List $ Res) ress) (many (List $ List $ Nat) ctx2) (many (StmtCode ctx ctx2) pre) (many (List $ Code ctx2 many-one) codes) (erased (Picked (Code ctx2 many-one) expect codes) pk))
     (let-match many expect (Cons _ m mrest) ((Nil _) (values ew env (Nil _) ctx (SNone _) (Nil _) (PkNil _))))

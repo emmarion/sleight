@@ -1211,19 +1211,21 @@ let result_sites env loc body n =
   | [] -> List.init n (fun _ -> (loc, None))
 
 (* A result that is not a variable is bound to an anonymous one for the entries after it, so that a later
-   entry's `at` can name the slot it sits in (section 15). *)
+   entry's `at` or `slot-of` can name the slot it sits in (sections 15, 35). *)
+let result_var env r = match r.term with
+  | Var _ -> (env, r)
+  | t -> let y, env = bind env ~holes:true None r.erasure Hypothetical r.ty ~rule:t in (placed env y r.place, { r with term = Var y; place = Some (slot_of y) })
 let check_results env loc ?(ids = []) body tele ress =
   count_check loc tele ress;
-  let env = List.fold_left2 (fun (env, acc) (e, (rl, raw)) r ->
+  let named = slot_named_params [] tele in
+  let env = List.fold_left2 (fun (env, acc) (i, e, (rl, raw)) r ->
     let env = solve_sg ?raw env rl (map_sg (instantiate acc) e.sg) r in
     (match Option.map (instantiate acc) e.place with
      | Some p ->
          if not (Option.fold ~none:false ~some:(same_slot env p) r.place) then error_in env rl "return does not satisfy `at` %s" (qshow env p)
      | _ -> ());
-    let env, t = match r.term, r.place with
-      | Var _, _ | _, None -> (env, r.term)
-      | t, Some p -> let y, env = bind env ~holes:true None r.erasure Hypothetical r.ty ~rule:t in (place env y p, Var y) in
-    (env, t :: acc)) (env, ids) (List.combine tele (result_sites env loc body (List.length tele))) ress |> fst in
+    let env, r = if r.place <> None || List.mem i named then result_var env r else (env, r) in
+    (env, r.term :: acc)) (env, ids) (List.mapi (fun i (e, site) -> (i, e, site)) (List.combine tele (result_sites env loc body (List.length tele)))) ress |> fst in
   List.iter2 (fun (l, _) -> settle_res env l) (result_sites env loc body (List.length ress)) ress
 
 let rec project_code keep code =
@@ -1754,11 +1756,13 @@ and elab_special ?sink ?final demand tele env expect l sp args =
       Env.with_splices l splices @@ fun () ->
       count_check ?sink l expect args;
       let entry i = Option.map (fun t -> List.nth t i) tele in
+      let named = Option.fold ~none:[] ~some:(slot_named_params []) tele in
       let env, ress, codes =
         List.fold_left2
           (fun (env, ress, codes) (i, m) a -> Env.with_frame (List.nth frames i) @@ fun () ->
             let tele = Option.map (fun e -> [ { e with sg = map_sg (instantiate (List.map (fun r -> r.term) ress)) e.sg } ]) (entry i) in
             let env, r, code = elab_expr1 ~demand ?tele env m a in
+            let env, r = if List.mem i named then result_var env r else (env, r) in
             (env, r :: ress, if m <> Erased then code :: codes else codes))
           (env, [], []) (List.mapi (fun i m -> (i, m)) expect) args
       in
@@ -2482,7 +2486,7 @@ and elab_let spos env l args =
     let state, minted, minted_level, order = forwarded env (Option.get b.s_mult) r (if env.run_pos then Some v else None) in
     if b.s_place <> None then error_in env b.s_loc "`at` is allowed only on function telescope and match annotation entries";
     let x, env = bind env ?minted ~minted_level ?introduced:order ~word:true ~at:b.s_loc b.s_name (Option.get b.s_mult) state r.ty ~rule:r.term in
-    (placed env x r.place, x :: ids, r.term :: acc)
+    (placed env x r.place, x :: ids, Var x :: acc)
   in
   let env', ids, _ =
     List.fold_left (fun acc ((_, ((b, _), _)) as x) -> Env.with_frame b.s_frame (fun () -> bind_one acc x)) (hide inner env, [], []) (List.mapi (fun i x -> (i, x)) (List.combine (List.combine binders ress) (spread expect values)))
