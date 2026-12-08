@@ -35,18 +35,23 @@
   (let-match many i (Succ j) ((Zero) x))
   (tail $ raw-at rest j p))
 
+(def-fns _ $ (many split-arrow-from : (subterm many (List $ Raw) xs) (many (Pos) p) (many (List $ Raw) acc) ->
+    (many (List $ Raw) params) (many (List $ Raw) returns))
+  (let-match many xs (Cons _ x rest) ((Nil _) (let ((many ps) (erased _)) (list-reverse _ acc)) (values ps (Nil _))))
+  (let-match many (same-sym x (RawSymbol p (SName "->"))) (BFalse)
+    ((BTrue) (let ((many ps) (erased _)) (list-reverse _ acc)) (values ps rest)))
+  (tail $ split-arrow-from rest p (Cons _ x acc)))
+
 (def-fns _ $ (many split-arrow : (subterm many (List $ Raw) xs) (many (Pos) p) -> (many (List $ Raw) params) (many (List $ Raw) returns))
-  (let-match many xs (Cons _ x rest) ((Nil _) (values (Nil _) (Nil _))))
-  (let-match many (same-sym x (RawSymbol p (SName "->"))) (BFalse) ((BTrue) (values (Nil _) rest)))
-  (let ((many ps) (many rs)) (notail $ split-arrow rest p))
-  (values (Cons _ x ps) rs))
+  (tail $ split-arrow-from xs p (Nil _)))
 
 (def-adts $ (Edge : -> Type)
   enum
   (many MkEdge : (many (Raw) from) (many (Nat) p) (many (Nat) q) (many (Raw) proof) (many (Raw) to) -> (Edge)))
 
 (def-fns _ $ (many edge-count : (subterm many (List (Edge)) xs) -> (many (Nat) n))
-  (match many xs _ ((Nil _) (Zero)) ((Cons _ _ t) (Succ $ notail $ edge-count t))))
+  (let ((many n) (erased _)) (list-count _ xs))
+  n)
 
 (def-fns _ $ (many monus : (subterm many (Nat) a) (many (Nat) b) -> (many (Nat) r))
   (let-match many b (Succ b1) ((Zero) a))
@@ -54,7 +59,7 @@
   (tail $ monus a1 b1))
 
 (def-fns _ $ (many wilds : (subterm many (Nat) k) (many (Pos) p) (many (List $ Raw) rest) -> (many (List $ Raw) out))
-  (match many k _ ((Zero) rest) ((Succ k1) (Cons _ (RawWild p) $ notail $ wilds k1 p rest))))
+  (match many k _ ((Zero) rest) ((Succ k1) (tail $ wilds k1 p $ Cons _ (RawWild p) rest))))
 
 (def-fns _ $ (many lemma-app : (many (Pos) p) (erased Type T) (erased T t) (many (Settled (MErased) T t) h)
     (many (Nat) k) (many (List $ Raw) args) -> (many (Raw) r))
@@ -64,7 +69,7 @@
     (many (Raw) proof) (many (Pos) p) -> (many (Raw) r))
   (match many k _
     ((Zero) proof)
-    ((Succ k1) (lemma-app p _ _ h 2 $ Cons _ (notail $ steps k1 _ _ h proof p) $ Nil _))))
+    ((Succ k1) (tail $ steps k1 _ _ h (lemma-app p _ _ h 2 $ Cons _ proof $ Nil _) p))))
 
 (def-fns _ $ (many peel : (subterm many (Nat) pn) (many (Nat) qn) (many (Raw) proof) (many (Pos) p) ->
     (many (Nat) pn2) (many (Nat) qn2) (many (Raw) proof2))
@@ -108,22 +113,23 @@
       (notail $ reach f1 edges edges path2 (Cons _ v seen) z a b p))))
   (match many attempt _ ((Some _ r) (Some _ r)) ((None _) (tail $ reach fuel edges rest path seen z a b p))))
 
-(def-fns _ $ (many decompose : (unique (MacroWorld) mw at vacant-slot) (subterm many (Raw) t) -> (unique (MacroWorld) mw2 at mw) (many (Raw) base) (many (Nat) n))
-  (let-match many t (RawList _ ts) (else (values mw t (Zero))))
-  (let-match many ts (Cons _ hd t1) ((Nil _) (values mw t (Zero))))
-  (let-match many t1 (Cons _ x t2) ((Nil _) (values mw t (Zero))))
-  (let-match many t2 (Nil _) (else (values mw t (Zero))))
+(def-fns _ $ (many decompose-from : (unique (MacroWorld) mw at vacant-slot) (subterm many (Raw) t) (many (Nat) acc) -> (unique (MacroWorld) mw2 at mw) (many (Raw) base) (many (Nat) n))
+  (let-match many t (RawList _ ts) (else (values mw t acc)))
+  (let-match many ts (Cons _ hd t1) ((Nil _) (values mw t acc)))
+  (let-match many t1 (Cons _ x t2) ((Nil _) (values mw t acc)))
+  (let-match many t2 (Nil _) (else (values mw t acc)))
   (let ((unique mw1) (many s)) (is-head mw hd _ _ (settled-of erased Succ)))
-  (let-match many s (BTrue) ((BFalse) (values mw1 t (Zero))))
-  (let ((unique mw2) (many base) (many n)) (notail $ decompose mw1 x))
-  (values mw2 base (Succ n)))
+  (let-match many s (BTrue) ((BFalse) (values mw1 t acc)))
+  (tail $ decompose-from mw1 x (Succ acc)))
 
-(def-fns _ $ (many hyp-edges : (many (OrderHead) k) (many (List $ Raw) xs) (subterm many (List $ Raw) names) (many (Pos) p)
-    (many (List (Edge)) later) -> (many (List (Edge)) out))
-  (let-match many names (Cons _ n rest) ((Nil _) later))
-  (let ((many more)) (notail $ hyp-edges k xs rest p later))
+(def-fns _ $ (many decompose : (unique (MacroWorld) mw at vacant-slot) (subterm many (Raw) t) -> (unique (MacroWorld) mw2 at mw) (many (Raw) base) (many (Nat) n))
+  (tail $ decompose-from mw t (Zero)))
+
+(def-fns _ $ (many hyp-edges-onto : (many (OrderHead) k) (many (List $ Raw) xs) (subterm many (List $ Raw) rnames) (many (Pos) p)
+    (many (List (Edge)) more) -> (many (List (Edge)) out))
+  (let-match many rnames (Cons _ n rest) ((Nil _) more))
   (let ((many x) (many y) (many z)) (values (raw-at xs 0 p) (raw-at xs 1 p) (raw-at xs 2 p)))
-  (match many k _
+  (tail $ hyp-edges-onto k xs rest p $ match many k _
     ((HLt) (Cons _ (MkEdge x 0 0 n y) more))
     ((HLe) (Cons _ (MkEdge x 0 1 (lemma-app p _ _ (settled-of erased le-lt) 2 $ Cons _ n $ Nil _) y) more))
     ((HAdd)
@@ -132,26 +138,43 @@
     ((HDouble) (Cons _ (MkEdge x 0 1 (lemma-app p _ _ (settled-of erased double-le) 2 $ Cons _ n $ Nil _) y) more))
     (else more)))
 
+(def-fns _ $ (many hyp-edges : (many (OrderHead) k) (many (List $ Raw) xs) (subterm many (List $ Raw) names) (many (Pos) p)
+    (many (List (Edge)) later) -> (many (List (Edge)) out))
+  (let ((many rn) (erased _)) (list-reverse _ names))
+  (tail $ hyp-edges-onto k xs rn p later))
+
+(def-fns _ $ (many param-edges : (unique (MacroWorld) mw at vacant-slot) (many (Raw) prm) (many (Pos) p) (many (List (Edge)) later) ->
+    (unique (MacroWorld) mw2 at mw) (many (List (Edge)) out))
+  (let-match many prm (RawList _ items) (else (values mw later)))
+  (let-match many items (Cons _ _ i1) ((Nil _) (values mw later)))
+  (let-match many i1 (Cons _ ty names) ((Nil _) (values mw later)))
+  (let-match many ty (RawList _ ts) (else (values mw later)))
+  (let-match many ts (Cons _ hd xs) ((Nil _) (values mw later)))
+  (let ((unique mw1) (many k)) (order-head mw hd))
+  (values mw1 $ hyp-edges k xs names p later))
+
+(def-fns _ $ (many order-edges-onto : (unique (MacroWorld) mw at vacant-slot) (subterm many (List $ Raw) rparams) (many (Pos) p)
+    (many (List (Edge)) later) -> (unique (MacroWorld) mw2 at mw) (many (List (Edge)) out))
+  (let-match many rparams (Cons _ prm rest) ((Nil _) (values mw later)))
+  (let ((unique mw1) (many later2)) (param-edges mw prm p later))
+  (tail $ order-edges-onto mw1 rest p later2))
+
 (def-fns _ $ (many order-edges : (unique (MacroWorld) mw at vacant-slot) (subterm many (List $ Raw) params) (many (Pos) p) ->
     (unique (MacroWorld) mw2 at mw) (many (List (Edge)) out))
-  (let-match many params (Cons _ prm rest) ((Nil _) (values mw (Nil _))))
-  (let ((unique mw1) (many later)) (notail $ order-edges mw rest p))
-  (let-match many prm (RawList _ items) (else (values mw1 later)))
-  (let-match many items (Cons _ _ i1) ((Nil _) (values mw1 later)))
-  (let-match many i1 (Cons _ ty names) ((Nil _) (values mw1 later)))
-  (let-match many ty (RawList _ ts) (else (values mw1 later)))
-  (let-match many ts (Cons _ hd xs) ((Nil _) (values mw1 later)))
-  (let ((unique mw2) (many k)) (order-head mw1 hd))
-  (values mw2 $ hyp-edges k xs names p later))
+  (let ((many rp) (erased _)) (list-reverse _ params))
+  (tail $ order-edges-onto mw rp p (Nil _)))
 
-(def-fns _ $ (many norm-edges : (unique (MacroWorld) mw at vacant-slot) (subterm many (List (Edge)) es) ->
+(def-fns _ $ (many norm-edges-onto : (unique (MacroWorld) mw at vacant-slot) (subterm many (List (Edge)) es) (many (List (Edge)) acc) ->
     (unique (MacroWorld) mw2 at mw) (many (List (Edge)) out))
-  (let-match many es (Cons _ e rest) ((Nil _) (values mw (Nil _))))
+  (let-match many es (Cons _ e rest) ((Nil _) (let ((many out) (erased _)) (list-reverse _ acc)) (values mw out)))
   (let-match many e (MkEdge x pn qn pr y))
   (let ((unique mw1) (many u) (many i)) (decompose mw x))
   (let ((unique mw2) (many v) (many j)) (decompose mw1 y))
-  (let ((unique mw3) (many more)) (notail $ norm-edges mw2 rest))
-  (values mw3 $ Cons _ (MkEdge u (nat-add pn i) (nat-add qn j) pr v) more))
+  (tail $ norm-edges-onto mw2 rest (Cons _ (MkEdge u (nat-add pn i) (nat-add qn j) pr v) acc)))
+
+(def-fns _ $ (many norm-edges : (unique (MacroWorld) mw at vacant-slot) (subterm many (List (Edge)) es) ->
+    (unique (MacroWorld) mw2 at mw) (many (List (Edge)) out))
+  (tail $ norm-edges-onto mw es (Nil _)))
 
 (def-fns _ $ (many prove-lt : (many (List (Edge)) edges) (many (Raw) x) (many (Nat) a) (many (Raw) z) (many (Nat) b) (many (Pos) p) ->
     (many (Maybe (Raw)) proof))

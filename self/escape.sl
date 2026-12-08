@@ -15,11 +15,6 @@
   (let ((many hi) (many lo)) (hex-chars k q))
   (match many d2 _ ((Zero) hi) ((Succ _) lo)))
 
-(def-fns _ $ (erased add-shift : (erased (Nat) a b c) (subterm erased (Add a (Succ b) c) p) -> (erased (Add (Succ a) b c) q))
-  (match erased p _
-    ((AddZero _) (AddSucc (Zero) b b (AddZero b)))
-    ((AddSucc a1 _ c1 p1) (AddSucc (Succ a1) b c1 (add-shift a1 b c1 p1)))))
-
 (def-fns _ $ (many width-rope : (subterm many (Nat) k) (erased (Lt k (Succ u8-modulus)) p) (many (Rope) acc) -> (many (Rope) r))
   (let-match many k (Succ k1) ((Zero) acc))
   (let-match erased p (LtS _ _ q))
