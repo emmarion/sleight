@@ -105,7 +105,7 @@ let resolve ~follow p =
         | Unix.S_LNK when follow || rest <> [] -> (
             match Unix.readlink here with
             | _ when budget = 0 -> raise (Sys_error (p ^ ": too many levels of symbolic links"))
-            | target -> go (budget - 1) (if Filename.is_relative target then up else []) (parts target @ rest))
+            | target -> go (budget - 1) (if Filename.is_relative target then up else []) (List.rev_append (List.rev (parts target)) rest))
         | _ -> go budget (c :: up) rest
         | exception Unix.Unix_error _ when rest = [] -> List.rev (c :: up))
   in
@@ -120,7 +120,7 @@ let inside dir ~follow p = Result.map (fun cs -> if covers [ dir ] cs then Some 
 type access = Read | Write
 
 let unconfined = { reads = []; writes = [ "/" ] }
-let reaches f access cs = covers (match access with Read -> f.reads @ f.writes | Write -> f.writes) cs
+let reaches f access cs = covers (match access with Read -> List.rev_append (List.rev f.reads) f.writes | Write -> f.writes) cs
 let outside access p = Error (p ^ ": outside the " ^ (match access with Read -> "readable" | Write -> "writable") ^ " paths")
 
 let admits fence access ~follow p =
@@ -142,8 +142,8 @@ let read_within dir p = Result.bind (within dir p) (fun (_, read) -> read ())
 
 let confine fence reads writes =
   let entry access e = Result.bind (resolved ~follow:true e) (fun cs -> if reaches !fence access cs then Ok (path cs) else outside access e) in
-  let rec all access = function [] -> Ok [] | e :: es -> Result.bind (entry access e) (fun p -> Result.map (List.cons p) (all access es)) in
-  Result.bind (all Read reads) (fun reads -> Result.map (fun writes -> fence := { reads; writes }) (all Write writes))
+  let rec all access acc = function [] -> Ok (List.rev acc) | e :: es -> Result.bind (entry access e) (fun p -> all access (p :: acc) es) in
+  Result.bind (all Read [] reads) (fun reads -> Result.map (fun writes -> fence := { reads; writes }) (all Write [] writes))
 
 let restrict fence reads writes = if reads = [] && writes = [] then Ok () else confine fence reads writes
 
@@ -172,7 +172,7 @@ let found prog env =
   else
     let dirs = Option.fold ~none:[] ~some:(String.split_on_char ':') (List.assoc_opt "PATH" env) in
     Option.to_result ~none:(prog ^ ": not found on the PATH it was given")
-      (List.find_opt runnable (List.map (fun d -> absolute (Filename.concat (if d = "" then "." else d) prog)) dirs))
+      (List.find_opt runnable (List.rev (List.rev_map (fun d -> absolute (Filename.concat (if d = "" then "." else d) prog)) dirs)))
 
 type job = {
   prog : string; pid : int; input : string; in_w : Unix.file_descr; mutable sent : int;
@@ -190,7 +190,7 @@ let spawn (prog, args, env, dir, input) =
             (try
                Option.iter Unix.chdir dir;
                List.iter (fun (a, b) -> Unix.dup2 ~cloexec:false a b) [ (in_r, Unix.stdin); (out_w, Unix.stdout); (err_w, Unix.stderr) ];
-               Unix.execve path (Array.of_list (prog :: args)) (Array.of_list (List.map (fun (n, v) -> n ^ "=" ^ v) env))
+               Unix.execve path (Array.of_list (prog :: args)) (Array.of_list (List.rev (List.rev_map (fun (n, v) -> n ^ "=" ^ v) env)))
              with e -> let m = Bytes.of_string (explain e) in ignore (Unix.write why_w m 0 (Bytes.length m)));
             Unix._exit 127
         | pid ->
@@ -247,7 +247,7 @@ let exec_all k jobs =
     | _, ([], live) -> pump chunk live; loop pending live
   in
   let pipe = Sys.signal Sys.sigpipe Sys.Signal_ignore in
-  Fun.protect ~finally:(fun () -> Sys.set_signal Sys.sigpipe pipe) (fun () -> loop (List.mapi (fun i job -> (i, job)) jobs) []);
+  Fun.protect ~finally:(fun () -> Sys.set_signal Sys.sigpipe pipe) (fun () -> loop (List.rev (snd (List.fold_left (fun (i, acc) job -> (i + 1, (i, job) :: acc)) (0, []) jobs))) []);
   Array.to_list results
 
 let exec prog args env dir input = List.hd (exec_all 1 [ (prog, args, env, dir, input) ])
@@ -277,7 +277,7 @@ let make ?str_of_host ?str_to_slice ?nat_to_z ?nat_of_z o =
   let rec count z v = match o.pred v with Some p -> count (Z.succ z) p | None -> z in
   let to_z = Option.value nat_to_z ~default:(count Z.zero) in
   let u8 v = Z.to_int (to_z (o.un_u8 v)) in
-  let nat n = match nat_of_z with Some f -> f (Z.of_int n) | None -> let rec go n = if n = 0 then o.zero else o.succ (go (n - 1)) in go n in
+  let nat n = match nat_of_z with Some f -> f (Z.of_int n) | None -> let rec go n acc = if n = 0 then acc else go (n - 1) (o.succ acc) in go n o.zero in
   let of_string s =
     match str_of_host with
     | Some f -> f s
@@ -298,8 +298,8 @@ let make ?str_of_host ?str_to_slice ?nat_to_z ?nat_of_z o =
   let perform w req =
     let entered = Gc.minor_words () in
     let result f = match f () with x -> o.ok x | exception ((Unix.Unix_error _ | Sys_error _) as e) -> o.fail (of_string (explain e)) in
-    let list of_item xs = List.fold_right (fun x acc -> o.cons (of_item x) acc) xs o.nil in
-    let rec items of_item v = match o.un_list v with Some (x, rest) -> of_item x :: items of_item rest | None -> [] in
+    let list of_item xs = List.fold_left (fun acc x -> o.cons (of_item x) acc) o.nil (List.rev xs) in
+    let items of_item v = let rec go acc v = match o.un_list v with Some (x, rest) -> go (of_item x :: acc) rest | None -> List.rev acc in go [] v in
     let strs = items to_string in
     let change already f =
       match f () with
@@ -384,7 +384,7 @@ let make ?str_of_host ?str_to_slice ?nat_to_z ?nat_of_z o =
         let pair v = let n, x = o.un_pair v in (to_string n, to_string x) in
         let job v = let p, a, e, d, i = o.un_job v in (to_string p, strs a, items pair e, Option.map to_string (o.un_some d), to_string i) in
         let jobs = items job jobs in
-        let refuse why = List.map (fun (prog, _, _, _, _) -> Error (prog ^ ": " ^ why)) jobs in
+        let refuse why = List.rev (List.rev_map (fun (prog, _, _, _, _) -> Error (prog ^ ": " ^ why)) jobs) in
         let most = Option.map to_z (o.un_some most) in
         let rs =
           if jobs = [] then []

@@ -23,6 +23,7 @@
    a test that reaches a `native-compute` runs again under --no-native, unless it says "; native: only";
    "; extract-bytes-at-most: n" bounds the size of the OCaml its extraction writes;
    "; prelude: none" runs it without lib/prelude.sl, for one that declares what it needs itself;
+   "; bounded-stack: mode" runs it under --bounded-stack mode;
    "; goal: mode" runs it under --goal mode, extracting nothing when the mode is open or proved;
    "; flags: --f ..." gives it further command-line flags, which must be refused, a test naming one that only
    slc takes passing here. *)
@@ -154,6 +155,7 @@ and run_mode name externs src flags =
         Env.warn := (fun s -> Buffer.add_string (if outside then library else warnings) s);
         Fun.protect ~finally:(fun () -> Env.warn := (fun s -> Buffer.add_string warnings s)) (fun () -> one env n)
       in
+      Elab.bounded_stack := (match directive src "bounded-stack" with [ m ] -> List.assoc m Elab.bounded_stack_modes | _ -> `None);
       Env.warn_unused := false;
       let env = List.fold_left need (if externs && prelude && !Elab.compiled_native then Lazy.force preloaded else Builtin.load ~prelude ()) needs in
       Env.warn_unused := directive src "warn-unused" <> [ "no" ];

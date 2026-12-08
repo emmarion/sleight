@@ -200,7 +200,7 @@ let raw_view ~handle ~symbol ~get ~str ~nat ~pos ~list ~raw v =
   | Handle (l, x, r, m, v) -> RawSettled (p l, handle (x, r, m, v))
   | Nat _ | Char _ | Str _ -> invalid_arg "raw_view: a literal is a handle in a macro's arguments"
   | Wild l -> RawWild (p l)
-  | List (l, xs) -> RawList (p l, List.fold_right (fun x rest -> list (Cons (raw x, rest))) xs (list Nil))
+  | List (l, xs) -> RawList (p l, List.fold_left (fun rest x -> list (Cons (raw x, rest))) (list Nil) (List.rev xs))
 
 let raw_fields = function
   | RawSymbol (p, s) -> (0, [ p; s ]) | RawWild p -> (1, [ p ]) | RawList (p, xs) -> (2, [ p; xs ]) | RawSettled (p, h) -> (3, [ p; h ])
@@ -209,7 +209,7 @@ let raw_model i fs = match (i, fs) with
 
 let raw_of ~unhandle ~unsymbol ~text ~z ~pos ~list ~raw m =
   let l p = match pos p with NoPos -> NoLoc | MkPos (f, line, col) -> At { file = text f; line = z line; col = z col } in
-  let rec items v = match list v with Nil -> [] | Cons (x, rest) -> raw x :: items rest in
+  let items v = let rec go acc v = match list v with Nil -> List.rev acc | Cons (x, rest) -> go (raw x :: acc) rest in go [] v in
   match m with
   | RawSymbol (p, s) -> Atom (l p, match unsymbol s with SName t -> Src (text t) | SGen (n, t) -> Gen (z n, text t))
   | RawSettled (p, h) -> unhandle (l p) h

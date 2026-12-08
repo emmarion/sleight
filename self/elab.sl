@@ -4175,11 +4175,12 @@
     (match many b _ ((MkBranch _ _ _ _ body) (and (notail $ tails-ok _ _ body direct) $ tail $ tails-ok-branches _ _ rest direct)))))
 
 ; Every call with whether it sits in tail position, as tails-ok reads it: a notail call there is refused, and
-; an unmarked same-level call warns, naming the mark that fits.
+; an unmarked same-level call warns, naming the mark that fits, or under --bounded-stack is reported if not a tail call.
 (def-fns _ $ (many report-call : (many (CC) cc) (many (Bool) in-tail) (many (Env) env) -> (many (Env) r))
   (let-match many cc (CCSame l callee)
     ((CCNoTail) (refuse-when env in-tail "a `notail`-marked call is in tail position"))
     (else env))
+  (let-match many (and (not in-tail) $ stack-bounded env) (BFalse) ((BTrue) (stack-bound-report env l callee)))
   (env-warn-at env l $ str-cat3 "same-level call to " callee $ str-cat " is unmarked; mark it "
     $ tick $ spell env $ match many in-tail (((String) _)) ((BTrue) "tail") ((BFalse) "notail")))
 

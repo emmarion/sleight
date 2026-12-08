@@ -559,6 +559,10 @@ let lit_of = function
 let expansions = ref 0
 let sources : (string * string) list ref = ref []
 type goal_mode = Unrequired | Open | Proved
+let bounded_stack : [ `None | `Warn | `Error ] ref = ref `None
+let bounded_stack_modes = [ ("none", `None); ("warn", `Warn); ("error", `Error) ]
+let stack_bound l callee =
+  if !bounded_stack <> `None then (if !bounded_stack = `Warn then warn_at l [] else error_with l []) "same-level call to %s is not a tail call (--bounded-stack)" (Lazy.force callee)
 let goal_mode = ref Unrequired
 let goal : (Reader.loc * mult * term * Env.t) option ref = ref None
 let discharged : Reader.loc option ref = ref None
@@ -1535,7 +1539,7 @@ and elab_call ?(unique = false) ?(assert_at = false) ?sink ?(demand = Fixed) ?(f
   in
   let callee_name () = match callee.term with Var x -> qname env x | _ -> "this call" in
   call_returns ?sink ~demand ?run env expect l callee_name acc rets (fun env ->
-    let cc = match env.level with At cur when cc = V.Plain && same cur -> V.Same (l, lazy (qshow env callee.term)) | _ -> cc in
+    let cc = match env.level with At cur when same cur -> (match cc with V.Plain -> V.Same (l, lazy (qshow env callee.term)) | V.NoTail -> stack_bound l (lazy (qshow env callee.term)); cc | _ -> cc) | _ -> cc in
     if skipped then V.CValues [] else V.CApp (hcode, codes, cc))
 
 and call_returns ?sink ~demand ?(run = run_code) env expect l callee_name acc rets inner =
@@ -2719,6 +2723,7 @@ and check_marks env l pids code =
   List.iter
     (function
       | V.CApp (_, _, V.NoTail) as c when List.memq c in_tail -> error_in env l "a `notail`-marked call is in tail position"
+      | V.CApp (_, _, V.Same (cl, callee)) as c when !bounded_stack <> `None && not (List.memq c in_tail) -> stack_bound cl callee
       | V.CApp (_, _, V.Same (cl, callee)) as c -> warn_in env cl [] "same-level call to %s is unmarked; mark it %s" (Lazy.force callee) (tick (speller env (if List.memq c in_tail then "tail" else "notail")))
       | _ -> ())
     all;

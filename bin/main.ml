@@ -87,6 +87,7 @@ let () =
   let fail m = prerr_endline m; exit 1 in
   if flag "--byte" && build = None then fail "--byte needs --build";
   Elab.goal_mode := Option.fold ~none:Elab.Unrequired ~some:(fun m -> match List.assoc_opt m Elab.goal_modes with Some m -> m | None -> fail "--goal takes none, open or proved") (option "--goal");
+  Elab.bounded_stack := Option.fold ~none:`None ~some:(fun m -> match List.assoc_opt m Elab.bounded_stack_modes with Some m -> m | None -> fail "--bounded-stack takes none, warn or error") (option "--bounded-stack");
   let passed = ref false in
   if !Elab.goal_mode <> Elab.Unrequired then at_exit (fun () -> print_endline (Program.goal_verdict !Elab.goal_mode !passed));
   Option.iter fail (Program.goal_refusal !Elab.goal_mode (List.map fst flags));

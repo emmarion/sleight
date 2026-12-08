@@ -76,6 +76,12 @@
   (let-match many (str-eqb g "proved") (BTrue) ((BFalse) (None _)))
   (Some _ $ GoalProved))
 
+(def-fns util-lvl $ (many stack-bound-of : (many (String) g) -> (many (Maybe $ StackBound) r))
+  (let-match many (str-eqb g "none") (BFalse) ((BTrue) (Some _ $ StackUnbounded)))
+  (let-match many (str-eqb g "warn") (BFalse) ((BTrue) (Some _ $ StackWarn)))
+  (let-match many (str-eqb g "error") (BTrue) ((BFalse) (None _)))
+  (Some _ $ StackError))
+
 (def-fns run-lvl $ (many goal-verdict : (many (List $ Pair (String) $ String) flags) (many (Bool) pass) (unique (World) w at vacant-slot) -> (unique (World) w2 at w))
   (let-match many (flag-value flags "--goal") (Some _ g) ((None _) w))
   (let-match many (goal-mode-of g) (Some _ gm) ((None _) w))
@@ -86,7 +92,7 @@
   (failed-with _ exit-fail m w))
 
 (def-fns run-lvl $ (many usage : (unique (World) w at vacant-slot) -> (unique (World) w2 at w) (unique (Program io-lvl) p))
-  (failed "usage: slc [--no-prelude] [--no-templates] [--interpret] [--confine-read path] [--confine-write path] [--comptime-unconfine name] [--confine-output-bytes n] [--eval-fuel n] [--inline n] [--no-env] [--no-exec] [--no-native] [--first-error] [--warnings-as-errors] [--warn-unused] [--fn-same] [--no-shape-note] [--hints file] [--goal none|open|proved] [--build prog [--byte]] file.sl ... [-- arg ...] > out.ml" w))
+  (failed "usage: slc [--no-prelude] [--no-templates] [--interpret] [--confine-read path] [--confine-write path] [--comptime-unconfine name] [--confine-output-bytes n] [--eval-fuel n] [--inline n] [--no-env] [--no-exec] [--no-native] [--first-error] [--warnings-as-errors] [--warn-unused] [--fn-same] [--no-shape-note] [--hints file] [--goal none|open|proved] [--bounded-stack none|warn|error] [--build prog [--byte]] file.sl ... [-- arg ...] > out.ml" w))
 
 (def-fns run-lvl $ (many run-program : (many (Env) env) (many (List $ String) pargs) (many (Bool) with-env) (many (Bool) with-exec) (unique (World) w at vacant-slot) -> (unique (World) w2 at w) (unique (Program io-lvl) p))
   (let ((erased hs) (many h)) (env-heap env))
@@ -128,7 +134,7 @@
   (let ((many fuel)) $ flag-value flags "--eval-fuel")
   (let ((many inline)) $ flag-value flags "--inline")
   (let ((many base-env)) (env-set-goals (env-set-sources (env-set-help (env-place-at (make-builtins) null-id $ TVar null-id) help) sources) $ MkGoals gm (None _) (Many) (TErr "no goal") "" $ None _))
-  (let ((many builtins)) $ env-set-native (env-set-fn-same (match many fuel (((Env) _)) ((Some _ f) (env-set-fuel base-env $ parse-nat f)) ((None _) base-env)) $ has-flag flags "--fn-same") $ match many (has-flag flags "--no-native") _ ((BTrue) (NativeEval)) ((BFalse) (NativeCompiled (not $ has-flag flags "--no-templates") inline)))
+  (let ((many builtins)) $ env-set-stack-bound (env-set-native (env-set-fn-same (match many fuel (((Env) _)) ((Some _ f) (env-set-fuel base-env $ parse-nat f)) ((None _) base-env)) $ has-flag flags "--fn-same") $ match many (has-flag flags "--no-native") _ ((BTrue) (NativeEval)) ((BFalse) (NativeCompiled (not $ has-flag flags "--no-templates") inline))) $ maybe-or _ (stack-bound-of $ maybe-or _ (flag-value flags "--bounded-stack") "none") $ StackUnbounded)
   (let ((unique ew)) (MkElabWorld _ $ place-at _ w))
   (let ((many files)) $ srcs-files srcs)
   (let ((unique ew1) (many env0)) $ run-files ew (not $ has-flag flags "--no-shape-note") files (env-set-warn-unused (env-set-externs (match many prelude (((Env) _)) ((BTrue) builtins) ((BFalse) (env-set-prelude builtins $ env-scope builtins))) $ BTrue) $ has-flag flags "--warn-unused") prelude)
@@ -189,6 +195,7 @@
   (let-match many (and (has-flag flags "--build") $ has-flag flags "--interpret") (BFalse) ((BTrue) (failed "--build does not take --interpret" w1)))
   (let ((many goal-arg)) $ match many (flag-value flags "--goal") (((String) _)) ((Some _ g) g) ((None _) "none"))
   (let-match many (goal-mode-of goal-arg) (Some _ gm) ((None _) (failed "--goal takes none, open or proved" w1)))
+  (let-match many (stack-bound-of $ maybe-or _ (flag-value flags "--bounded-stack") "none") (Some _ _) ((None _) (failed "--bounded-stack takes none, warn or error" w1)))
   (let-match many (match many gm (((Maybe $ String) _)) ((GoalUnrequired) (None _)) (else (goal-refused flags))) (None _) ((Some _ f) (failed (str-cat3 "--goal " goal-arg $ str-cat " does not take " f) $ goal-verdict flags (BFalse) w1)))
   (let ((many bytes)) $ match many (has-flag flags "--interpret") (((Maybe $ String) _)) ((BTrue) (flag-value flags "--confine-output-bytes")) ((BFalse) (None _)))
   (let ((many limit)) $ match many bytes (((Maybe $ Nat) _)) ((Some _ b) (str-nat b)) ((None _) (None _)))

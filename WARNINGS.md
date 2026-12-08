@@ -50,7 +50,9 @@ Tests: `tests/vec_map.sl`, `tests/trans.sl`, `tests/macro_head_warn.sl`.
 ``same-level call to F is unmarked; mark it `tail` `` or
 ``... mark it `notail` ``. A call to a function of the caller's own
 level carries neither mark (§19). The suggested mark is the one the
-call's position would satisfy.
+call's position would satisfy. Under `--bounded-stack warn` or `error`,
+an unmarked same-level call outside tail position gets item 12 in its
+place.
 `lib/elab.ml` (`check_marks`), `self/elab.sl`.
 Test: `tests/same_level_branch_callee.sl`.
 
@@ -147,3 +149,15 @@ empty type such as `(False)`.
 `lib/elab.ml` (`warn_erased_kind`), `self/elab.sl`.
 Tests: `tests/erased_kind_warn.sl`, `tests/erased_kind_forced_warn.sl`,
 `tests/erased_kind_let_warn_bad.sl`.
+
+## 12. Same-level call outside tail position
+
+`same-level call to F is not a tail call (--bounded-stack)`. Off unless
+`--bounded-stack warn` is given; `--bounded-stack error` makes the same
+text an error (MANUAL.md). A non-erased call to a function of the
+caller's own level is not in tail position as DESIGN.md section 19
+judges it, whether it is marked `notail` or unmarked. A skipped call of
+an at-function (section 39) is not reported. The prelude is checked too.
+`lib/elab.ml` (`stack_bound`, from `elab_call` and `check_marks`),
+`self/core.sl` (`stack-bound-report`), `self/elab.sl`, `self/elab-main.sl`.
+Tests: `tests/bounded_stack_warn.sl`, `tests/bounded_stack_bad.sl`.

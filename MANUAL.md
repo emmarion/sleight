@@ -282,6 +282,11 @@ needs from outside `tests/`, as `--warn-unused` does, failing on any warning.
 `--fn-same` accepts `fn-same` (DESIGN.md §70), which is otherwise refused;
 OPEN.md 36B asks whether it should be. slc takes the same flag.
 
+`--bounded-stack mode` reports each non-erased same-level call that is not
+in tail position (WARNINGS.md 12), in every file of the run, the prelude
+included; `mode` is `none`, the default, `warn` or `error`. slc takes the
+same flag.
+
 `bench/bench.sh <commit>` times the self-hosted compiler on a copy of its
 own sources at that commit and on the sample programs under `bench/`, and
 `bench/selfbuild.sh` rebuilds it from `self/` with an existing binary;
@@ -310,7 +315,7 @@ test naming a flag that only one implementation takes runs under that one alone,
 means it must fail with a message mentioning that text on one line. In
 a `warns` or `error` line, `<**>` matches any run of characters, such as an
 atom's id. `; confine-read: path`, `; confine-write: path`, `; comptime-unconfine: name`, `; confine-output-bytes: n`,
-`; no-env: yes`, `; no-exec: yes`, `; eval-fuel: n` and `; fn-same: yes` run the test under
+`; no-env: yes`, `; no-exec: yes`, `; eval-fuel: n`, `; fn-same: yes` and `; bounded-stack: mode` run the test under
 the corresponding flags. `; host-path: yes` keeps the host's `PATH` where
 `self/bootstrap.sh` otherwise clears the environment, for a test whose
 compilation runs `native-compute`. Every test runs under `--warn-unused`, its own binders checked, unless it

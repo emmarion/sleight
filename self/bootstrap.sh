@@ -52,11 +52,13 @@ check_test() {
   files=$(for f in $needs "$t"; do echo "$ROOT/$f"; done)
   # flags both sides take: a "; prelude: none" test runs without the prelude, "; eval-fuel: n" bounds the evaluator,
   # "; comptime-unconfine: name" adds a name `read-file` may read relative to,
-  # every test but a "; warn-unused: no" one runs under --warn-unused, and a "; fn-same: yes" one under --fn-same
+  # every test but a "; warn-unused: no" one runs under --warn-unused, a "; fn-same: yes" one under --fn-same,
+  # and a "; bounded-stack: mode" one under --bounded-stack mode
   both=""
   [ "$(directive "$t" prelude)" = none ] && both=--no-prelude
   [ "$(directive "$t" warn-unused)" = no ] || both="$both --warn-unused"
   [ "$(directive "$t" fn-same)" = yes ] && both="$both --fn-same"
+  for m in $(directive "$t" bounded-stack); do both="$both --bounded-stack $m"; done
   for n in $(directive "$t" eval-fuel); do both="$both --eval-fuel $n"; done
   goal=$(directive "$t" goal)
   [ -n "$goal" ] && both="$both --goal $goal"
