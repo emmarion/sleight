@@ -74,11 +74,6 @@
   (let ((many R2) (erased dr2)) (rnorm-pre k R x dr))
   (RsOk l3 c0 (MkRq q L h R2) (MkRch l3 c0 a c (MkRq q L h R2) n run (MkDc q L R2 h l x dl dr2) z)))
 
-(def-fns _ $ (many find-at : (subterm many (List (Rn)) A) (many (List (Rn)) B) (many (Nat) acc) -> (many (Maybe (Nat)) r))
-  (let-match many (slot-eq (slot-of A) (slot-of B)) (ENone _) ((ESome _ _) (Some _ acc)))
-  (let-match many A (Cons _ _ A1) ((Nil _) (None _)))
-  (tail $ find-at A1 B (Succ acc)))
-
 (def-fns _ $ (many c-certify-f : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Nat) fuel) (many (LmC) lc) (many (Maybe (Rq)) mt) -> (many (Rs l3 c0) res))
   (let ((many no)) (RsNo l3 c0 e ch))
   (let-match many mt (Some _ t) ((None _) no))
@@ -86,8 +81,8 @@
   (let-match many R1 (Cons _ _ Rt) ((Nil _) no))
   (let-match many e (MkRq q L h R))
   (let-match many t (MkRq tq tL th tR))
-  (let-match many (find-at R R1 0) (Some _ i) ((None _) no))
-  (let-match many (find-at tR Rt 0) (Some _ j1) ((None _) no))
+  (let-match many (find-at 1000000000000 R R1 0) (Some _ i) ((None _) no))
+  (let-match many (find-at 1000000000000 tR Rt 0) (Some _ j1) ((None _) no))
   (let ((many j)) (monus j1 1))
   (let-match many (run-at i R) (Some _ rg) ((None _) no))
   (let-match many (run-at j tR) (Some _ rg2) ((None _) no))

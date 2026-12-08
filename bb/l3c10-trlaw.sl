@@ -239,7 +239,7 @@
   (let-match many (train-tgt-s g1 c0 e ch) (TgOk t S) ((TgNo) (None _)))
   (let-match erased ch (MkRch _ _ _ c _ _ _ dc _))
   (let-match many (c-lm e c dc) (LmOk _ _ _ _ _ _ _ _ _ _ _ _ _ R1 _ _ _) ((LmNo _) no))
-  (let-match many (find-at R1 S 0) (Some _ i) ((None _) no))
+  (let-match many (find-at 1000000000000 R1 S 0) (Some _ i) ((None _) no))
   (let ((many k) (many _) (erased _) (erased _) (erased _) (erased _)) (divmod i (Succ 1) (LtZ 1)))
   (let-match many (ls-train k c0 e ch) (RsOk _ _ e1 ch1) ((RsNo _ _ _ _) no))
   (let-match many (rq-same e1 t) (BTrue) ((BFalse) no))

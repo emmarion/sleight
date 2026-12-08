@@ -829,7 +829,7 @@
 
 (def-fns _ $ (many rs-to : (erased (Conf) c0) (many (Rs l3 c0) r) (many (Rq) t) -> (many (Rs l3 c0) res))
   (let-match many r (RsOk _ _ e1 ch1) ((RsNo _ _ _ _) r))
-  (match many (rq-same e1 t) _ ((ESome _ eq) (let-match erased eq (Refl _ _)) r) ((ENone _) (RsNo l3 c0 e1 ch1))))
+  (match many (rq-eqb e1 t) _ ((BTrue) r) ((BFalse) (RsNo l3 c0 e1 ch1))))
 
 (def-fns _ $ (many stk-cnt : (subterm many (List (Rn)) L) (many (Nat) acc) -> (many (Nat) n))
   (let-match many L (Cons _ r0 L1) ((Nil _) acc))
@@ -857,7 +857,7 @@
   (rs-to c0 (c-walk-n d c0 e ch) t))
 
 (def-fns _ $ (many c-reach : (erased (Conf) c0) (subterm many (Nat) fuel) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Rq) t) (many (Nat) ct) -> (many (Rs l3 c0) res))
-  (let-match many (rq-same e t) (ENone _) ((ESome _ eq) (let-match erased eq (Refl _ _)) (RsOk l3 c0 e ch)))
+  (let-match many (rq-eqb e t) (BFalse) ((BTrue) (RsOk l3 c0 e ch)))
   (let-match many (walk-to c0 e ch t ct) (RsNo _ _ _ _) ((RsOk _ _ e1 ch1) (RsOk l3 c0 e1 ch1)))
   (let-match many fuel (Succ f) ((Zero) (RsNo l3 c0 e ch)))
   (let-match many (c-move9 c0 e ch) (RsOk _ _ e1 ch1) ((RsNo _ _ e1 ch1) (RsNo l3 c0 e1 ch1)))
@@ -886,19 +886,103 @@
 (def-fns _ $ (many rnorm-q : (many (List (Rn)) L) (erased (List (Bool)) x) (erased (Den L x) d) -> (many (List (Rn)) L2) (erased (Den L2 x) d2))
   (match many (rn-normal L) _ ((BTrue) (values L d)) ((BFalse) (rnorm L x d))))
 
-(def-fns _ $ (many c-certify : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Nat) fuel) (many (Maybe (Rq)) mt) -> (many (Rs l3 c0) res))
-  (let-match many mt (Some _ t) ((None _) (RsNo l3 c0 e ch)))
+(def-fns _ $ (many rnorm-l : (many (List (Rn)) L) -> (many (List (Rn)) L2))
+  (let ((erased l) (erased dl)) (den-ex L))
+  (let ((many L2) (erased _)) (rnorm-q L l dl))
+  L2)
+
+(def-fns _ $ (many rq-norm : (many (Rq) t) -> (many (Rq) t2))
+  (let-match many t (MkRq q L h R))
+  (MkRq q (rnorm-l L) h (rnorm-l R)))
+
+(def-fns _ $ (many stk-of : (many (Rq) t) -> (many (Nat) n))
+  (let-match many t (MkRq _ L _ _))
+  (stk-cnt L 0))
+
+(def-fns _ $ (many rtake : (subterm many (Nat) k) (many (List (Rn)) L) -> (many (List (Rn)) P))
+  (let-match many k (Succ k1) ((Zero) (Nil (Rn))))
+  (let-match many L (Cons _ rn L1) ((Nil _) L))
+  (Cons _ rn (notail $ rtake k1 L1)))
+
+(def-adts
+  ((TkCut : ((List (Bool)) x) -> Type)
+    enum
+    (many TkCutOk : (erased (List (Bool)) x) (many (List (Rn)) A) (erased (Den A x) d) (many (List (Rn)) T B) -> (TkCut x))
+    (many TkCutNo : (erased (List (Bool)) x) -> (TkCut x))))
+
+(def-fns _ $ (many fr-cut : (many (List (Rn)) A) (erased (List (Bool)) x) (erased (Den A x) d) (many (List (Rn)) B) -> (many (TkCut x) r))
+  (let ((many A2) (many S) (many C) (erased d2)) (far-wrap 4096 A x d))
+  (let-match many (find-at 65536 B S 0) (Some _ j) ((None _) (TkCutNo x)))
+  (let ((many T)) (rtake j B))
+  (TkCutOk x A2 d2 T (rcat (rnorm-l T) C)))
+
+(def-adts
+  ((TkIn : ((Conf) c0) -> Type)
+    enum
+    (many TkInOk : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Rq) t) (many (List (Rn)) TL TR) -> (TkIn c0))
+    (many TkInNo : (erased (Conf) c0) -> (TkIn c0))))
+
+(def-fns _ $ (many fr-in : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Rq) t) -> (many (TkIn c0) r))
+  (let-match many e (MkRq q L h R))
+  (let-match many t (MkRq tq tL th tR))
+  (let-match erased ch (MkRch _ _ _ _ _ _ _ dc _))
+  (let-match erased dc (MkDc _ _ _ _ l r dl dr))
+  (let-match many (fr-cut L l dl tL) (TkCutOk _ L2 dl2 TL BL) ((TkCutNo _) (TkInNo c0)))
+  (let-match many (fr-cut R r dr tR) (TkCutOk _ R2 dr2 TR BR) ((TkCutNo _) (TkInNo c0)))
+  (TkInOk c0 (MkRq q L2 h R2) (rch-den l3 c0 q h L R L2 R2 ch l r dl dr dl2 dr2) (MkRq tq BL th BR) TL TR))
+
+(def-adts
+  ((TkOut : ((List (Bool)) x) -> Type)
+    enum
+    (many TkOutOk : (erased (List (Bool)) x) (many (List (Rn)) A) (erased (Den A x) d) -> (TkOut x))
+    (many TkOutNo : (erased (List (Bool)) x) -> (TkOut x))))
+
+(def-fns _ $ (many fr-side : (many (List (Rn)) A) (erased (List (Bool)) x) (erased (Den A x) d) (many (List (Rn)) T) -> (many (TkOut x) r))
+  (let ((many F) (many S) (erased f) (erased s) (erased df) (erased ds) (erased c)) (rcut 1000000000000 A x d))
+  (let ((erased y) (erased dt)) (den-ex T))
+  (let ((many Tn) (erased dtn)) (rnorm-q T y dt))
+  (let-match many (rns-same F Tn) (ESome _ eq) ((ENone _) (TkOutNo x)))
+  (let-match erased eq (Refl _ _))
+  (let-match erased (den-fn F f y df dtn) (Refl _ _))
+  (let ((many A2) (erased x2) (erased d2) (erased c2)) (rapp T y dt S s ds))
+  (let-match erased (cat-fn (Bool) f s x x2 c c2) (Refl _ _))
+  (TkOutOk x A2 d2))
+
+(def-fns _ $ (many fr-out : (erased (Conf) c0) (many (Rs l3 c0) rs) (many (Rq) t) (many (List (Rn)) TL TR) -> (many (Rs l3 c0) res))
+  (let-match many rs (RsOk _ _ e1 ch1) ((RsNo _ _ _ _) rs))
+  (let ((many no)) (RsNo l3 c0 e1 ch1))
+  (let-match many e1 (MkRq q L h R))
+  (let-match many t (MkRq tq _ th _))
+  (let-match many (eq-nat q tq) (ESome _ eq) ((ENone _) no))
+  (let-match many (eq-bit h th) (ESome _ eh) ((ENone _) no))
+  (let-match erased eq (Refl _ _))
+  (let-match erased eh (Refl _ _))
+  (let-match erased ch1 (MkRch _ _ _ _ _ _ _ dc _))
+  (let-match erased dc (MkDc _ _ _ _ l r dl dr))
+  (let-match many (fr-side L l dl TL) (TkOutOk _ L2 dl2) ((TkOutNo _) no))
+  (let-match many (fr-side R r dr TR) (TkOutOk _ R2 dr2) ((TkOutNo _) no))
+  (RsOk l3 c0 (MkRq q L2 h R2) (rch-den l3 c0 q h L R L2 R2 ch1 l r dl dr dl2 dr2)))
+
+(def-fns _ $ (many cert-whole : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Rq) t) (many (Rs l3 c0) rs) -> (many (Rs l3 c0) res))
+  (let ((many no)) (RsNo l3 c0 e ch))
+  (let-match many rs (RsOk _ _ e1 ch1) ((RsNo _ _ _ _) no))
   (let-match many t (MkRq q L h R))
   (let ((erased l) (erased dl)) (den-ex L))
   (let ((erased r) (erased dr)) (den-ex R))
   (let ((many L2) (erased dl2)) (rnorm-q L l dl))
   (let ((many R2) (erased dr2)) (rnorm-q R r dr))
-  (let-match many (c-reach c0 fuel e ch (MkRq q L2 h R2) (stk-cnt L2 0)) (RsOk _ _ e1 ch1) ((RsNo _ _ _ _) (RsNo l3 c0 e ch)))
-  (let-match many (rq-same e1 (MkRq q L2 h R2)) (ESome _ eq) ((ENone _) (RsNo l3 c0 e ch)))
+  (let-match many (rq-same e1 (MkRq q L2 h R2)) (ESome _ eq) ((ENone _) no))
   (let-match erased eq (Refl _ _))
-  (let-match erased ch1 (MkRch _ _ a c _ n run dc z))
-  (let-match erased (dc-fn e1 c (MkConf q l h r) dc (MkDc q L2 R2 h l r dl2 dr2)) (Refl _ _))
-  (RsOk l3 c0 t (MkRch l3 c0 a c t n run (MkDc q L R h l r dl dr) z)))
+  (RsOk l3 c0 t (rch-den l3 c0 q h L2 R2 L R ch1 l r dl2 dr2 dl dr)))
+
+(def-fns _ $ (many c-certify : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Nat) fuel) (many (Maybe (Rq)) mt) -> (many (Rs l3 c0) res))
+  (let-match many mt (Some _ t) ((None _) (RsNo l3 c0 e ch)))
+  (let ((many f)) (match many (fr-in c0 e ch t) (((Rs l3 c0) r))
+    ((TkInOk _ e2 ch2 t2 TL TR) (fr-out c0 (c-reach c0 fuel e2 ch2 t2 (stk-of t2)) t TL TR))
+    ((TkInNo _) (RsNo l3 c0 e ch))))
+  (let-match many f (RsNo _ _ _ _) ((RsOk _ _ _ _) f))
+  (let ((many tn)) (rq-norm t))
+  (cert-whole c0 e ch t (c-reach c0 fuel e ch tn (stk-of tn))))
 
 (def-fns _ $ (many fe-cert : (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) (many (Bool) child) (many (LmC) lc) (many (Maybe (Nat)) mp) (many (Nat) rho)
     -> (many (Rs l3 c0) res))

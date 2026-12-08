@@ -189,17 +189,21 @@
   (let-match many (lt-dec qo q) (Yes _ _ _ _ _) ((No _ _ _ _ _) no))
   (fd-levels (monus q qo) c0 e ch))
 
+(def-fns _ $ (many rn-eqb : (many (Rn) a b) -> (many (Bool) r))
+  (let-match many (slot-eq (slot-of a) (slot-of b)) (ENone _) ((ESome _ _) (BTrue)))
+  (match many (rn-same a b) _ ((ESome _ _) (BTrue)) ((ENone _) (BFalse))))
+
 (def-fns _ $ (many rns-eq : (subterm many (List (Rn)) A) (many (List (Rn)) Bs) -> (many (Bool) r))
   (let-match many (slot-eq (slot-of A) (slot-of Bs)) (ENone _) ((ESome _ _) (BTrue)))
   (let-match many A (Cons _ ra A1) ((Nil _) (match many Bs _ ((Nil _) (BTrue)) (else (BFalse)))))
   (let-match many Bs (Cons _ rb Bq) ((Nil _) (BFalse)))
-  (let-match many ra (MkRn x m) (else (let-match many (rn-same ra rb) (ESome _ _) ((ENone _) (BFalse))) (tail $ rns-eq A1 Bq)))
+  (let-match many ra (MkRn x m) (else (let-match many (rn-eqb ra rb) (BTrue) ((BFalse) (BFalse))) (tail $ rns-eq A1 Bq)))
   (let-match many rb (MkRn x2 m2) (else (BFalse)))
   (let-match many (eq-bit x x2) (ESome _ _) ((ENone _) (BFalse)))
   (let-match many (nat-eq m m2) (Equal _ _ _) (else (BFalse)))
   (tail $ rns-eq A1 Bq))
 
-(def-fns _ $ (many rq-eq : (many (Rq) e e2) -> (many (Bool) r))
+(def-fns _ $ (many rq-eqb : (many (Rq) e e2) -> (many (Bool) r))
   (let-match many e (MkRq q L h R))
   (let-match many e2 (MkRq qb Lb hb Rb))
   (let-match many (nat-eq q qb) (Equal _ _ _) (else (BFalse)))
@@ -405,7 +409,7 @@
 (def-fns _ $ (many dcheck : (many (Nat) reps idx) (many (Rq) e e2) -> (many (Nat) v))
   (let-match many (drep reps idx e) (Some _ m) ((None _) 0))
   (let-match many m (Some _ e3) ((None _) 2))
-  (match many (rq-eq e3 e2) _ ((BTrue) 1) ((BFalse) 3)))
+  (match many (rq-eqb e3 e2) _ ((BTrue) 1) ((BFalse) 3)))
 
 (def-fns _ $ (many dloop : (subterm many (Nat) fuel) (many (Nat) tidx reps mv ok) (many (Rq) e) (many (String) s) -> (many (HRes) r))
   (let-match many fuel (Succ f) ((Zero) (HOk ok e)))

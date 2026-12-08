@@ -98,10 +98,6 @@
   (let ((erased zX) (erased c2) (erased g2)) (s3-go lo1 t lo z w1 X tX ct))
   (values zX c2 (go-cat _ _ _ g1 g2)))
 
-(def-fns _ $ (erased cat-nilr : (erased Type A) (subterm erased (List A) x) -> (erased (Cat A x (Nil A) x) c))
-  (let-match erased x (Cons _ a x1) ((Nil _) (CatN A (Nil A))))
-  (CatC A a x1 (Nil A) x1 (cat-nilr A x1)))
-
 (def-lvl LF)
 
 (def-adts
