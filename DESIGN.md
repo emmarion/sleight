@@ -832,6 +832,12 @@ for this purpose, from the call's results and from the function's own
 returns alike (§36). The marks wrap a call and nothing else. They are
 an error in an erased position.
 
+Under the compiler flag `--bounded-stack warn` or `--bounded-stack
+error`, every non-erased same-level call outside an at-function must
+be in tail position, whether marked or not, on pain of a warning or an
+error respectively. The check covers the prelude, std, and extern
+models alike.
+
 **`delegate`.** `(delegate (f ...))` is `tail` plus the same
 pass-through requirement on the arguments: in the post-erasure code the
 marked function's body is nothing but the call, and the non-erased
