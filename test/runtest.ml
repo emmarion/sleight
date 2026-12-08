@@ -40,7 +40,7 @@ let directive src key =
   let value line = if String.starts_with ~prefix line then Some (String.sub line (String.length prefix) (String.length line - String.length prefix)) else None in
   List.filter_map value (String.split_on_char '\n' src)
 
-let preloaded = lazy (Builtin.load ())
+let preloaded = lazy (Elab.bounded_stack := `Error; Builtin.load ())
 let ocamlfind = lazy (Sys.command "ocamlfind ocamlopt -version > /dev/null 2>&1" = 0)
 
 let at s i p = i + String.length p <= String.length s && String.sub s i (String.length p) = p

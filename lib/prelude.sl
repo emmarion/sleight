@@ -1932,11 +1932,19 @@
   (let ((unique _) (erased ys) (unique r) (erased p)) (array-swap-imm _ _ a i x _ nth im ix))
   (values ys r p))
 
+(def-lvl array-length-lvl)
+
 (def-fns _ $ (many extern array-length : (erased Type A) (erased (List A) xs)
     (subterm unique (Array A xs) a) -> (many (Nat) len) (erased (Length A xs len) p) (unique a is r at a))
-  (let-match unique a (ACons _ _ hd tl u) ((ANil _ u) (values (Zero) (LengthNil _) (at unique (u _)))))
-  (let ((many l1) (erased p1) (unique tl2)) (notail $ array-length _ _ tl))
-  (values (Succ l1) (LengthCons _ _ _ _ p1) (at unique (u _ _ hd tl2))))
+  (def-fns array-length-lvl $ (many from : (erased (List A) ys) (subterm unique (Array A ys) b) (many (Nat) j) ->
+      (many (Nat) n) (erased (Nat) k) (erased (Length A ys k) q) (erased (Add j k n) s) (unique b is r at b))
+    (let-match unique b (ACons _ _ hd tl u) ((ANil _ u) (values j (Zero) (LengthNil _) (add-zero-right j) (at unique (u _)))))
+    (let ((unique u2)) (cell-write unique u (ACons (slot-of hd) _)))
+    (let ((many n) (erased k1) (erased q1) (erased s1) (unique tl2)) (tail $ from _ tl (Succ j)))
+    (values n (Succ k1) (LengthCons _ _ _ _ q1) (add-unshift j k1 n s1) (at unique (u2 _ _ hd tl2))))
+  (let ((many l) (erased _) (erased q) (erased s) (unique a1)) (from _ a (Zero)))
+  (let-match erased s (AddZero _))
+  (values l q a1))
 
 (def-fns _ $ (many extern array-length-dec : (erased Type A) (erased (List A) xs)
     (subterm unique (Array A xs) a) ->
@@ -2085,11 +2093,19 @@
       (let ((erased ys1) (unique tl3) (erased p1)) (tail (bytes-set _ tl i1 x _ q)))
       (values (Cons (U8) hd ys1) (at unique (u _ hd tl3)) (SetThere _ _ _ _ _ _ p1)))))
 
+(def-lvl bytes-length-lvl)
+
 (def-fns _ $ (many extern bytes-length : (erased (List (U8)) xs) (subterm unique (Bytes xs) b) ->
     (many (Nat) len) (erased (Length (U8) xs len) p) (unique b is r at b))
-  (let-match unique b (BCons _ hd tl u) ((BNil u) (values (Zero) (LengthNil _) (at unique (u)))))
-  (let ((many l1) (erased p1) (unique tl2)) (notail $ bytes-length _ tl))
-  (values (Succ l1) (LengthCons _ _ _ _ p1) (at unique (u _ hd tl2))))
+  (def-fns bytes-length-lvl $ (many from : (erased (List (U8)) ys) (subterm unique (Bytes ys) c) (many (Nat) j) ->
+      (many (Nat) n) (erased (Nat) k) (erased (Length (U8) ys k) q) (erased (Add j k n) s) (unique c is r at c))
+    (let-match unique c (BCons _ hd tl u) ((BNil u) (values j (Zero) (LengthNil _) (add-zero-right j) (at unique (u)))))
+    (let ((unique u2)) (cell-write unique u (BCons (slot-of hd) _)))
+    (let ((many n) (erased k1) (erased q1) (erased s1) (unique tl2)) (tail $ from _ tl (Succ j)))
+    (values n (Succ k1) (LengthCons _ _ _ _ q1) (add-unshift j k1 n s1) (at unique (u2 _ hd tl2))))
+  (let ((many l) (erased _) (erased q) (erased s) (unique b1)) (from _ b (Zero)))
+  (let-match erased s (AddZero _))
+  (values l q b1))
 
 (def-fns _ $ (many extern bytes-length-dec : (erased (List (U8)) xs) (subterm unique (Bytes xs) b) ->
     (erased (Nat) len) (erased (Length (U8) xs len) p) (many (Dec (Nat) Lt len bytes-limit) d) (unique b is r at b))
