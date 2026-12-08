@@ -298,6 +298,7 @@
   (let-match many (nat-is i 40) (BFalse) ((BTrue) (mac-chain3g (BFalse) c0 e ch)))
   (let-match many (nat-is i 47) (BFalse) ((BTrue) (mac-absorbx c0 e ch)))
   (let-match many (nat-is i 41) (BFalse) ((BTrue) (mac-absorbf c0 e ch)))
+  (let-match many (nat-is i 48) (BFalse) ((BTrue) (c-wfold c0 e ch)))
   (RsNo l3 c0 e ch))
 
 (def-fns _ $ (many s15-ent : (many (Nat) i) (erased (Conf) c0) (many (Rq) e) (erased (Rch l3 c0 e) ch) -> (many (Rs l3 c0) res))
