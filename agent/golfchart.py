@@ -4,7 +4,7 @@ usage: python3 agent/golfchart.py [--slc SLC] [--out DIR] RESULTS-DIR...
 
 Each RESULTS-DIR is a box-* directory or a run directory; runs of other tasks are skipped. Only finished
 sessions are checked: those with an answer.txt or a later session. A session with checks/ is valid when one of its
-checks has no `;! suppress`, proves the goal with SLC with no warnings, and runs perf.sl as below; its size is the
+checks has no `;! suppress`, proves the goal with SLC under `--bounded-stack error` with no warnings, and runs perf.sl as below; its size is the
 smallest such check's. A check with no `qed` is given one of `heapsort-fast`, which perf.sl calls by that name. An older session is valid when the sl files that its work/files.txt lists compile with SLC,
 with accept.sl and perf.sl, with no warnings and no `;! suppress`. A run is valid when the OCaml that SLC emits,
 built with ocamlfind, prints perf.sl's checksum and `minor-words 0` within a second. Results are cached in
@@ -22,6 +22,7 @@ CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacO
 LIBS = ["std/nat.sl", "std/list.sl", "std/macro.sl", "std/tactics.sl", "heapsort-fast/spec.sl"]
 TESTS = ["heapsort-fast/accept.sl", "heapsort-fast/perf.sl"]
 PERF = "heapsort-fast/perf.sl"
+FLAGS = ["--no-shape-note", "--bounded-stack", "error"]
 
 
 def runs(dirs):
@@ -46,7 +47,7 @@ def check(session, slc, build):
     size = sum((d / f).stat().st_size for f in fs if (d / f).exists())
     if not all((d / f).exists() for f in fs) or any(b";! suppress" in (d / f).read_bytes() for f in fs):
         return size, "missing or suppressed"
-    return size, run_perf([slc, "--no-shape-note", *LIBS, *fs, *TESTS], d, build)
+    return size, run_perf([slc, *FLAGS, *LIBS, *fs, *TESTS], d, build)
 
 
 def best_check(session, slc, build):
@@ -59,8 +60,8 @@ def best_check(session, slc, build):
         if r["exit"] or b";! suppress" in b.read_bytes():
             continue
         own = re.search(rb"\(qed\b", b.read_bytes())
-        p = subprocess.run([slc, "--no-shape-note", "--goal", "proved", *LIBS, b, *([] if own else [qed])], cwd=d, capture_output=True)
-        if not p.returncode and not re.search(rb"(?m)(^|: )warning: ", p.stderr) and run_perf([slc, "--no-shape-note", *LIBS, b, PERF], d, build) == "valid":
+        p = subprocess.run([slc, *FLAGS, "--goal", "proved", *LIBS, b, *([] if own else [qed])], cwd=d, capture_output=True)
+        if not p.returncode and not re.search(rb"(?m)(^|: )warning: ", p.stderr) and run_perf([slc, *FLAGS, *LIBS, b, PERF], d, build) == "valid":
             return r["size"], "valid"
     return min(sizes, default=0), "no valid check"
 
@@ -142,7 +143,7 @@ def main():
         data[name] = []
         ss = sorted(p for p in run.iterdir() if p.name.isdigit())
         for s in [s for s, later in zip(ss, ss[1:] + [None]) if later or (s / "answer.txt").exists()]:
-            key = f"{slc} {s.resolve()}"
+            key = f"{slc} {' '.join(FLAGS)} {s.resolve()}"
             if key not in cache:
                 cache[key] = dict(zip(("size", "status"), check(s, args.slc, out / "build")))
                 cache_file.write_text(json.dumps(cache, indent=1))

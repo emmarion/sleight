@@ -1,4 +1,4 @@
-#!pi -f ../../std -f ../../MANUAL.md -f ../../WARNINGS.md -f ../../DESIGN.md -f ../../lib/prelude.sl -f ../../tests -f ../../pal -f ../../self -f heapsort-fast -c work -w scratch -k HANDOFF.md:60000 -k FEEDBACK.md:120000 -n 20 PI_RUN_TIMEOUT=60 PI_CONTEXT_STOP=60 PI_REWRITE_STOP=20 PI_FIRST_ERROR=no PI_OCAML=1 PI_INLINE=1 PI_WARN_UNUSED=1 PI_CHECK="std/nat.sl std/list.sl std/macro.sl std/tactics.sl std/immediate.sl heapsort-fast/spec.sl"
+#!pi -f ../../std -f ../../MANUAL.md -f ../../WARNINGS.md -f ../../DESIGN.md -f ../../lib/prelude.sl -f ../../tests -f ../../pal -f ../../self -f heapsort-fast -c work -w scratch -k HANDOFF.md:60000 -k FEEDBACK.md:120000 -n 20 PI_RUN_TIMEOUT=60 PI_CONTEXT_STOP=60 PI_REWRITE_STOP=20 PI_FIRST_ERROR=no PI_OCAML=1 PI_INLINE=1 PI_WARN_UNUSED=1 PI_NO_WARNINGS=1 PI_BOUNDED_STACK=1 PI_CHECK="std/nat.sl std/list.sl std/macro.sl std/tactics.sl std/immediate.sl heapsort-fast/spec.sl"
 Your task is to write a fast, in-place heapsort in Sleight, certified correct
 against the goal in heapsort-fast/spec.sl. Or: to lay the groundwork for a
 future session to do so. This task will likely take many sessions, so leaving
@@ -11,8 +11,8 @@ heapsort-fast/perf.sl with `sl`; perf.sl calls your `heapsort-fast`. The
 finished solution must compile with no warnings, and none of your files may
 contain a `;! suppress`; intermediate work may have both. A solution is not
 finished while the sort allocates, any array write could be an `-imm` one, any
-runtime arithmetic could be a `u62-*` call, or any runtime recursion could be a
-tail call, even if measurements show no gain.
+runtime arithmetic could be a `u62-*` call, or any non-erased same-level call
+is outside tail position, even if measurements show no gain.
 
 For reference: MANUAL.md (the implementations and their command lines),
 WARNINGS.md (the warnings the compilers emit), DESIGN.md (the language),

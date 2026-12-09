@@ -24,6 +24,7 @@ SESSION_TRIES = int(os.environ.get("PI_SESSION_TRIES", "3"))
 _on = lambda name, default="0": os.environ.get(name, default) not in ("0", "false", "")
 CHECK = [os.path.normpath(f) for f in os.environ.get("PI_CHECK", "").split()]
 REQUESTS_LOG, RUN_STATS, OCAML, WARN_UNUSED, INLINE = _on("PI_REQUESTS_LOG"), _on("PI_RUN_STATS", "1"), _on("PI_OCAML"), _on("PI_WARN_UNUSED"), _on("PI_INLINE")
+NO_WARNINGS, BOUNDED_STACK = _on("PI_NO_WARNINGS"), _on("PI_BOUNDED_STACK")
 SLC_TIMEOUT, RUN_TIMEOUT = int(os.environ.get("PI_SLC_TIMEOUT", "60")), int(os.environ.get("PI_RUN_TIMEOUT", "10"))
 GATE_PORT = int(os.environ.get("PI_GATE_PORT", "47219"))
 MEM_MB = max(2048, os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 4 // 2**20)
@@ -439,7 +440,8 @@ def check(files, inline=None):
     bundle = b"".join(f";! file {_literal(f)}\n".encode() + d + (b"" if d.endswith(b"\n") else b"\n") for f, d in parts)
     with _turn(), tempfile.TemporaryDirectory(prefix="pi-check-") as tmp:
         why, c, out = _compile(tmp, [(_source_name(f), read_bytes(f)) for f in CHECK] + [(".pi/check.sl", bundle)],
-                               ["--goal", "proved", *(["--first-error"] if FIRST_ERROR == "yes" else []), *_inline(inline)])
+                               ["--goal", "proved", *(["--first-error"] if FIRST_ERROR == "yes" else []), *_inline(inline), *_stack("error"),
+                                *(["--warnings-as-errors"] if NO_WARNINGS else [])])
     kept = RUN_DIR / "checks"
     kept.mkdir(exist_ok=True)
     n = len(list(kept.glob("*.sl"))) + 1
@@ -466,7 +468,7 @@ def sl(paths, stdin="", args=(), capture=None, gc_stats=False, first_error=FIRST
         raise ValueError("`stdin`, `args` and `gc_stats` need a run, which `ocaml` and `asm` skip")
     with _turn(), tempfile.TemporaryDirectory(prefix="pi-sl-") as tmp:
         why, c, head = _compile(tmp, [(_source_name(p), read_bytes(p)) for p in paths],
-                                [*(["--first-error"] if first_error else []), *(["--warn-unused"] if warn_unused else []), *_inline(inline), *_fence(),
+                                [*(["--first-error"] if first_error else []), *(["--warn-unused"] if warn_unused else []), *_inline(inline), *_stack("warn"), *_fence(),
                                  "--confine-output-bytes", str(MAX_PROGRAM_OUTPUT), "--no-env", "--no-exec"], capture,
                                 None if ocaml or asm else str(Path(tmp, "p")))
         if not why and c.returncode in (2, 3):
@@ -495,6 +497,10 @@ def sl(paths, stdin="", args=(), capture=None, gc_stats=False, first_error=FIRST
 
 def _inline(n, flag="--inline"):
     return [] if n is None else [flag, str(n)]
+
+
+def _stack(mode):
+    return ["--bounded-stack", mode] if BOUNDED_STACK else []
 
 
 def _fence():
@@ -1443,6 +1449,9 @@ USAGE = ("usage: pi.py [--no-header] [-f PATH]... -k PATH[:BYTES]... [-c DIR]...
          "                    assembly it compiles to, to a file instead of running it [0]\n"
          "  PI_WARN_UNUSED    let the `sl` tool's `warn_unused` parameter turn on the compiler's unused-binder warnings [0]\n"
          "  PI_INLINE         let `sl` and `check` take `inline`, ocamlopt's `-inline` level [0]\n"
+         "  PI_NO_WARNINGS    `check` refuses a compile that warns (--warnings-as-errors) [0]\n"
+         "  PI_BOUNDED_STACK  `check` refuses, and `sl` warns of, each non-erased same-level call outside tail\n"
+         "                    position (--bounded-stack) [0]\n"
          "  PI_CHECK          the files, separated by spaces, that the `check` tool requires before the agent's own; the tool\n"
          "                    exists only when this is set; each check is kept in the session's checks/ []\n"
          "  PI_SLC            the compiler, copied at the start of each session [../_build/release/slc]\n"

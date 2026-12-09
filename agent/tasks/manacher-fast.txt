@@ -8,8 +8,8 @@ manacher-fast/below.sl, with its list interface or its array one. You may reuse 
 good use of arrays via `array-place-imm` and `array-swap-imm`, U62 arithmetic (prelude.sl's `u62-*` functions, in place
 of `nat-*`, and `u62-inc` and `u62-dec` in place of a runtime `Succ` and its match), tail calls and minimizing
 allocations; there is no time target. A solution is not finished while any array write could be an `-imm` one, any
-runtime arithmetic could be a `u62-*` call, or any runtime recursion could be a tail call, even if measurements show no
-gain. The `sl` tool's `gc_stats` reports how much a run allocates.
+runtime arithmetic could be a `u62-*` call, or any non-erased same-level call is outside tail position, even if
+measurements show no gain. The `sl` tool's `gc_stats` reports how much a run allocates.
 
 To check your work, call `check` with std/macro.sl, self/base.sl, pal/palindrome_relations.sl, manacher-fast/below.sl, then your files
 (and any pal/ files they use), one of them proving the goal with `(qed e)`.
