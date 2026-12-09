@@ -3199,7 +3199,7 @@
     (let ((unique ew2) (many envp)) $ notail $ check-call-proof ew1 fuel callbacks _ sugar rawargs ann env2 ctx callee desc (sub-positions _ args) lv params arg-terms $ list-rev _ tys)
     (let ((many env3)) $ unneeded _ ann env2 (env-back env2 envp) lv params arg-terms)
     (let ((many same)) $ and (mult-is-many pos) $ match many (env-level env3) (((Bool) _)) ((None _) (BFalse)) ((Some _ cur) (equal-env env3 lv $ TVar cur)))
-    (let ((many env4)) $ match many (and same $ cc-eq cc $ CCNoTail) (((Env) _)) ((BTrue) (stack-bound-report env3 (env-loc env) $ qshow env $ res-term callee)) ((BFalse) env3))
+    (let ((many env4)) $ match many (and same $ and (cc-eq cc $ CCNoTail) $ stack-bounded env3) (((Env) _)) ((BTrue) (stack-bound-report env3 (env-loc env) $ qshow env $ res-term callee)) ((BFalse) env3))
     (let ((many (CC) cc2))
       (match many (and same $ cc-eq cc $ CCPlain) _
         ((BTrue) (CCSame (env-loc env) $ qshow env $ res-term callee))
