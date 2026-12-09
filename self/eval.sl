@@ -26,20 +26,22 @@
 (def-fns _ $ (many st-push : (erased (Hist Block) a) (erased (List $ List $ Nat) ctx) (many (St a ctx) st) (many (List $ Nat) f) (many (List $ Ref Block a) vs) (erased (Lockstep (Nat) (Ref Block a) f vs) lk) -> (many (St a (Cons (List (Nat)) f ctx)) r))
   (match many st _ ((MkSt _ _ env) (MkSt _ _ $ FrVals _ _ f vs lk env))))
 
+(def-fns _ $ (many widen-ref : (erased (Hist Block) a) (erased (Hist Block) b) (erased (Suffix Block b a) le) (many (Ref Block a) r) -> (many (Ref Block b) r2))
+  (let ((erased _) (erased p)) (ref-widen _ _ _ le r))
+  (coerce r p))
+
 ; ---- Extern values (section 42; lib/ffi_core.ml): payload blocks, read and made through the store
 
-(def-fns _ $ (many zeros-before : (subterm many (List $ Nat) shape) (many (Nat) index) -> (many (Nat) n))
-  (let-match many shape (Cons _ a rest) ((Nil _) 0))
-  (let-match many index (Succ i) ((Zero) 0))
-  (let ((many n)) $ notail $ zeros-before rest i)
-  (let-match many a (Zero) (else n))
-  (Succ n))
+(def-fns _ $ (many zeros-before : (subterm many (List $ Nat) shape) (many (Nat) index) (many (Nat) n) -> (many (Nat) r))
+  (let-match many shape (Cons _ a rest) ((Nil _) n))
+  (let-match many index (Succ i) ((Zero) n))
+  (tail $ zeros-before rest i $ match many a (((Nat) _)) ((Zero) (Succ n)) (else n)))
 
-(def-fns _ $ (many fieldless-index : (subterm many (List $ Nat) shape) (many (Nat) k) -> (many (Nat) i))
-  (let-match many shape (Cons _ a rest) ((Nil _) 0))
-  (let-match many a (Zero) (else (Succ $ notail $ fieldless-index rest k)))
-  (let-match many k (Succ j) ((Zero) 0))
-  (Succ $ notail $ fieldless-index rest j))
+(def-fns _ $ (many fieldless-index : (subterm many (List $ Nat) shape) (many (Nat) k) (many (Nat) i) -> (many (Nat) r))
+  (let-match many shape (Cons _ a rest) ((Nil _) i))
+  (let-match many a (Zero) (else (tail $ fieldless-index rest k $ Succ i)))
+  (let-match many k (Succ j) ((Zero) i))
+  (tail $ fieldless-index rest j $ Succ i))
 
 (def-fns _ $ (many word-of-block : (erased Type R) (many (Block R) b) -> (many (Maybe $ Nat) w))
   (match many b _
@@ -47,7 +49,7 @@
     ((BTag _ ct fs)
       (let-match many fs (Nil _) (else (None _)))
       (let-match many ct (MkCtor _ _ index _ tagged _ shape _))
-      (Some _ $ match many tagged (((Nat) _)) ((BTrue) (zeros-before shape index)) ((BFalse) 0)))
+      (Some _ $ match many tagged (((Nat) _)) ((BTrue) (zeros-before shape index 0)) ((BFalse) 0)))
     ((BToken _) (Some _ 0))
     (else (None _))))
 
@@ -63,9 +65,9 @@
 (def-fns _ $ (many alloc-ext : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Payload) p) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) sf) (many (Ref Block hs2) a))
   (halloc _ hp $ BExt _ p))
 
-(def-fns _ $ (many byte-run : (subterm many (Nat) n) (many (Char) c) -> (many (Rope) r))
-  (let-match many n (Succ k) ((Zero) (REmpty)))
-  (RCat (RChar c) (notail $ byte-run k c)))
+(def-fns _ $ (many byte-run : (subterm many (Nat) n) (many (Char) c) (many (Rope) r) -> (many (Rope) r2))
+  (let-match many n (Succ k) ((Zero) r))
+  (tail $ byte-run k c $ RCat (RChar c) r))
 
 (def-fns _ $ (many char-of-nat : (many (Nat) n) -> (many (Maybe $ Char) c))
   (match many (lt-dec n u8-modulus) _
@@ -76,16 +78,15 @@
   (let-match many s (SCons c rest) ((SNil) (None _)))
   (match many i _ ((Zero) (Some _ $ char-code c)) ((Succ k) (tail $ byte-at rest k))))
 
-(def-fns _ $ (many le-read : (many (String) s) (many (Nat) i) (subterm many (Nat) n) -> (many (Maybe $ Nat) v))
-  (let-match many n (Succ n1) ((Zero) (Some _ 0)))
-  (let-match many (byte-at s i) (Some _ lo) ((None _) (None _)))
-  (let-match many (notail $ le-read s (Succ i) n1) (Some _ hi) ((None _) (None _)))
-  (Some _ $ nat-add lo $ nat-mul hi u8-modulus))
+(def-fns _ $ (many le-read : (many (String) s) (many (Nat) i) (subterm many (Nat) n) (many (Nat) v) -> (many (Maybe $ Nat) r))
+  (let-match many n (Succ n1) ((Zero) (Some _ v)))
+  (let-match many (byte-at s $ nat-add i n1) (Some _ b) ((None _) (None _)))
+  (tail $ le-read s i n1 $ nat-add b $ nat-mul v u8-modulus))
 
-(def-fns _ $ (many le-rope : (many (Nat) v) (subterm many (Nat) n) -> (many (Rope) r))
-  (let-match many n (Succ n1) ((Zero) (REmpty)))
-  (let ((many q) (many r) (erased _) (erased _) (erased _) (erased p)) (divmod v u8-modulus u8-modulus-pos))
-  (RCat (RChar $ MkChar $ MkU8 r p) (notail $ le-rope q n1)))
+(def-fns _ $ (many le-rope : (many (Nat) v) (subterm many (Nat) n) (many (Rope) r) -> (many (Rope) r2))
+  (let-match many n (Succ n1) ((Zero) r))
+  (let ((many q) (many m) (erased _) (erased _) (erased _) (erased p)) (divmod v u8-modulus u8-modulus-pos))
+  (tail $ le-rope q n1 $ RCat r $ RChar $ MkChar $ MkU8 m p))
 
 (def-fns _ $ (many str-range : (subterm many (String) s) (many (Nat) i) (many (Nat) n) (many (Rope) acc) -> (many (Rope) r))
   (let-match many s (SCons c rest) ((SNil) acc))
@@ -98,28 +99,28 @@
   (let ((many r) (erased _)) (flatten $ str-range s (nat-add j n) len $ RCat (str-range s (Zero) j $ REmpty) mid))
   r)
 
-(def-fns _ $ (many list-range : (erased Type A) (subterm many (List A) xs) (many (Nat) i) (many (Nat) n) -> (many (List A) r))
-  (let-match many xs (Cons _ x rest) ((Nil _) (Nil _)))
-  (let-match many i (Zero) ((Succ k) (tail $ list-range _ rest k n)))
-  (let-match many n (Succ m) ((Zero) (Nil _)))
-  (Cons _ x (notail $ list-range _ rest (Zero) m)))
+(def-fns _ $ (many list-range : (erased Type A) (subterm many (List A) xs) (many (Nat) i) (many (Nat) n) (many (List A) acc) -> (many (List A) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (list-rev _ acc)))
+  (let-match many i (Zero) ((Succ k) (tail $ list-range _ rest k n acc)))
+  (let-match many n (Succ m) ((Zero) (list-rev _ acc)))
+  (tail $ list-range _ rest (Zero) m $ Cons _ x acc))
 
 (def-fns _ $ (many field-nat : (erased (Hist Block) hs) (many (Heap hs) hp) (many (List $ Ref Block hs) fields) (many (Nat) i) -> (many (Nat) n))
   (match many (list-nth _ fields i) _ ((NthHit _ _ _ x _) (heap-nat _ hp x)) ((NthMiss _ _ _ _) 0)))
 
 (def-fns _ $ (many replace-field : (erased Type A) (subterm many (List A) fields)
-    (many (Nat) index) (many A value) -> (many (List A) out))
-  (let-match many fields (Cons _ x rest) ((Nil _) (Nil _)))
+    (many (Nat) index) (many A value) (many (List A) acc) -> (many (List A) out))
+  (let-match many fields (Cons _ x rest) ((Nil _) (list-rev _ acc)))
   (match many index _
-    ((Zero) (Cons _ value rest))
-    ((Succ k) (Cons _ x (notail $ replace-field _ rest k value)))))
+    ((Zero) (list-rev-onto _ acc $ Cons _ value rest))
+    ((Succ k) (tail $ replace-field _ rest k value $ Cons _ x acc))))
 
 (def-fns _ $ (many replace-fields : (erased Type A) (many (List A) fields)
     (subterm many (List $ Nat) indices) (many (List A) elems) -> (many (List A) out))
   (let-match many indices (Cons _ i rest) ((Nil _) fields))
   (match many elems _
     ((Nil _) fields)
-    ((Cons _ v tail2) (tail $ replace-fields _ (replace-field _ fields i v) rest tail2))))
+    ((Cons _ v tail2) (tail $ replace-fields _ (replace-field _ fields i v $ Nil _) rest tail2))))
 
 (def-fns _ $ (many array-elems : (erased (Hist Block) hs) (many (Heap hs) hp)
     (many (Ref Block hs) v) -> (many (Maybe $ Pair (Nat) $ IdMap $ Ref Block hs) r))
@@ -135,7 +136,7 @@
   (Some _ (idmap-prefix _ es n (Nil _))))
 
 (def-fns _ $ (many repeat-field : (erased Type A) (subterm many (Nat) n) (many A v) -> (many (List A) fields))
-  (match many n _ ((Zero) (Nil _)) ((Succ k) (Cons _ v (notail $ repeat-field _ k v)))))
+  (list-replicate _ n v))
 
 (def-fns _ $ (many array-construct : (erased (Hist Block) hs) (many (Heap hs) hp)
     (many (Nat) index) (many (List $ Ref Block hs) fields) -> (erased (Hist Block) hs2)
@@ -168,17 +169,19 @@
       ((Some _ value) (hwrite _ hp array (BArray _ n (idmap-set _ index value es))))))
   (values hp2 (Some _ old)))
 
-(def-fns _ $ (many list-refs : (subterm many (Nat) fuel) (erased (Hist Block) hs)
-    (many (Heap hs) hp) (many (Ref Block hs) v) -> (many (Maybe $ List $ Ref Block hs) r))
+(def-fns _ $ (many list-refs-onto : (subterm many (Nat) fuel) (erased (Hist Block) hs)
+    (many (Heap hs) hp) (many (Ref Block hs) v) (many (List $ Ref Block hs) acc) -> (many (Maybe $ List $ Ref Block hs) r))
   (let-match many fuel (Succ k) ((Zero) (None _)))
   (let ((erased _) (many body) (erased sf)) (hread _ hp v))
-  (let-match many body (BTag _ _ fields) (else (Some _ $ Nil _)))
+  (let-match many body (BTag _ _ fields) (else (Some _ $ list-rev _ acc)))
   (let ((erased _) (erased pf)) (refs-widen _ _ _ sf fields))
-  (let-match many (coerce fields pf) (Cons _ x more)
-    (else (Some _ $ Nil _)))
-  (let-match many more (Cons _ rest _) (else (Some _ $ Nil _)))
-  (let-match many (notail $ list-refs k _ hp rest) (Some _ tl) ((None _) (None _)))
-  (Some _ $ Cons _ x tl))
+  (let-match many (coerce fields pf) (Cons _ x more) (else (Some _ $ list-rev _ acc)))
+  (let-match many more (Cons _ rest _) (else (Some _ $ list-rev _ acc)))
+  (tail $ list-refs-onto k _ hp rest $ Cons _ x acc))
+
+(def-fns _ $ (many list-refs : (subterm many (Nat) fuel) (erased (Hist Block) hs)
+    (many (Heap hs) hp) (many (Ref Block hs) v) -> (many (Maybe $ List $ Ref Block hs) r))
+  (list-refs-onto fuel _ hp v $ Nil _))
 
 (def-fns _ $ (many cons-string : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Nat) index) (many (List $ Ref Block hs) fields) -> (many (Maybe $ String) s))
   (let-match many index (Succ _) ((Zero) (Some _ $ SNil)))
@@ -189,12 +192,14 @@
   (Some _ $ SCons c rest))
 ;! restore warn SCons
 
-(def-fns _ $ (many alloc-payloads : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Payload) ps) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) rs))
-  (let-match many ps (Cons _ p rest) ((Nil _) (values hs hp (le-refl hs) $ Nil _)))
-  (let ((erased _) (many hp1) (erased s1) (many a)) $ alloc-ext _ hp p)
-  (let ((erased h2) (many hp2) (erased s2) (many rs)) $ notail $ alloc-payloads _ hp1 rest)
-  (let ((erased _) (erased pw)) (ref-widen _ _ _ s2 a))
-  (values h2 hp2 (hist-le-trans _ _ _ s1 s2) $ Cons _ (coerce a pw) rs))
+(def-fns _ $ (many alloc-payloads-onto : (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (subterm many (List $ Payload) ps) (many (List $ Ref Block hs) acc) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (List $ Ref Block hs2) rs))
+  (let-match many ps (Cons _ p rest) ((Nil _) (values hs hp le $ list-rev _ acc)))
+  (let ((erased h1) (many hp1) (erased s1) (many a)) $ alloc-ext _ hp p)
+  (let ((erased _) (erased pw)) (refs-widen _ _ _ s1 acc))
+  (tail $ alloc-payloads-onto hs0 h1 hp1 (hist-le-trans _ _ _ le s1) rest $ Cons _ a $ coerce acc pw))
+
+(def-fns _ $ (many alloc-payloads : (erased (Hist Block) hs) (many (Heap hs) hp) (many (List $ Payload) ps) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) rs))
+  (alloc-payloads-onto hs hs hp (le-refl hs) ps $ Nil _))
 
 (def-fns _ $ (many pos-block : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ctor) nopos) (many (Ctor) mkpos) (many (String) file) (many (Spot) p) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) a))
   (let-match many (spot-pos file p) (MkPos f l c) ((NoPos) (halloc _ hp $ BTag _ nopos $ Nil _)))
@@ -202,13 +207,15 @@
   (let ((erased h2) (many hp2) (erased s2) (many a)) $ halloc _ hp1 $ BTag _ mkpos rs)
   (values h2 hp2 (hist-le-trans _ _ _ s1 s2) a))
 
+(def-fns _ $ (many raw-list-onto : (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (many (Ctor) cons) (many (String) file) (subterm many (List $ Syn) xs) (many (Ref Block hs) tl) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (Ref Block hs2) a))
+  (let-match many xs (Cons _ x rest) ((Nil _) (values hs hp le tl)))
+  (let ((erased _) (many hp2) (erased s2) (many hd)) $ alloc-ext _ hp $ PRaw file x)
+  (let ((erased h3) (many hp3) (erased s3) (many c)) $ halloc _ hp2 $ BTag _ cons $ Cons _ hd $ Cons _ (widen-ref _ _ s2 tl) $ Nil _)
+  (tail $ raw-list-onto hs0 h3 hp3 (hist-le-trans _ _ _ (hist-le-trans _ _ _ le s2) s3) cons file rest c))
+
 (def-fns _ $ (many raw-list : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ctor) nil) (many (Ctor) cons) (many (String) file) (subterm many (List $ Syn) xs) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) a))
-  (let-match many xs (Cons _ x rest) ((Nil _) (halloc _ hp $ BTag _ nil $ Nil _)))
-  (let ((erased _) (many hp1) (erased s1) (many tl)) $ notail $ raw-list _ hp nil cons file rest)
-  (let ((erased _) (many hp2) (erased s2) (many hd)) $ alloc-ext _ hp1 $ PRaw file x)
-  (let ((erased _) (erased pw)) (ref-widen _ _ _ s2 tl))
-  (let ((erased h3) (many hp3) (erased s3) (many c)) $ halloc _ hp2 $ BTag _ cons $ Cons _ hd $ Cons _ (coerce tl pw) $ Nil _)
-  (values h3 hp3 (hist-le-trans _ _ _ (hist-le-trans _ _ _ s1 s2) s3) c))
+  (let ((erased h1) (many hp1) (erased s1) (many tl)) $ halloc _ hp $ BTag _ nil $ Nil _)
+  (raw-list-onto hs h1 hp1 s1 cons file (list-rev _ xs) tl))
 
 (def-fns _ $ (many heap-spot : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) -> (many (Spot) p))
   (let ((erased _) (many b) (erased lt)) (hread _ hp a))
@@ -219,23 +226,85 @@
   (let-match many r2 (Cons _ c _) ((Nil _) (PosSpot $ NoPos)))
   (PosSpot $ MkPos (heap-str _ hp f) (heap-nat _ hp l) (heap-nat _ hp c)))
 
+(def-fns _ $ (many syn-reposition : (many (String) file) (many (Syn) r) -> (many (Syn) r2))
+  (let ((many (Spot) p)) $ match many (raw-pos r) _ ((MkSpot l c) (PosSpot $ MkPos file l c)) (else (raw-pos r)))
+  (match many r _
+    ((RAtom _ s) (RAtom p s)) ((RWild _) (RWild p)) ((RNat _ n) (RNat p n)) ((RChr _ n) (RChr p n)) ((RString _ s) (RString p s))
+    ((RList _ xs) (RList p xs))))
+
+(def-adts $ (Walk : -> Type)
+  enum
+  (many WEnd : -> (Walk))
+  (many WPop : (many (Walk) k) -> (Walk))
+  (many WStep : (many (Walk) c) (many (Walk) k) -> (Walk)))
+
+(def-adts
+  ((SynWalk : ((Syn) x) ((Walk) k) ((Walk) c) -> Type)
+    enum
+    (many SwAtom : (erased (Spot) p) (erased (Name) s) (erased (Walk) k) -> (SynWalk (RAtom p s) k k))
+    (many SwWild : (erased (Spot) p) (erased (Walk) k) -> (SynWalk (RWild p) k k))
+    (many SwNat : (erased (Spot) p) (erased (Nat) n) (erased (Walk) k) -> (SynWalk (RNat p n) k k))
+    (many SwChr : (erased (Spot) p) (erased (Char) n) (erased (Walk) k) -> (SynWalk (RChr p n) k k))
+    (many SwStr : (erased (Spot) p) (erased (String) s) (erased (Walk) k) -> (SynWalk (RString p s) k k))
+    (many SwList : (erased (Spot) p) (erased (List $ Syn) ys) (erased (Walk) k c) (erased (SynsWalk ys k c) q) -> (SynWalk (RList p ys) k c)))
+  ((SynsWalk : ((List $ Syn) xs) ((Walk) k) ((Walk) w) -> Type)
+    enum
+    (many SwNil : (erased (Walk) k) -> (SynsWalk (Nil (Syn)) k (WPop k)))
+    (many SwCons : (erased (Syn) x) (erased (List $ Syn) rest) (erased (Walk) k k2 c) (erased (SynWalk x k2 c) p) (erased (SynsWalk rest k k2) q)
+       -> (SynsWalk (Cons (Syn) x rest) k (WStep c k2)))))
+
 (def-fns _
-  ((many syn-absolute : (many (String) file) (subterm many (Syn) r) -> (many (Syn) r2))
-    (let ((many (Spot) p)) $ match many (raw-pos r) _ ((MkSpot l c) (PosSpot $ MkPos file l c)) (else (raw-pos r)))
-    (match many r _
-      ((RAtom _ s) (RAtom p s)) ((RWild _) (RWild p)) ((RNat _ n) (RNat p n)) ((RChr _ n) (RChr p n)) ((RString _ s) (RString p s))
-      ((RList _ xs) (RList p $ notail $ syns-absolute file xs))))
-  ((many syns-absolute : (many (String) file) (subterm many (List $ Syn) xs) -> (many (List $ Syn) r))
-    (match many xs _ ((Nil _) (Nil _)) ((Cons _ x rest) (Cons _ (notail $ syn-absolute file x) $ notail $ syns-absolute file rest)))))
+  ((erased syn-walk : (subterm erased (Syn) x) (erased (Walk) k) -> (erased (Walk) c) (erased (SynWalk x k c) p))
+    (let-match erased x (RList p ys)
+      ((RAtom p s) (values k (SwAtom p s k))) ((RWild p) (values k (SwWild p k))) ((RNat p n) (values k (SwNat p n k)))
+      ((RChr p n) (values k (SwChr p n k))) ((RString p s) (values k (SwStr p s k))))
+    (let ((erased c) (erased q)) (syns-walk ys k))
+    (values c (SwList p ys k c q)))
+  ((erased syns-walk : (subterm erased (List $ Syn) xs) (erased (Walk) k) -> (erased (Walk) w) (erased (SynsWalk xs k w) p))
+    (let-match erased xs (Cons _ x rest) ((Nil _) (values (WPop k) (SwNil k))))
+    (let ((erased k2) (erased q)) (syns-walk rest k))
+    (let ((erased c) (erased p)) (syn-walk x k2))
+    (values (WStep c k2) (SwCons x rest k k2 c p q))))
+
+(def-adts $ (SynFrames : ((Walk) k) -> Type)
+  enum
+  (many SyTop : -> (SynFrames (WEnd)))
+  (many SyPush : (many (Spot) p) (many (List $ Syn) done) (many (List $ Syn) rest) (erased (Walk) k k2) (erased (SynsWalk rest k k2) q)
+     (many (SynFrames k) up) -> (SynFrames k2)))
+
+(def-fns _ $ (many syns-absolute : (subterm erased (Walk) w) (many (String) file) (many (List $ Syn) xs) (many (List $ Syn) done)
+    (erased (Walk) k) (erased (SynsWalk xs k w) so) (many (SynFrames k) fr) -> (many (List $ Syn) r))
+  (let-match many xs (Cons _ x rest)
+    ((Nil _)
+      (let-match erased so (SwNil _))
+      (let-match many fr (SyPush p done2 rest2 k1 _ q up) ((SyTop) (list-rev _ done)))
+      (tail $ syns-absolute k file rest2 (Cons _ (syn-reposition file $ RList p $ list-rev _ done) done2) k1 q up)))
+  (let-match erased so (SwCons _ _ _ k2 c sx sr))
+  (let-match many x (RList p ys) (else (tail $ syns-absolute k2 file rest (Cons _ (syn-reposition file x) done) k sr fr)))
+  (let-match erased sx (SwList _ _ _ _ sy))
+  (tail $ syns-absolute c file ys (Nil _) k2 sy (SyPush p done rest k k2 sr fr)))
+
+(def-fns _ $ (many syn-absolute : (many (String) file) (many (Syn) r) -> (many (Syn) r2))
+  (let ((erased w) (erased so)) (syns-walk (Cons _ r $ Nil _) (WEnd)))
+  (let-match many (syns-absolute w file (Cons _ r $ Nil _) (Nil _) (WEnd) so (SyTop)) (Cons _ y _) ((Nil _) r))
+  y)
+
+(def-fns _ $ (many syns-adopt : (many (String) f) (subterm many (List $ Pair (String) (Syn)) found) (many (List $ Syn) acc) -> (many (List $ Syn) r))
+  (let-match many found (Cons _ gr rest) ((Nil _) acc))
+  (let-match many gr (MkPair _ _ g r))
+  (tail $ syns-adopt f rest $ Cons _ (match many (or (str-is-empty g) $ str-eqb f g) _ ((BTrue) r) ((BFalse) (syn-absolute g r))) acc))
+
+(def-fns _ $ (many heap-syns-onto : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Maybe $ String) file) (subterm many (List $ Ref Block hs) refs) (many (List $ Pair (String) (Syn)) found) -> (many (String) f) (many (List $ Syn) xs))
+  (let-match many refs (Cons _ a rest)
+    ((Nil _) (let ((many (String) f)) $ match many file _ ((Some _ g) g) ((None _) "")) (values f $ syns-adopt f found $ Nil _)))
+  (let ((erased _) (many b) (erased _)) (hread _ hp a))
+  (let-match many b (BExt _ p) (else (tail $ heap-syns-onto _ hp file rest found)))
+  (let-match many p (PRaw g r) (else (tail $ heap-syns-onto _ hp file rest found)))
+  (let ((many (Maybe $ String) adopted)) $ match many file _ ((Some _ f) (Some _ f)) ((None _) (match many (str-is-empty g) _ ((BTrue) (None _)) ((BFalse) (Some _ g)))))
+  (tail $ heap-syns-onto _ hp adopted rest $ Cons _ (MkPair _ _ g r) found))
 
 (def-fns _ $ (many heap-syns : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Maybe $ String) file) (subterm many (List $ Ref Block hs) refs) -> (many (String) f) (many (List $ Syn) xs))
-  (let-match many refs (Cons _ a rest) ((Nil _) (values (match many file _ ((Some _ f) f) ((None _) "")) $ Nil _)))
-  (let ((erased _) (many b) (erased _)) (hread _ hp a))
-  (let-match many b (BExt _ p) (else (tail $ heap-syns _ hp file rest)))
-  (let-match many p (PRaw g r) (else (tail $ heap-syns _ hp file rest)))
-  (let ((many (Maybe $ String) adopted)) $ match many file _ ((Some _ f) (Some _ f)) ((None _) (match many (str-is-empty g) _ ((BTrue) (None _)) ((BFalse) (Some _ g)))))
-  (let ((many f) (many xs)) $ notail $ heap-syns _ hp adopted rest)
-  (values f $ Cons _ (match many (or (str-is-empty g) $ str-eqb f g) _ ((BTrue) r) ((BFalse) (syn-absolute g r))) xs))
+  (heap-syns-onto _ hp file refs $ Nil _))
 
 (def-fns _ $ (many heap-handle : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) -> (many (Name) n))
   (let ((erased _) (many b) (erased _)) (hread _ hp a))
@@ -271,12 +340,14 @@
     ((None _) (halloc _ hp (BError _ "slots constructor: out of fuel")))
     ((Some _ ks) (halloc _ hp (slots-block _ (list-rev _ ks) 0 (MEmpty _) (MEmpty _))))))
 
-(def-fns _ $ (many list-block : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ctor) nil) (many (Ctor) cons) (subterm many (List $ Ref Block hs) xs) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) a))
-  (let-match many xs (Cons _ x rest) ((Nil _) (halloc _ hp $ BTag _ nil $ Nil _)))
-  (let ((erased _) (many hp1) (erased s1) (many tl)) $ notail $ list-block _ hp nil cons rest)
-  (let ((erased _) (erased pw)) (ref-widen _ _ _ s1 x))
-  (let ((erased h2) (many hp2) (erased s2) (many c)) $ halloc _ hp1 $ BTag _ cons $ Cons _ (coerce x pw) $ Cons _ tl $ Nil _)
-  (values h2 hp2 (hist-le-trans _ _ _ s1 s2) c))
+(def-fns _ $ (many list-block-onto : (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (many (Ctor) cons) (subterm many (List $ Ref Block hs0) xs) (many (Ref Block hs) tl) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (Ref Block hs2) a))
+  (let-match many xs (Cons _ x rest) ((Nil _) (values hs hp le tl)))
+  (let ((erased h2) (many hp2) (erased s2) (many c)) $ halloc _ hp $ BTag _ cons $ Cons _ (widen-ref _ _ le x) $ Cons _ tl $ Nil _)
+  (tail $ list-block-onto hs0 h2 hp2 (hist-le-trans _ _ _ le s2) cons rest c))
+
+(def-fns _ $ (many list-block : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ctor) nil) (many (Ctor) cons) (many (List $ Ref Block hs) rxs) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) a))
+  (let ((erased h1) (many hp1) (erased s1) (many tl)) $ halloc _ hp $ BTag _ nil $ Nil _)
+  (list-block-onto hs h1 hp1 s1 cons rxs tl))
 
 (def-fns _ $ (many ext-construct : (erased (Hist Block) hs) (many (Heap hs) hp) (many (ExtType) ext) (many (Nat) index) (many (List $ Ref Block hs) fields) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) sf) (many (Ref Block hs2) a))
   (let-match many ext (ExtHalf)
@@ -406,7 +477,7 @@
           (values hs2 hp2 le $ Some _ $ MkPair _ _ i fs))
         ((None _)
           (match many tagged _
-            ((BTrue) (values hs hp (le-refl hs) $ Some _ $ MkPair _ _ (fieldless-index shape w) $ Nil _))
+            ((BTrue) (values hs hp (le-refl hs) $ Some _ $ MkPair _ _ (fieldless-index shape w 0) $ Nil _))
             ((BFalse) (values hs hp (le-refl hs) $ None _)))))))
   (match many b _
     ((BExt _ p)
@@ -422,7 +493,7 @@
       (let-match many ext (Some _ e) ((None _) (values hs hp (le-refl hs) (None _))))
       (let-match many e (ExtSlots nl cs) (else (values hs hp (le-refl hs) (None _))))
       (let ((erased _) (erased pw)) (idmap-widen _ _ _ lt ks))
-      (let ((erased h2) (many hp2) (erased le2) (many l)) (list-block _ hp nl cs (list-rev _ $ idmap-prefix _ (coerce ks pw) n $ Nil _)))
+      (let ((erased h2) (many hp2) (erased le2) (many l)) (list-block _ hp nl cs (idmap-prefix _ (coerce ks pw) n $ Nil _)))
       (values h2 hp2 le2 (Some _ (MkPair _ _ 0 (Cons _ l (Nil _))))))
     ((BTag _ ct fs)
       (let-match many tagged (BTrue) ((BFalse) (values hs hp (le-refl hs) $ None _)))
@@ -539,7 +610,7 @@
   (result-ctor _ hp1 cs 1 $ Cons _ (PNat n) $ Nil _))
 
 (def-fns _ $ (many le-result : (many (String) s) (many (Nat) i) (many (Nat) n) -> (many (ExtResult) r))
-  (match many (le-read s i n) _ ((Some _ k) (ErPayload $ PNat k)) ((None _) (ErError "a little-endian read past the end"))))
+  (match many (le-read s i n 0) _ ((Some _ k) (ErPayload $ PNat k)) ((None _) (ErError "a little-endian read past the end"))))
 
 (def-fns _ $ (many apply-extern : (erased (Nat) n) (many (Extern n) e) (many (List $ Ctor) cs) (erased (Hist Block) hs) (many (Heap hs) hp) (many (List $ Ref Block hs) args) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) r))
   (let ((many (Maybe $ Ref Block hs) a)) $ match many (list-nth _ args 0) _ ((NthHit _ _ _ x _) (Some _ x)) ((NthMiss _ _ _ _) (None _)))
@@ -562,19 +633,19 @@
       ((ExListToArray) (ErListToArray))
       ((ExBytesMake)
         (let-match many (char-of-nat nb) (Some _ c) ((None _) (ErError "bytes-make: a code above 255")))
-        (let ((many s) (erased _)) (flatten $ byte-run na c))
+        (let ((many s) (erased _)) (flatten $ byte-run na c $ REmpty))
         (ErPayload $ PBytes s))
       ((ExBytesGet) (match many (byte-at sa nb) _ ((Some _ k) (ErPayload $ PNat k)) ((None _) (ErError "bytes-get: past the end"))))
       ((ExBytesGet16) (le-result sa nb 2))
       ((ExBytesGet32) (le-result sa nb 4))
       ((ExStrGet16) (le-result sa nb 2))
       ((ExStrGet32) (le-result sa nb 4))
-      ((ExBytesSet16) (ErWrite 0 $ PBytes $ str-splice sa nb 2 $ le-rope (field-nat _ hp args 2) 2))
-      ((ExBytesSet32) (ErWrite 0 $ PBytes $ str-splice sa nb 4 $ le-rope (field-nat _ hp args 2) 4))
+      ((ExBytesSet16) (ErWrite 0 $ PBytes $ str-splice sa nb 2 $ le-rope (field-nat _ hp args 2) 2 $ REmpty))
+      ((ExBytesSet32) (ErWrite 0 $ PBytes $ str-splice sa nb 4 $ le-rope (field-nat _ hp args 2) 4 $ REmpty))
       ((ExBytesFill)
         (let ((many count)) (field-nat _ hp args 2))
         (let-match many (char-of-nat $ field-nat _ hp args 3) (Some _ c) ((None _) (ErError "bytes-fill: a code above 255")))
-        (ErWrite 0 $ PBytes $ str-splice sa nb count $ byte-run count c))
+        (ErWrite 0 $ PBytes $ str-splice sa nb count $ byte-run count c $ REmpty))
       ((ExBytesCmp)
         (let ((many (String) sd)) $ match many (list-nth _ args 3) _ ((NthHit _ _ _ x _) (heap-str _ hp x)) ((NthMiss _ _ _ _) (SNil)))
         (let ((many x) (erased _)) (flatten $ str-range sa nb (field-nat _ hp args 2) $ REmpty))
@@ -681,9 +752,9 @@
     ((ErWrite k p)
       (values hs (match many (list-nth _ args k) _ ((NthHit _ _ _ x _) (hwrite _ hp x $ BExt _ p)) ((NthMiss _ _ _ _) hp)) (le-refl hs) (Nil _)))
     ((ErArraySub i count)
-      (alloc-one _ hp (array-block _ (list-range _ (match many a (((List $ Ref Block hs) _)) ((Some _ x) (match many (array-fields _ hp x) _ ((Some _ fs) fs) ((None _) (Nil _)))) ((None _) (Nil _))) i count))))
+      (alloc-one _ hp (array-block _ (list-range _ (match many a (((List $ Ref Block hs) _)) ((Some _ x) (match many (array-fields _ hp x) _ ((Some _ fs) fs) ((None _) (Nil _)))) ((None _) (Nil _))) i count $ Nil _))))
     ((ErArrayBlit i j count)
-      (let ((many (List $ Ref Block hs) vs)) (match many a _ ((Some _ x) (match many (array-fields _ hp x) _ ((Some _ fs) (list-range _ fs i count)) ((None _) (Nil _)))) ((None _) (Nil _))))
+      (let ((many (List $ Ref Block hs) vs)) (match many a _ ((Some _ x) (match many (array-fields _ hp x) _ ((Some _ fs) (list-range _ fs i count $ Nil _)) ((None _) (Nil _)))) ((None _) (Nil _))))
       (values hs (match many (list-nth _ args 2) _ ((NthHit _ _ _ d _) (array-writes _ hp d j vs)) ((NthMiss _ _ _ _) hp)) (le-refl hs) (Nil _)))
     ((ErPayload p) (alloc-one _ hp $ BExt _ p))
     ((ErError m) (alloc-one _ hp $ BError _ m))
@@ -703,52 +774,26 @@
 ; many results, with a Picked reading them back against the index. Nothing converts between the two
 ; representations along a call, which is what lets a call in tail position compile to one (section 19).
 
-(def-fns _ $ (many vals-of : (erased (Hist Block) hs) (subterm many (List $ Multiplicity) ms) (many (Ref Block hs) v) -> (many (List $ Ref Block hs) r) (erased (Picked (Ref Block hs) ms r) pk))
-  (let-match many ms (Cons _ m rest) ((Nil _) (values (Nil _) (PkNil _))))
-  (let ((many r) (erased pk)) $ notail $ vals-of _ rest v)
+(def-fns _ $ (many picked-const-onto : (erased Type A) (many A v) (erased (List $ Multiplicity) ms rest) (subterm many (List $ Multiplicity) st)
+    (erased (LRevOnto (Multiplicity) st rest ms) p) (many (List A) out) (erased (Picked A rest out) po) -> (many (List A) r) (erased (Picked A ms r) pk))
+  (let-match many st (Cons _ m st1) ((Nil _) (let-match erased p (LRevNil _ _)) (values out po)))
+  (let-match erased p (LRevCons _ _ _ _ _ p1))
   (match many m _
-    ((Many) (values (Cons _ v r) (PkMany _ rest v r pk)))
-    ((Once) (values (Cons _ v r) (PkOnce _ rest v r pk)))
-    ((Erased) (values r (PkErased _ rest r pk)))))
+    ((Erased) (tail $ picked-const-onto _ v ms (Cons _ m rest) st1 p1 out (PkErased _ rest out po)))
+    ((Many) (tail $ picked-const-onto _ v ms (Cons _ m rest) st1 p1 (Cons _ v out) (PkMany _ rest v out po)))
+    ((Once) (tail $ picked-const-onto _ v ms (Cons _ m rest) st1 p1 (Cons _ v out) (PkOnce _ rest v out po)))))
+
+(def-fns _ $ (many picked-const : (erased Type A) (many (List $ Multiplicity) ms) (many A v) -> (many (List A) r) (erased (Picked A ms r) pk))
+  (let ((many st) (erased p)) (list-reverse _ ms))
+  (picked-const-onto _ v ms (Nil _) st p (Nil _) (PkNil _)))
+
+(def-fns _ $ (many vals-of : (erased (Hist Block) hs) (subterm many (List $ Multiplicity) ms) (many (Ref Block hs) v) -> (many (List $ Ref Block hs) r) (erased (Picked (Ref Block hs) ms r) pk))
+  (picked-const _ ms v))
 
 (def-fns _ $ (many error-vals : (erased (Hist Block) hs) (many (Heap hs) hp) (many (List $ Multiplicity) ms) (many (String) msg) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) vs) (erased (Picked (Ref Block hs2) ms vs) pk))
   (let ((erased hl2) (many hp2) (erased sf2) (many e)) $ halloc _ hp $ BError _ msg)
   (let ((many vs) (erased pk)) $ vals-of _ ms e)
   (values hl2 hp2 sf2 vs pk))
-
-; Cut or padded to the index, a closure's arity being a runtime property; a missing value is an error block.
-(def-fns _ $ (many vals-fit : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Multiplicity) ms) (many (List $ Ref Block hs) vs) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) r) (erased (Picked (Ref Block hs2) ms r) pk))
-  (let-match many ms (Cons _ m rest) ((Nil _) (values hs hp (le-refl hs) (Nil _) (PkNil _))))
-  (match many m _
-    ((Erased)
-      (let ((erased hs2) (many hp2) (erased le) (many r) (erased pk)) $ tail $ vals-fit _ hp rest vs)
-      (values hs2 hp2 le r (PkErased _ rest r pk)))
-    ((Many)
-      (match many vs _
-        ((Nil _)
-          (let ((erased _) (many hp2) (erased sf2) (many e)) $ halloc _ hp $ BError _ "arity mismatch")
-          (let ((erased hs3) (many hp3) (erased le3) (many r) (erased pk)) $ notail $ vals-fit _ hp2 rest $ Nil _)
-          (let ((erased _) (erased pe1)) (ref-widen _ _ _ le3 e))
-          (let ((many e2)) (coerce e pe1))
-          (values hs3 hp3 (hist-le-trans _ _ _ sf2 le3) (Cons _ e2 r) (PkMany _ rest e2 r pk)))
-        ((Cons _ v vrest)
-          (let ((erased hs2) (many hp2) (erased le) (many r) (erased pk)) $ notail $ vals-fit _ hp rest vrest)
-          (let ((erased _) (erased pv1)) (ref-widen _ _ _ le v))
-          (let ((many v2)) (coerce v pv1))
-          (values hs2 hp2 le (Cons _ v2 r) (PkMany _ rest v2 r pk)))))
-    ((Once)
-      (match many vs _
-        ((Nil _)
-          (let ((erased _) (many hp2) (erased sf2) (many e)) $ halloc _ hp $ BError _ "arity mismatch")
-          (let ((erased hs3) (many hp3) (erased le3) (many r) (erased pk)) $ notail $ vals-fit _ hp2 rest $ Nil _)
-          (let ((erased _) (erased pe1)) (ref-widen _ _ _ le3 e))
-          (let ((many e2)) (coerce e pe1))
-          (values hs3 hp3 (hist-le-trans _ _ _ sf2 le3) (Cons _ e2 r) (PkOnce _ rest e2 r pk)))
-        ((Cons _ v vrest)
-          (let ((erased hs2) (many hp2) (erased le) (many r) (erased pk)) $ notail $ vals-fit _ hp rest vrest)
-          (let ((erased _) (erased pv1)) (ref-widen _ _ _ le v))
-          (let ((many v2)) (coerce v pv1))
-          (values hs2 hp2 le (Cons _ v2 r) (PkOnce _ rest v2 r pk)))))))
 
 ; The one value of a size-one code: the Picked refutes an empty list.
 (def-fns _ $ (many vals-one : (erased (Hist Block) hs) (many (List $ Ref Block hs) vs) (erased (Picked (Ref Block hs) many-one vs) pk) -> (many (Ref Block hs) v))
@@ -756,24 +801,39 @@
     ((Cons _ x _) x)
     (absurd (Nil _) pk)))
 
+(def-fns _ $ (many lockstep-unload : (erased Type A) (erased Type B) (erased (List A) xs st rest) (subterm many (List B) acc) (erased (Lockstep A B st acc) lk)
+    (erased (LRevOnto A st rest xs) p) (many (List B) out) (erased (Lockstep A B rest out) lo) -> (many (List B) r) (erased (Lockstep A B xs r) q))
+  (let-match many acc (Cons _ y acc1) ((Nil _) (let-match erased lk (LsNil _ _)) (let-match erased p (LRevNil _ _)) (values out lo)))
+  (let-match erased lk (LsCons _ _ x _ st1 _ lk1))
+  (let-match erased p (LRevCons _ _ _ _ _ p1))
+  (tail $ lockstep-unload _ _ xs st1 (Cons _ x rest) acc1 lk1 p1 (Cons _ y out) (LsCons _ _ x y rest out lo)))
+
+(def-fns _ $ (many fit-addrs-onto : (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (erased (List $ Nat) ids st)
+    (subterm many (List $ Nat) rest) (erased (LRevOnto (Nat) st rest ids) p) (many (List $ Ref Block hs0) vs) (many (List $ Ref Block hs) acc) (erased (Lockstep (Nat) (Ref Block hs) st acc) lk) ->
+    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (List $ Ref Block hs2) r) (erased (Lockstep (Nat) (Ref Block hs2) ids r) lk2))
+  (let-match many rest (Cons _ x rest1)
+    ((Nil _) (let ((many r) (erased lk2)) (lockstep-unload _ _ ids st (Nil _) acc lk p (Nil _) (LsNil _ _))) (values hs hp le r lk2)))
+  (let ((erased p1)) (LRevCons _ x st rest1 ids p))
+  (let-match many vs (Nil _)
+    ((Cons _ v vrest)
+      (let ((many v2)) (widen-ref _ _ le v))
+      (tail $ fit-addrs-onto hs0 hs hp le ids (Cons _ x st) rest1 p1 vrest (Cons _ v2 acc) (LsCons _ _ x v2 st acc lk))))
+  (let ((erased h2) (many hp2) (erased s2) (many e)) $ halloc _ hp $ BError _ "arity mismatch")
+  (let ((erased acc2) (erased pa) (erased lk2)) (refs-widen-lk _ _ _ s2 st acc lk))
+  (tail $ fit-addrs-onto hs0 h2 hp2 (hist-le-trans _ _ _ le s2) ids (Cons _ x st) rest1 p1 (Nil _) (Cons _ e $ coerce acc pa) (LsCons _ _ x e st acc2 lk2)))
+
 ; A branch's fields or a closure's arguments bound to their ids, cut or padded to their count.
 (def-fns _ $ (many fit-addrs : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Nat) ids) (many (List $ Ref Block hs) vs) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) r) (erased (Lockstep (Nat) (Ref Block hs2) ids r) lk))
-  (let-match many ids (Cons _ x rest) ((Nil _) (values hs hp (le-refl hs) (Nil _) (LsNil _ _))))
-  (match many vs _
-    ((Nil _)
-      (let ((erased _) (many hp2) (erased sf2) (many e)) $ halloc _ hp $ BError _ "arity mismatch")
-      (let ((erased hs3) (many hp3) (erased le3) (many r) (erased lk)) $ notail $ fit-addrs _ hp2 rest $ Nil _)
-      (let ((erased _) (erased pe2)) (ref-widen _ _ _ le3 e))
-      (let ((many e2)) (coerce e pe2))
-      (values hs3 hp3 (hist-le-trans _ _ _ sf2 le3) (Cons _ e2 r) (LsCons _ _ x e2 rest r lk)))
-    ((Cons _ v vrest)
-      (let ((erased hs2) (many hp2) (erased le) (many r) (erased lk)) $ notail $ fit-addrs _ hp rest vrest)
-      (let ((erased _) (erased pv2)) (ref-widen _ _ _ le v))
-      (let ((many v2)) (coerce v pv2))
-      (values hs2 hp2 le (Cons _ v2 r) (LsCons _ _ x v2 rest r lk)))))
+  (fit-addrs-onto hs hs hp (le-refl hs) ids (Nil _) ids (LRevNil _ ids) vs (Nil _) (LsNil _ _)))
 
-(def-fns _ $ (many at-index : (erased (Nat) x) (erased (List $ Nat) f) (subterm many (At x f) p) -> (many (Nat) i))
-  (match many p _ ((AtHere _ _) 0) ((AtThere _ _ _ q) (Succ $ notail $ at-index _ _ q))))
+; Cut or padded to the index, a closure's arity being a runtime property; a missing value is an error block.
+(def-fns _ $ (many vals-fit : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Multiplicity) ms) (many (List $ Ref Block hs) vs) -> (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) r) (erased (Picked (Ref Block hs2) ms r) pk))
+  (let ((many ns) (erased pn)) (picked-const _ ms 0))
+  (let ((erased hs2) (many hp2) (erased le) (many r) (erased lk)) (fit-addrs _ hp ns vs))
+  (values hs2 hp2 le r (picked-along _ _ _ _ _ pn lk)))
+
+(def-fns _ $ (many at-index : (erased (Nat) x) (erased (List $ Nat) f) (subterm many (At x f) p) (many (Nat) i) -> (many (Nat) r))
+  (match many p _ ((AtHere _ _) i) ((AtThere _ _ _ q) (tail $ at-index _ _ q $ Succ i))))
 
 ; A variable's value: from a frame of values by its place, or, in a group's frame, the member's closure
 ; made over the group's block.
@@ -785,7 +845,7 @@
           (let ((many v) (erased _)) $ at-get _ _ _ q vs lk)
           (values hs hp (le-refl hs) v))
         ((FrGroup _ _ gids g _ _)
-          (let ((many i)) $ at-index _ _ q)
+          (let ((many i)) $ at-index _ _ q 0)
           (let ((erased hl2) (many hp2) (erased sf2) (many v)) $ halloc _ hp $ BFn _ g i $ list-nth-or _ gids i (Zero))
           (values hl2 hp2 sf2 v))))
     ((MThere _ _ _ q)
@@ -842,10 +902,6 @@
     ((Nil _) (BFalse)))
   (match many b _ ((MkBranch _ _ d _ _) (or (nat-eqb d i) $ tail $ has-branch _ _ rest i))))
 
-(def-fns _ $ (many widen-ref : (erased (Hist Block) a) (erased (Hist Block) b) (erased (Suffix Block b a) le) (many (Ref Block a) r) -> (many (Ref Block b) r2))
-  (let ((erased _) (erased p)) (ref-widen _ _ _ le r))
-  (coerce r p))
-
 ; ---- The prelude's constructors the answers are built from, found by name among those the interpreter hands over.
 
 (def-fns _ $ (many pctor : (subterm many (List $ Ctor) env) (many (String) name) -> (many (Ctor) c))
@@ -873,25 +929,32 @@
     ((None _) (construct _ hp (pctor env "None") (Nil _)))
     ((Some _ s) (store-wrapped-str _ hp (pctor env "Some") s))))
 
-(def-fns _ $ (many store-strs : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ String) xs) ->
+(def-fns _ $ (many store-nil : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) ->
     (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) v))
-  (let-match many xs (Cons _ x rest) ((Nil _) (construct _ hp (pctor env "Nil") (Nil _))))
-  (let ((erased _) (many hp1) (erased le1) (many tl)) (notail $ store-strs env _ hp rest))
-  (let ((erased _) (many hp2) (erased le2) (many hd)) (alloc-ext _ hp1 (PStr x)))
-  (let ((erased h3) (many hp3) (erased le3) (many v)) (construct _ hp2 (pctor env "Cons") (Cons _ hd (Cons _ (widen-ref _ _ le2 tl) (Nil _)))))
-  (values h3 hp3 (hist-le-trans _ _ _ (hist-le-trans _ _ _ le1 le2) le3) v))
+  (construct _ hp (pctor env "Nil") (Nil _)))
 
-(def-fns _ $ (many store-pairs : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Pair (String) (String)) xs) ->
-    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) v))
-  (let-match many xs (Cons _ x rest) ((Nil _) (construct _ hp (pctor env "Nil") (Nil _))))
+(def-fns _ $ (many store-cons : (many (List $ Ctor) env) (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (many (Ref Block hs) hd) (erased (Hist Block) ht) (erased (Suffix Block hs ht) lt) (many (Ref Block ht) tl) ->
+    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (Ref Block hs2) v))
+  (let ((erased h2) (many hp2) (erased l2) (many v)) (construct _ hp (pctor env "Cons") (Cons _ hd (Cons _ (widen-ref _ _ lt tl) (Nil _)))))
+  (values h2 hp2 (hist-le-trans _ _ _ le l2) v))
+
+(def-fns _ $ (many store-strs : (many (List $ Ctor) env) (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (subterm many (List $ String) xs) (many (Ref Block hs) tl) ->
+    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (Ref Block hs2) v))
+  (let-match many xs (Cons _ x rest) ((Nil _) (values hs hp le tl)))
+  (let ((erased h2) (many hp2) (erased le2) (many hd)) (alloc-ext _ hp (PStr x)))
+  (let ((erased h3) (many hp3) (erased le3) (many v)) (store-cons env hs0 h2 hp2 (hist-le-trans _ _ _ le le2) hd _ le2 tl))
+  (tail $ store-strs env hs0 h3 hp3 le3 rest v))
+
+(def-fns _ $ (many store-pairs : (many (List $ Ctor) env) (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (subterm many (List $ Pair (String) (String)) xs) (many (Ref Block hs) tl) ->
+    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (Ref Block hs2) v))
+  (let-match many xs (Cons _ x rest) ((Nil _) (values hs hp le tl)))
   (let-match many x (MkPair _ _ n s))
-  (let ((erased _) (many hp1) (erased le1) (many tl)) (notail $ store-pairs env _ hp rest))
-  (let ((erased _) (many hp2) (erased le2) (many nr)) (alloc-ext _ hp1 (PStr n)))
+  (let ((erased _) (many hp2) (erased le2) (many nr)) (alloc-ext _ hp (PStr n)))
   (let ((erased _) (many hp3) (erased le3) (many sr)) (alloc-ext _ hp2 (PStr s)))
-  (let ((erased _) (many hp4) (erased le4) (many pr)) (construct _ hp3 (pctor env "MkPair") (Cons _ (widen-ref _ _ le3 nr) (Cons _ sr (Nil _)))))
-  (let ((erased le14)) (hist-le-trans _ _ _ (hist-le-trans _ _ _ le1 le2) (hist-le-trans _ _ _ le3 le4)))
-  (let ((erased h5) (many hp5) (erased le5) (many v)) (construct _ hp4 (pctor env "Cons") (Cons _ pr (Cons _ (widen-ref _ _ (hist-le-trans _ _ _ (hist-le-trans _ _ _ le2 le3) le4) tl) (Nil _)))))
-  (values h5 hp5 (hist-le-trans _ _ _ le14 le5) v))
+  (let ((erased h4) (many hp4) (erased le4) (many pr)) (construct _ hp3 (pctor env "MkPair") (Cons _ (widen-ref _ _ le3 nr) (Cons _ sr (Nil _)))))
+  (let ((erased le24)) (hist-le-trans _ _ _ (hist-le-trans _ _ _ le2 le3) le4))
+  (let ((erased h5) (many hp5) (erased le5) (many v)) (store-cons env hs0 h4 hp4 (hist-le-trans _ _ _ le le24) pr _ le24 tl))
+  (tail $ store-pairs env hs0 h5 hp5 le5 rest v))
 
 ; A Result: Ok over a value already in the store, or Fail over the message.
 (def-fns _ $ (many store-ok : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) r) ->
@@ -934,21 +997,15 @@
 (def-fns _ $ (many store-result-strs : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Result $ List $ String) r) ->
     (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) v))
   (let-match many r (Ok _ xs) ((Fail _ m) (store-fail env _ hp m)))
-  (let ((erased _) (many hp1) (erased le1) (many l)) (store-strs env _ hp xs))
-  (let ((erased h2) (many hp2) (erased le2) (many v)) (store-ok env _ hp1 l))
-  (values h2 hp2 (hist-le-trans _ _ _ le1 le2) v))
-
-(def-fns _ $ (many store-exts : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Payload) ps) ->
-    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (List $ Ref Block hs2) rs))
-  (let-match many ps (Cons _ p rest) ((Nil _) (values hs hp (le-refl hs) (Nil _))))
-  (let ((erased _) (many hp1) (erased le1) (many r)) (alloc-ext _ hp p))
-  (let ((erased h2) (many hp2) (erased le2) (many rs)) (notail $ store-exts _ hp1 rest))
-  (values h2 hp2 (hist-le-trans _ _ _ le1 le2) (Cons _ (widen-ref _ _ le2 r) rs)))
+  (let ((erased h1) (many hp1) (erased le1) (many l)) (store-nil env _ hp))
+  (let ((erased _) (many hp2) (erased le2) (many l2)) (store-strs env hs h1 hp1 le1 (list-rev _ xs) l))
+  (let ((erased h3) (many hp3) (erased le3) (many v)) (store-ok env _ hp2 l2))
+  (values h3 hp3 (hist-le-trans _ _ _ le2 le3) v))
 
 (def-fns _ $ (many store-usage : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Usage) u) ->
     (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) v))
   (let-match many u (MkUsage a b c d e f g h))
-  (let ((erased _) (many hp1) (erased le1) (many rs)) (store-exts _ hp $ Cons _ (PNat a) $ Cons _ (PNat b) $ Cons _ (PNat c) $ Cons _ (PNat d) $ Cons _ (PNat e) $ Cons _ (PNat f) $ Cons _ (PNat g) $ Cons _ (PNat h) $ Nil _))
+  (let ((erased _) (many hp1) (erased le1) (many rs)) (alloc-payloads _ hp $ Cons _ (PNat a) $ Cons _ (PNat b) $ Cons _ (PNat c) $ Cons _ (PNat d) $ Cons _ (PNat e) $ Cons _ (PNat f) $ Cons _ (PNat g) $ Cons _ (PNat h) $ Nil _))
   (let ((erased h2) (many hp2) (erased le2) (many v)) (construct _ hp1 (pctor env "MkUsage") rs))
   (values h2 hp2 (hist-le-trans _ _ _ le1 le2) v))
 
@@ -957,23 +1014,22 @@
   (let-match many r (Ok _ x) ((Fail _ m) (store-fail env _ hp m)))
   (let-match many x (MkExited code out err))
   (let-match many code (MkU8 n _))
-  (let ((erased _) (many hp1) (erased le1) (many rs)) (store-exts _ hp $ Cons _ (PNat n) $ Cons _ (PStr out) $ Cons _ (PStr err) $ Nil _))
+  (let ((erased _) (many hp1) (erased le1) (many rs)) (alloc-payloads _ hp $ Cons _ (PNat n) $ Cons _ (PStr out) $ Cons _ (PStr err) $ Nil _))
   (let ((erased _) (many hp2) (erased le2) (many e)) (construct _ hp1 (pctor env "MkExited") rs))
   (let ((erased h3) (many hp3) (erased le3) (many v)) (store-ok env _ hp2 e))
   (values h3 hp3 (hist-le-trans _ _ _ (hist-le-trans _ _ _ le1 le2) le3) v))
 
-(def-fns _ $ (many store-results : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Result $ Exited) rs) ->
-    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) v))
-  (let-match many rs (Cons _ r rest) ((Nil _) (construct _ hp (pctor env "Nil") (Nil _))))
-  (let ((erased _) (many hp1) (erased le1) (many tl)) (notail $ store-results env _ hp rest))
-  (let ((erased _) (many hp2) (erased le2) (many hd)) (store-result-exited env _ hp1 r))
-  (let ((erased h3) (many hp3) (erased le3) (many v)) (construct _ hp2 (pctor env "Cons") (Cons _ hd (Cons _ (widen-ref _ _ le2 tl) (Nil _)))))
-  (values h3 hp3 (hist-le-trans _ _ _ (hist-le-trans _ _ _ le1 le2) le3) v))
+(def-fns _ $ (many store-results : (many (List $ Ctor) env) (erased (Hist Block) hs0 hs) (many (Heap hs) hp) (erased (Suffix Block hs hs0) le) (subterm many (List $ Result $ Exited) rs) (many (Ref Block hs) tl) ->
+    (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs0) le2) (many (Ref Block hs2) v))
+  (let-match many rs (Cons _ r rest) ((Nil _) (values hs hp le tl)))
+  (let ((erased h2) (many hp2) (erased le2) (many hd)) (store-result-exited env _ hp r))
+  (let ((erased h3) (many hp3) (erased le3) (many v)) (store-cons env hs0 h2 hp2 (hist-le-trans _ _ _ le le2) hd _ le2 tl))
+  (tail $ store-results env hs0 h3 hp3 le3 rest v))
 
-(def-fns _ $ (many exec-disabled : (subterm many (List $ ExecJob) js) -> (many (List $ Result $ Exited) rs))
-  (let-match many js (Cons _ j rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many exec-disabled : (subterm many (List $ ExecJob) js) (many (List $ Result $ Exited) acc) -> (many (List $ Result $ Exited) rs))
+  (let-match many js (Cons _ j rest) ((Nil _) (list-rev _ acc)))
   (let-match many j (MkExecJob prog _ _ _ _))
-  (Cons _ (Fail _ $ str-cat prog ": exec is disabled (--no-exec)") $ notail $ exec-disabled rest))
+  (tail $ exec-disabled rest $ Cons _ (Fail _ $ str-cat prog ": exec is disabled (--no-exec)") acc))
 
 (def-adts $ (RqKind : -> Type)
   enum
@@ -1010,22 +1066,22 @@
 
 (let ((many heap-strs-fuel)) 1000000)
 
-(def-fns _ $ (many heap-strs : (many (List $ Ctor) env) (subterm many (Nat) fuel) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) -> (many (List $ String) r))
-  (let-match many fuel (Succ k) ((Zero) (Nil _)))
+(def-fns _ $ (many heap-strs : (many (List $ Ctor) env) (subterm many (Nat) fuel) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) (many (List $ String) acc) -> (many (List $ String) r))
+  (let-match many fuel (Succ k) ((Zero) (list-rev _ acc)))
   (let ((erased _) (many hp1) (erased le) (many i) (many fields)) (destruct _ hp (pctor env "Cons") a))
-  (let-match many (headed-by i $ pctor env "Cons") (BTrue) ((BFalse) (Nil _)))
+  (let-match many (headed-by i $ pctor env "Cons") (BTrue) ((BFalse) (list-rev _ acc)))
   (let ((many a1)) (widen-ref _ _ le a))
-  (Cons _ (heap-str _ hp1 $ field-at _ fields 0 a1) $ notail $ heap-strs env k _ hp1 $ field-at _ fields 1 a1))
+  (tail $ heap-strs env k _ hp1 (field-at _ fields 1 a1) $ Cons _ (heap-str _ hp1 $ field-at _ fields 0 a1) acc))
 
-(def-fns _ $ (many heap-pairs : (many (List $ Ctor) env) (subterm many (Nat) fuel) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) -> (many (List $ Pair (String) (String)) r))
-  (let-match many fuel (Succ k) ((Zero) (Nil _)))
+(def-fns _ $ (many heap-pairs : (many (List $ Ctor) env) (subterm many (Nat) fuel) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) (many (List $ Pair (String) (String)) acc) -> (many (List $ Pair (String) (String)) r))
+  (let-match many fuel (Succ k) ((Zero) (list-rev _ acc)))
   (let ((erased _) (many hp1) (erased le) (many i) (many fields)) (destruct _ hp (pctor env "Cons") a))
-  (let-match many (headed-by i $ pctor env "Cons") (BTrue) ((BFalse) (Nil _)))
+  (let-match many (headed-by i $ pctor env "Cons") (BTrue) ((BFalse) (list-rev _ acc)))
   (let ((many a1)) (widen-ref _ _ le a))
   (let ((many p)) (field-at _ fields 0 a1))
   (let ((erased _) (many hp2) (erased le2) (many _) (many pf)) (destruct _ hp1 (pctor env "MkPair") p))
   (let ((many p2)) (widen-ref _ _ le2 p))
-  (Cons _ (MkPair _ _ (heap-str _ hp2 $ field-at _ pf 0 p2) (heap-str _ hp2 $ field-at _ pf 1 p2)) $ notail $ heap-pairs env k _ hp2 $ widen-ref _ _ le2 $ field-at _ fields 1 a1))
+  (tail $ heap-pairs env k _ hp2 (widen-ref _ _ le2 $ field-at _ fields 1 a1) $ Cons _ (MkPair _ _ (heap-str _ hp2 $ field-at _ pf 0 p2) (heap-str _ hp2 $ field-at _ pf 1 p2)) acc))
 
 (def-fns _ $ (many heap-maybe-str : (many (List $ Ctor) env) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) -> (many (Maybe $ String) r))
   (let ((erased _) (many hp1) (erased le) (many i) (many fields)) (destruct _ hp (pctor env "Some") a))
@@ -1037,17 +1093,16 @@
   (let-match many (headed-by i $ pctor env "Some") (BTrue) ((BFalse) (None _)))
   (Some _ $ heap-nat _ hp1 $ field-at _ fields 0 $ widen-ref _ _ le a))
 
-(def-fns _ $ (many heap-jobs : (many (List $ Ctor) env) (subterm many (Nat) fuel) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) -> (many (List $ ExecJob) r))
-  (let-match many fuel (Succ k) ((Zero) (Nil _)))
+(def-fns _ $ (many heap-jobs : (many (List $ Ctor) env) (subterm many (Nat) fuel) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) a) (many (List $ ExecJob) acc) -> (many (List $ ExecJob) r))
+  (let-match many fuel (Succ k) ((Zero) (list-rev _ acc)))
   (let ((erased _) (many hp1) (erased le) (many i) (many fields)) (destruct _ hp (pctor env "Cons") a))
-  (let-match many (headed-by i $ pctor env "Cons") (BTrue) ((BFalse) (Nil _)))
+  (let-match many (headed-by i $ pctor env "Cons") (BTrue) ((BFalse) (list-rev _ acc)))
   (let ((many a1)) (widen-ref _ _ le a))
   (let ((many j)) (field-at _ fields 0 a1))
   (let ((erased _) (many hp2) (erased le2) (many _) (many jf)) (destruct _ hp1 (pctor env "MkExecJob") j))
   (let ((many j2)) (widen-ref _ _ le2 j))
-  (Cons _ (MkExecJob (heap-str _ hp2 $ field-at _ jf 0 j2) (heap-strs env heap-strs-fuel _ hp2 $ field-at _ jf 1 j2) (heap-pairs env heap-strs-fuel _ hp2 $ field-at _ jf 2 j2)
-      (heap-maybe-str env _ hp2 $ field-at _ jf 3 j2) (heap-str _ hp2 $ field-at _ jf 4 j2))
-    $ notail $ heap-jobs env k _ hp2 $ widen-ref _ _ le2 $ field-at _ fields 1 a1))
+  (tail $ heap-jobs env k _ hp2 (widen-ref _ _ le2 $ field-at _ fields 1 a1) $ Cons _ (MkExecJob (heap-str _ hp2 $ field-at _ jf 0 j2) (heap-strs env heap-strs-fuel _ hp2 (field-at _ jf 1 j2) $ Nil _)
+      (heap-pairs env heap-strs-fuel _ hp2 (field-at _ jf 2 j2) $ Nil _) (heap-maybe-str env _ hp2 $ field-at _ jf 3 j2) (heap-str _ hp2 $ field-at _ jf 4 j2)) acc))
 
 (def-fns _ $ (many usage-since : (many (Usage) base) (many (Usage) u) -> (many (Usage) r))
   (let-match many base (MkUsage a0 b0 c0 d0 e0 f0 g0 h0))
@@ -1093,7 +1148,8 @@
         (let ((erased h) (many hpx) (erased le) (many a)) (store-result-unit env _ hp1 r))
         (values h hpx le a w1))
       ((RqGetArgs)
-        (let ((erased h) (many hpx) (erased le) (many a)) (store-strs env _ hp1 pargs))
+        (let ((erased h0) (many hp0) (erased le0) (many l)) (store-nil env _ hp1))
+        (let ((erased h) (many hpx) (erased le) (many a)) (store-strs env _ h0 hp0 le0 (list-rev _ pargs) l))
         (values h hpx le a w))
       ((RqGetEnv)
         (let ((unique w1) (many r)) (world-do _ w (GetEnv s0)))
@@ -1101,7 +1157,8 @@
         (values h hpx le a w1))
       ((RqGetEnvs)
         (let ((unique w1) (many r)) (world-do _ w (GetEnvs)))
-        (let ((erased h) (many hpx) (erased le) (many a)) (store-pairs env _ hp1 $ match many with-env _ ((BTrue) r) ((BFalse) (Nil _))))
+        (let ((erased h0) (many hp0) (erased le0) (many l)) (store-nil env _ hp1))
+        (let ((erased h) (many hpx) (erased le) (many a)) (store-pairs env _ h0 hp0 le0 (match many with-env _ ((BTrue) (list-rev _ r)) ((BFalse) (Nil _))) l))
         (values h hpx le a w1))
       ((RqAppendFile)
         (let ((unique w1) (many r)) (world-do _ w (AppendFile s0 s1)))
@@ -1136,7 +1193,7 @@
         (let ((erased h) (many hpx) (erased le) (many a)) (store-result-change env _ hp1 r))
         (values h hpx le a w1))
       ((RqConfinePaths)
-        (let ((unique w1) (many r)) (world-do _ w $ ConfinePaths (heap-strs env heap-strs-fuel _ hp1 f0) (heap-strs env heap-strs-fuel _ hp1 $ field-at _ fields 1 req1)))
+        (let ((unique w1) (many r)) (world-do _ w $ ConfinePaths (heap-strs env heap-strs-fuel _ hp1 f0 $ Nil _) (heap-strs env heap-strs-fuel _ hp1 (field-at _ fields 1 req1) $ Nil _)))
         (let ((erased h) (many hpx) (erased le) (many a)) (store-result-unit env _ hp1 r))
         (values h hpx le a w1))
       ((RqConfineOutputBytes)
@@ -1149,14 +1206,15 @@
         (let ((erased h) (many hpx) (erased le) (many a)) (store-usage env _ hpc (usage-since base u)))
         (values h hpx (hist-le-trans _ _ _ lec le) a w1))
       ((RqExec)
-        (let ((many jobs)) (heap-jobs env heap-strs-fuel _ hp1 $ field-at _ fields 1 req1))
+        (let ((many jobs)) (heap-jobs env heap-strs-fuel _ hp1 (field-at _ fields 1 req1) $ Nil _))
         (let ((unique w1) (many rs)) $ match many with-exec (((World) _ at w) ((List $ Result $ Exited) _))
           ((BTrue)
             (let ((unique w1) (many done)) (world-do _ w $ Exec (heap-maybe-nat env _ hp1 f0) jobs))
             (let-match many done (MkExecResults _ rs _ _ _))
             (values w1 rs))
-          ((BFalse) (values w $ exec-disabled jobs)))
-        (let ((erased _) (many hp2) (erased le2) (many l)) (store-results env _ hp1 rs))
+          ((BFalse) (values w $ exec-disabled jobs $ Nil _)))
+        (let ((erased h0) (many hp0) (erased le0) (many l0)) (store-nil env _ hp1))
+        (let ((erased _) (many hp2) (erased le2) (many l)) (store-results env _ h0 hp0 le0 (list-rev _ rs) l0))
         (let ((erased h) (many hpx) (erased le3) (many a)) (store-wrap _ hp2 (pctor env "MkExecResults") l))
         (values h hpx (hist-le-trans _ _ _ le2 le3) a w1))))
   (values h2 hp2 (hist-le-trans _ _ _ le1 le2) v w2))
@@ -1395,14 +1453,16 @@
   (let-match many pl (PHandle i _ m _) (else (None _)))
   (Some _ $ MkPair _ _ i m))
 
-(def-fns _ $ (many field-refs : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Entry) tele) (many (List $ Ref Block hs) refs) -> (many (List $ Ref Block hs) r))
-  (let-match many tele (Cons _ e rest) ((Nil _) (Nil _)))
-  (let-match many refs (Cons _ a more) ((Nil _) (Nil _)))
-  (let ((many later)) $ notail $ field-refs _ hp rest more)
-  (let-match many (mult-eq (entry-mult e) $ Erased) (BFalse) ((BTrue) later))
-  (let-match many (handle-id _ hp a) (Some _ im) ((None _) later))
+(def-fns _ $ (many field-refs-onto : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Entry) tele) (many (List $ Ref Block hs) refs) (many (List $ Ref Block hs) acc) -> (many (List $ Ref Block hs) r))
+  (let-match many tele (Cons _ e rest) ((Nil _) (list-rev _ acc)))
+  (let-match many refs (Cons _ a more) ((Nil _) (list-rev _ acc)))
+  (let-match many (mult-eq (entry-mult e) $ Erased) (BFalse) ((BTrue) (tail $ field-refs-onto _ hp rest more acc)))
+  (let-match many (handle-id _ hp a) (Some _ im) ((None _) (tail $ field-refs-onto _ hp rest more acc)))
   (let-match many im (MkPair _ _ i _))
-  (match many (settled-ref _ (heap-entries _ hp) i) _ ((Some _ v) (Cons _ v later)) ((None _) later)))
+  (tail $ field-refs-onto _ hp rest more $ match many (settled-ref _ (heap-entries _ hp) i) _ ((Some _ v) (Cons _ v acc)) ((None _) acc)))
+
+(def-fns _ $ (many field-refs : (erased (Hist Block) hs) (many (Heap hs) hp) (subterm many (List $ Entry) tele) (many (List $ Ref Block hs) refs) -> (many (List $ Ref Block hs) r))
+  (field-refs-onto _ hp tele refs $ Nil _))
 
 (def-fns _ $ (many path-dir : (many (String) path) -> (many (String) dir))
   (let-match many (list-rev _ $ split-on path #\/) (Cons _ _ above) ((Nil _) "."))
@@ -1465,13 +1525,15 @@
   (let-match many cm (MkPair _ _ ci mult))
   (Some _ $ MkApplyParts _ (MkLoc file $ MkSpot line col) somec nonec ci mult hrefs))
 
-(def-fns _ $ (many handle-raws : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Spot) l) (subterm many (List $ Ref Block hs) refs) -> (many (List $ Syn) r))
-  (let-match many refs (Cons _ a more) ((Nil _) (Nil _)))
-  (let ((many later)) $ notail $ handle-raws _ hp l more)
+(def-fns _ $ (many handle-raws-onto : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Spot) l) (subterm many (List $ Ref Block hs) refs) (many (List $ Syn) acc) -> (many (List $ Syn) r))
+  (let-match many refs (Cons _ a more) ((Nil _) (list-rev _ acc)))
   (let ((erased _) (many b) (erased _)) (hread _ hp a))
-  (let-match many b (BExt _ pl) (else later))
-  (let-match many pl (PHandle i rd m shown) (else later))
-  (Cons _ (RAtom l $ NHandle i rd m shown) later))
+  (let-match many b (BExt _ pl) (else (tail $ handle-raws-onto _ hp l more acc)))
+  (let-match many pl (PHandle i rd m shown) (else (tail $ handle-raws-onto _ hp l more acc)))
+  (tail $ handle-raws-onto _ hp l more $ Cons _ (RAtom l $ NHandle i rd m shown) acc))
+
+(def-fns _ $ (many handle-raws : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Spot) l) (subterm many (List $ Ref Block hs) refs) -> (many (List $ Syn) r))
+  (handle-raws-onto _ hp l refs $ Nil _))
 
 (def-fns _ $ (many quiet-failure : (subterm many (List $ Said) ss) (many (Nat) k) (many (Bool) failed) (many (Maybe $ String) loud) -> (many (Bool) f) (many (Maybe $ String) l))
   (let-match many k (Succ k2) ((Zero) (values failed loud)))
