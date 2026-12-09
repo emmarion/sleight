@@ -56,20 +56,78 @@
   (many SMatch : (erased (List $ List $ Nat) ctx) (many (Code ctx many-one) scrut) (many (Shape ctx) shape) (many (Nat) disc) (many (List $ Nat) ids) -> (StmtCode ctx (Cons (List (Nat)) ids ctx)))
   (many SSeq : (erased (List $ List $ Nat) ctx) (erased (List $ List $ Nat) ctx1) (erased (List $ List $ Nat) ctx2) (many (StmtCode ctx ctx1) first) (many (StmtCode ctx1 ctx2) then) -> (StmtCode ctx ctx2)))
 
+(def-fns _ $ (many consts-codes-onto : (erased (List $ List $ Nat) ctx) (subterm many (List $ Pair (Nat) $ Block (Ref Block (HEmpty Block))) cs)
+    (many (List $ Multiplicity) ms) (many (List $ Nat) ids) (erased (Picked (Nat) ms ids) ipk) (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) ms codes) cpk) ->
+    (many (List $ Multiplicity) ms2) (many (List $ Nat) ids2) (erased (Picked (Nat) ms2 ids2) ipk2) (many (List $ Code ctx many-one) codes2) (erased (Picked (Code ctx many-one) ms2 codes2) cpk2))
+  (let-match many cs (Cons _ p rest) ((Nil _) (values ms ids ipk codes cpk)))
+  (let-match many p (MkPair _ _ id v))
+  (tail $ consts-codes-onto ctx rest (Cons _ (Many) ms) (Cons _ id ids) (PkMany _ ms id ids ipk) (Cons _ (CValue _ v) codes) (PkMany _ ms (CValue _ v) codes cpk)))
+
 (def-fns _ $ (many consts-codes : (erased (List $ List $ Nat) ctx) (subterm many (List $ Pair (Nat) $ Block (Ref Block (HEmpty Block))) cs) ->
     (many (List $ Multiplicity) ms) (many (List $ Nat) ids) (erased (Picked (Nat) ms ids) ipk) (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) ms codes) cpk))
-  (let-match many cs (Cons _ p rest) ((Nil _) (values (Nil _) (Nil _) (PkNil _) (Nil _) (PkNil _))))
-  (let ((many ms) (many ids) (erased ipk) (many codes) (erased cpk)) $ notail $ consts-codes ctx rest)
-  (match many p _
-    ((MkPair _ _ id v) (values (Cons _ (Many) ms) (Cons _ id ids) (PkMany _ ms id ids ipk) (Cons _ (CValue _ v) codes) (PkMany _ ms (CValue _ v) codes cpk)))))
+  (consts-codes-onto ctx (list-rev _ cs) (Nil _) (Nil _) (PkNil _) (Nil _) (PkNil _)))
+
+; [n] bounds the steps wrap-stmt-go takes: one per statement and per SNone it leaves behind, two per SSeq.
+(def-adts $ (WrapStmtWeight : ((List $ List $ Nat) ctx) ((List $ List $ Nat) ctx2) ((StmtCode ctx ctx2) sc) ((Nat) n) -> Type)
+  enum
+  (many WswNone : (erased (List $ List $ Nat) ctx) -> (WrapStmtWeight ctx ctx (SNone ctx) (Zero)))
+  (many WswLet : (erased (List $ List $ Nat) ctx) (erased (List $ Multiplicity) ms) (erased (List $ Nat) ids) (erased (Picked (Nat) ms ids) pk) (erased (Code ctx ms) rhs)
+     -> (WrapStmtWeight ctx (Cons (List (Nat)) ids ctx) (SLet ctx ms ids pk rhs) (Succ (Zero))))
+  (many WswLetRec : (erased (List $ List $ Nat) ctx) (erased (List $ Nat) gids) (erased (Group gids ctx) g) -> (WrapStmtWeight ctx (Cons (List (Nat)) gids ctx) (SLetRec ctx gids g) (Succ (Zero))))
+  (many WswMatch : (erased (List $ List $ Nat) ctx) (erased (Code ctx many-one) scrut) (erased (Shape ctx) shape) (erased (Nat) disc) (erased (List $ Nat) ids)
+     -> (WrapStmtWeight ctx (Cons (List (Nat)) ids ctx) (SMatch ctx scrut shape disc ids) (Succ (Zero))))
+  (many WswSeq : (erased (List $ List $ Nat) ctx ctx1 ctx2) (erased (StmtCode ctx ctx1) first) (erased (StmtCode ctx1 ctx2) then) (erased (Nat) a b n)
+     (erased (WrapStmtWeight ctx ctx1 first a) p) (erased (WrapStmtWeight ctx1 ctx2 then b) q) (erased (Add (Succ b) (Succ a) n) s) -> (WrapStmtWeight ctx ctx2 (SSeq ctx ctx1 ctx2 first then) n)))
+
+(def-fns _ $ (erased wrap-stmt-weight : (erased (List $ List $ Nat) ctx ctx2) (subterm erased (StmtCode ctx ctx2) sc) -> (erased (Nat) n) (erased (WrapStmtWeight ctx ctx2 sc n) p))
+  (let-match erased sc (SSeq _ ctx1 _ first then)
+    ((SNone _) (values (Zero) (WswNone ctx)))
+    ((SLet _ ms ids pk rhs) (values (Succ (Zero)) (WswLet ctx ms ids pk rhs)))
+    ((SLetRec _ gids g) (values (Succ (Zero)) (WswLetRec ctx gids g)))
+    ((SMatch _ scrut shape disc ids) (values (Succ (Zero)) (WswMatch ctx scrut shape disc ids))))
+  (let ((erased a) (erased p)) (wrap-stmt-weight ctx ctx1 first))
+  (let ((erased b) (erased q)) (wrap-stmt-weight ctx1 ctx2 then))
+  (let ((erased n) (erased s)) (add (Succ b) (Succ a)))
+  (values n (WswSeq ctx ctx1 ctx2 first then a b n p q s)))
+
+(def-fns _ $ (erased wrap-stmt-step : (erased (Nat) b fuel) (erased (Add (Succ (Zero)) b fuel) s) -> (erased (Lt b fuel) lt))
+  (let-match erased s (AddSucc _ _ c t))
+  (let-match erased t (AddZero _))
+  (lt-succ c))
+
+; The statements still to wrap around the code, outermost deepest; [n] the sum of their weights, each one more.
+(def-adts $ (WrapStmtFrames : ((List $ List $ Nat) ctx) ((List $ List $ Nat) ctx1) ((Nat) n) -> Type)
+  enum
+  (many WsfTop : (erased (List $ List $ Nat) ctx) -> (WrapStmtFrames ctx ctx (Zero)))
+  (many WsfPush : (erased (List $ List $ Nat) ctx ctx0 ctx1) (many (StmtCode ctx0 ctx1) first) (erased (Nat) a b n) (erased (WrapStmtWeight ctx0 ctx1 first a) p)
+     (many (WrapStmtFrames ctx ctx0 b) up) (erased (Add (Succ a) b n) s) -> (WrapStmtFrames ctx ctx1 n)))
+
+(def-fns _ $ (many wrap-stmt-go : (subterm erased (Nat) fuel) (erased (List $ List $ Nat) ctx c1 c2) (many (List $ Multiplicity) ns) (many (StmtCode c1 c2) sc) (many (Code c2 ns) rest) (erased (Nat) a b)
+    (erased (WrapStmtWeight c1 c2 sc a) p) (many (WrapStmtFrames ctx c1 b) fr) (erased (Add a b fuel) s) -> (many (Code ctx ns) r))
+  (match many sc _
+    ((SNone _)
+      (let-match erased p (WswNone _))
+      (let-match many fr (WsfPush _ c0 _ first a2 b2 _ p2 up s2) ((WsfTop _) rest))
+      (let ((erased f) (erased t) (erased lt)) (walk-resume b fuel a2 b2 s s2))
+      (tail $ wrap-stmt-go (subterm (lt-subterm f fuel lt)) f ctx c0 c1 ns first rest a2 b2 p2 up t))
+    ((SLet _ ms ids pk rhs)
+      (let-match erased p (WswLet _ _ _ _ _))
+      (tail $ wrap-stmt-go (subterm (lt-subterm b fuel $ wrap-stmt-step b fuel s)) b ctx c1 c1 ns (SNone _) (CLet _ ms _ ids pk rhs rest) (Zero) b (WswNone _) fr (AddZero b)))
+    ((SLetRec _ _ g)
+      (let-match erased p (WswLetRec _ _ _))
+      (tail $ wrap-stmt-go (subterm (lt-subterm b fuel $ wrap-stmt-step b fuel s)) b ctx c1 c1 ns (SNone _) (CLetRec _ _ _ g rest) (Zero) b (WswNone _) fr (AddZero b)))
+    ((SMatch _ scrut shape disc ids)
+      (let-match erased p (WswMatch _ _ _ _ _))
+      (tail $ wrap-stmt-go (subterm (lt-subterm b fuel $ wrap-stmt-step b fuel s)) b ctx c1 c1 ns (SNone _)
+        (CMatch _ ns scrut shape (Cons _ (MkBranch _ _ disc ids rest) $ Nil _) (None _) $ Cons _ disc $ Nil _) (Zero) b (WswNone _) fr (AddZero b)))
+    ((SSeq _ cm _ first then)
+      (let-match erased p (WswSeq _ _ _ _ _ wf wt _ pf pt sk))
+      (let ((erased nb) (erased f) (erased t) (erased u) (erased lt)) (walk-enter wt wf a b fuel sk s))
+      (tail $ wrap-stmt-go (subterm (lt-subterm f fuel lt)) f ctx cm c2 ns then rest wt nb pt (WsfPush ctx c1 cm first wf b nb pf fr t) u))))
 
 (def-fns _ $ (many wrap-stmt : (erased (List $ List $ Nat) ctx) (erased (List $ List $ Nat) ctx2) (many (List $ Multiplicity) ns) (subterm many (StmtCode ctx ctx2) sc) (many (Code ctx2 ns) rest) -> (many (Code ctx ns) r))
-  (match many sc _
-    ((SNone _) rest)
-    ((SLet _ ms ids pk rhs) (CLet _ ms _ ids pk rhs rest))
-    ((SLetRec _ _ g) (CLetRec _ _ _ g rest))
-    ((SMatch _ scrut shape disc ids) (CMatch _ ns scrut shape (Cons _ (MkBranch _ _ disc ids rest) $ Nil _) (None _) $ Cons _ disc $ Nil _))
-    ((SSeq _ _ _ first then) (tail $ wrap-stmt _ _ ns first $ notail $ wrap-stmt _ _ ns then rest))))
+  (let ((erased n) (erased p)) (wrap-stmt-weight ctx ctx2 sc))
+  (wrap-stmt-go n ctx ctx ctx2 ns sc rest n (Zero) p (WsfTop ctx) (add-zero-right n)))
 
 (def-adts $ (Hoisted : ((List $ List $ Nat) ctx) ((List $ Multiplicity) ms) -> Type)
   enum
@@ -210,14 +268,36 @@
     (else (Many)))
   (match many uq _ ((BTrue) (Once)) ((BFalse) (Many))))
 
-(def-fns _ $ (many special-of : (many (Env) env) (subterm many (Syn) raw) -> (many (Maybe $ Sp) r))
-  (let-match many raw (RList _ items) (else (special-of-atom env raw)))
+(def-fns _ $ (many special-of-shares : (subterm erased (Nat) fuel) (many (Env) env) (many (List $ Syn) xs) (erased (Nat) a b) (erased (SynsSize xs a) p)
+    (many (ShowFrames b) fr) (erased (Add a b fuel) s) -> (many (Bool) r))
+  (let-match many xs (Cons _ x xr)
+    ((Nil _)
+      (let-match many fr (ShowPush xr2 a2 b2 _ p2 up s2) ((ShowTop) (BTrue)))
+      (let ((erased f) (erased t) (erased lt)) (syn-resume a b fuel a2 b2 p s s2))
+      (tail $ special-of-shares (subterm (lt-subterm f fuel lt)) f env xr2 a2 b2 p2 up t)))
+  (let-match many x (RList pos items)
+    (else
+      (let-match many (match many (special-of-atom env x) (((Bool) _)) ((Some _ sp) (sp-eq sp $ SpExpr $ ExShare)) ((None _) (BFalse))) (BTrue) ((BFalse) (BFalse)))
+      (let ((erased ar) (erased f) (erased q) (erased t) (erased lt)) (syn-skip x xr a b fuel p s))
+      (tail $ special-of-shares (subterm (lt-subterm f fuel lt)) f env xr ar b q fr t)))
+  (let-match many (nat-eqb (list-length _ items) 2) (BTrue) ((BFalse) (BFalse)))
+  (let ((erased m) (erased ar) (erased c) (erased f) (erased q) (erased r) (erased t) (erased u) (erased lt)) (syn-enter pos items xr a b fuel p s))
+  (tail $ special-of-shares (subterm (lt-subterm f fuel lt)) f env items m c q (ShowPush xr ar b c r fr t) u))
+
+(def-fns _ $ (many special-of-spine : (many (Env) env) (subterm many (Syn) raw) (many (List $ Syn) heads) -> (many (Maybe $ Sp) r))
+  (let-match many raw (RList _ items)
+    (else
+      (let-match many heads (Cons _ _ _) ((Nil _) (special-of-atom env raw)))
+      (let ((erased n) (erased p)) (syns-weight heads))
+      (let-match many (special-of-shares n env heads n (Zero) p (ShowTop) (add-zero-right n)) (BTrue) ((BFalse) (None _)))
+      (special-of-atom env raw)))
   (let-match many items (Cons _ h tail2) ((Nil _) (None _)))
   (let-match many tail2 (Cons _ arg more) ((Nil _) (None _)))
-  (let-match many (notail $ special-of env h) (Some _ sp) ((None _) (None _)))
-  (match many (and (sp-eq sp $ SpExpr $ ExShare) $ list-is-empty _ more) _
-    ((BFalse) (None _))
-    ((BTrue) (tail $ special-of env arg))))
+  (let-match many more (Nil _) ((Cons _ _ _) (None _)))
+  (tail $ special-of-spine env arg $ Cons _ h heads))
+
+(def-fns _ $ (many special-of : (many (Env) env) (subterm many (Syn) raw) -> (many (Maybe $ Sp) r))
+  (special-of-spine env raw $ Nil _))
 
 (def-fns _ $ (many is-special : (many (Env) env) (many (Syn) raw) (many (Sp) sp) -> (many (Bool) r))
   (match many (special-of env raw) _
@@ -260,14 +340,16 @@
 
 
 ; The numeral and character literals, each with its canonical form.
-(def-fns _ $ (many lit-terms : (many (Env) env) (subterm many (List $ LitEntry) lits) -> (many (List $ Pair (Term) (LitEntry)) r))
-  (let-match many lits (Cons _ l rest) ((Nil _) (Nil _)))
-  (let ((many more)) $ notail $ lit-terms env rest)
+(def-fns _ $ (many lit-terms-onto : (many (Env) env) (subterm many (List $ LitEntry) lits) (many (List $ Pair (Term) (LitEntry)) acc) -> (many (List $ Pair (Term) (LitEntry)) r))
+  (let-match many lits (Cons _ l rest) ((Nil _) (list-rev _ acc)))
   (let-match many l (MkLitEntry x _ lit _ _))
-  (let-match many lit (Some _ r) ((None _) more))
-  (match many r _
-    ((RString _ _) more)
-    (else (Cons _ (MkPair _ _ (canon-env env $ TVar x) l) more))))
+  (let-match many lit (Some _ r) ((None _) (tail $ lit-terms-onto env rest acc)))
+  (tail $ lit-terms-onto env rest $ match many r _
+    ((RString _ _) acc)
+    (else (Cons _ (MkPair _ _ (canon-env env $ TVar x) l) acc))))
+
+(def-fns _ $ (many lit-terms : (many (Env) env) (subterm many (List $ LitEntry) lits) -> (many (List $ Pair (Term) (LitEntry)) r))
+  (lit-terms-onto env lits $ Nil _))
 
 ; An atom is shown by the best of the entries equal to it that a reader can name where the message is: a
 ; numeral or string literal, by its spelling, else the newest binding the scope still names, else its id. What
@@ -400,10 +482,12 @@
   (let ((many named)) $ named-cands env except (name-index-entries _ $ scope-names $ env-scope env) $ Nil _)
   (level-cands env kws named $ slot-cands env kws except (name-index-entries _ $ scope-names $ env-scope env) $ matchable-cands env kws named (env-opens env) $ proof-cands env kws named delegate-id 6 2 "delegate-of" (env-objects env) (Nil _) $ proof-cands env kws named atfn-id 2 1 "at-fn-of" (env-objects env) (Nil _) $ lit-fetch-cands env kws atoms (env-lits env) $ Nil _))
 
+(def-fns _ $ (many plain-atoms-onto : (many (Env) env) (subterm many (List $ Nat) xs) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (list-rev _ acc)))
+  (tail $ plain-atoms-onto env rest $ match many (is-meta env x) _ ((BTrue) acc) ((BFalse) (Cons _ x acc))))
+
 (def-fns _ $ (many plain-atoms : (many (Env) env) (subterm many (List $ Nat) xs) -> (many (List $ Nat) r))
-  (let-match many xs (Cons _ x rest)
-    ((Nil _) (Nil _)))
-  (match many (is-meta env x) _ ((BTrue) (tail $ plain-atoms env rest)) ((BFalse) (Cons _ x $ notail $ plain-atoms env rest))))
+  (plain-atoms-onto env xs $ Nil _))
 
 (def-fns _ $ (many naming : (many (Env) env) (many (List $ Nat) atoms) (many (Maybe $ Nat) except) -> (many (Env) r))
   (let-match many atoms (Cons _ _ _) ((Nil _) env))
@@ -545,9 +629,9 @@
 
 ; A place is shown as written, `at x`, its variable read through its rule where that is a variable, as the
 ; reference's namer names an atom; canonicalizing it would show the slot atom instead.
-(def-fns _ $ (many shown-places : (many (Env) env) (subterm many (List $ Entry) es) (many (List $ Entry) ces) -> (many (List $ Entry) r))
-  (let-match many es (Cons _ e rest) ((Nil _) ces))
-  (let-match many ces (Cons _ ce crest) ((Nil _) ces))
+(def-fns _ $ (many shown-places-onto : (many (Env) env) (subterm many (List $ Entry) es) (many (List $ Entry) ces) (many (List $ Entry) acc) -> (many (List $ Entry) r))
+  (let-match many es (Cons _ e rest) ((Nil _) (list-rev-onto _ acc ces)))
+  (let-match many ces (Cons _ ce crest) ((Nil _) (list-rev-onto _ acc ces)))
   (let-match many ce (MkEntry nm s mu sg cplace site))
   (let ((many (Maybe $ Term) place))
     (match many (entry-place e) _
@@ -556,7 +640,10 @@
         (let-match many c (TVar x) (else (shown-place env cplace)))
         (Some _ $ TSlotOf $ match many (canon-env env $ TVar x) (((Term) _)) ((TVar a) (TVar a)) (else c)))
       ((None _) cplace)))
-  (Cons _ (MkEntry nm s mu sg place site) $ notail $ shown-places env rest crest))
+  (tail $ shown-places-onto env rest crest $ Cons _ (MkEntry nm s mu sg place site) acc))
+
+(def-fns _ $ (many shown-places : (many (Env) env) (subterm many (List $ Entry) es) (many (List $ Entry) ces) -> (many (List $ Entry) r))
+  (shown-places-onto env es ces $ Nil _))
 
 (def-fns _ $ (many show-tele-t : (many (Env) env) (many (List $ Entry) es) (many (Bool) marked) -> (many (String) s))
   (let ((many ces)) $ shown-places env es $ canon-env-tele env es)
@@ -565,10 +652,13 @@
   (let-match many spaced (SCons _ shown) ((SNil) ""))
   shown)
 
-(def-fns _ $ (many count-errs : (subterm many (List $ Entry) tele) -> (many (List $ Term) r))
+(def-fns _ $ (many count-errs-onto : (subterm many (List $ Entry) tele) (many (List $ Term) acc) -> (many (List $ Term) r))
   (match many tele _
-    ((Nil _) (Nil _))
-    ((Cons _ _ rest) (Cons _ (TErr "argument count") $ notail $ count-errs rest))))
+    ((Nil _) acc)
+    ((Cons _ _ rest) (tail $ count-errs-onto rest $ Cons _ (TErr "argument count") acc))))
+
+(def-fns _ $ (many count-errs : (subterm many (List $ Entry) tele) -> (many (List $ Term) r))
+  (count-errs-onto tele $ Nil _))
 
 (def-fns _ $ (many clash-str : (many (Env) env) (subterm many (Clash) c) -> (many (String) s))
   (match many c _
@@ -612,10 +702,13 @@
   (let-match many ps (Cons _ p rest) ((Nil _) (None _)))
   (match many (str-eqb (sp-name p) s) _ ((BTrue) (Some _ p)) ((BFalse) (tail $ prim-named rest s))))
 
-(def-fns _ $ (many entries-erased : (subterm many (List $ Entry) es) -> (many (List $ Entry) r))
-  (let-match many es (Cons _ e rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many entries-erased-onto : (subterm many (List $ Entry) es) (many (List $ Entry) acc) -> (many (List $ Entry) r))
+  (let-match many es (Cons _ e rest) ((Nil _) (list-rev _ acc)))
   (let-match many e (MkEntry n s _ sg p site))
-  (Cons _ (MkEntry n s (Erased) sg p site) $ notail $ entries-erased rest))
+  (tail $ entries-erased-onto rest $ Cons _ (MkEntry n s (Erased) sg p site) acc))
+
+(def-fns _ $ (many entries-erased : (subterm many (List $ Entry) es) -> (many (List $ Entry) r))
+  (entries-erased-onto es $ Nil _))
 
 (def-fns _ $ (many any-stored : (subterm many (List $ Entry) es) -> (many (Bool) r))
   (let-match many es (Cons _ e rest) ((Nil _) (BFalse)))
@@ -685,17 +778,23 @@
 (def-fns _ $ (many expected-str : (many (String) shown) -> (many (String) s))
   (match many (str-is-empty shown) _ ((BTrue) "") ((BFalse) (str-cat ": expected " $ tick shown))))
 
-(def-fns _ $ (many tele-used : (subterm many (List $ Entry) es) (many (Multiplicity) pos) (many (Bool) fields) -> (many (List $ Entry) r))
-  (let-match many es (Cons _ e rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many tele-used-onto : (subterm many (List $ Entry) es) (many (Multiplicity) pos) (many (Bool) fields) (many (List $ Entry) acc) -> (many (List $ Entry) r))
+  (let-match many es (Cons _ e rest) ((Nil _) (list-rev _ acc)))
   (let-match many e (MkEntry n s m sg place site))
   (let ((many m2)) $ match many fields (((Multiplicity) _)) ((BTrue) (field-under pos m)) ((BFalse) (under pos m)))
-  (Cons _ (MkEntry n s m2 sg place site) $ notail $ tele-used rest pos fields))
+  (tail $ tele-used-onto rest pos fields $ Cons _ (MkEntry n s m2 sg place site) acc))
+
+(def-fns _ $ (many tele-used : (subterm many (List $ Entry) es) (many (Multiplicity) pos) (many (Bool) fields) -> (many (List $ Entry) r))
+  (tele-used-onto es pos fields $ Nil _))
+
+(def-fns _ $ (many tele-with-mults-onto : (subterm many (List $ Entry) es) (many (List $ Multiplicity) ms) (many (List $ Entry) acc) -> (many (List $ Entry) r))
+  (let-match many es (Cons _ e rest) ((Nil _) (list-rev _ acc)))
+  (let-match many ms (Cons _ m mrest) ((Nil _) (list-rev-onto _ acc es)))
+  (let-match many e (MkEntry n s _ sg place site))
+  (tail $ tele-with-mults-onto rest mrest $ Cons _ (MkEntry n s m sg place site) acc))
 
 (def-fns _ $ (many tele-with-mults : (subterm many (List $ Entry) es) (many (List $ Multiplicity) ms) -> (many (List $ Entry) r))
-  (let-match many es (Cons _ e rest) ((Nil _) (Nil _)))
-  (let-match many ms (Cons _ m mrest) ((Nil _) es))
-  (let-match many e (MkEntry n s _ sg place site))
-  (Cons _ (MkEntry n s m sg place site) $ notail $ tele-with-mults rest mrest))
+  (tele-with-mults-onto es ms $ Nil _))
 
 (def-fns _ $ (many count-mismatch : (many (Env) env) (many (Callee) c) (many (List $ Entry) tele) (many (Multiplicity) pos) (many (Nat) got) (many (List $ Pair (Loc) $ String) spliced) -> (many (Env) r))
   (let-match many (env-quiet env) (BFalse) ((BTrue) (env-refuse env)))
@@ -718,18 +817,24 @@
   (let ((many env2)) $ match many (or ok $ env-quiet env) (((Env) _)) ((BTrue) (match many ok (((Env) _)) ((BTrue) env) ((BFalse) (env-refuse env)))) ((BFalse) (env-back env $ env-error-with (env-at env pos) (callee-notes c) $ str-cat3 (argument-label c i name) " does not satisfy `at` " $ qshow env p)))
   (tail $ report-ats rest c env2))
 
-(def-fns _ $ (many meta-ids : (many (Env) env) (subterm many (List $ Nat) xs) (many (List $ Nat) seen) -> (many (List $ Nat) r))
-  (let-match many xs (Cons _ x rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many meta-ids-onto : (many (Env) env) (subterm many (List $ Nat) xs) (many (List $ Nat) seen) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (list-rev _ acc)))
   (match many (and (is-meta env x) $ not $ list-mem-bin seen x) _
-    ((BTrue) (Cons _ x $ notail $ meta-ids env rest $ Cons _ x seen))
-    ((BFalse) (tail $ meta-ids env rest seen))))
+    ((BTrue) (tail $ meta-ids-onto env rest (Cons _ x seen) $ Cons _ x acc))
+    ((BFalse) (tail $ meta-ids-onto env rest seen acc))))
+
+(def-fns _ $ (many meta-ids : (many (Env) env) (subterm many (List $ Nat) xs) (many (List $ Nat) seen) -> (many (List $ Nat) r))
+  (meta-ids-onto env xs seen $ Nil _))
 
 (def-fns _ $ (many term-metas : (many (Env) env) (many (Term) t) -> (many (List $ Nat) r))
   (meta-ids env (term-vars (canon-env env t) $ Nil _) $ Nil _))
 
+(def-fns _ $ (many meta-names-onto : (many (Env) env) (subterm many (List $ Nat) xs) (many (List $ String) acc) -> (many (List $ String) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (list-rev _ acc)))
+  (tail $ meta-names-onto env rest $ Cons _ (qshow env $ TVar x) acc))
+
 (def-fns _ $ (many meta-names : (many (Env) env) (subterm many (List $ Nat) xs) -> (many (List $ String) r))
-  (let-match many xs (Cons _ x rest) ((Nil _) (Nil _)))
-  (Cons _ (qshow env $ TVar x) $ notail $ meta-names env rest))
+  (meta-names-onto env xs $ Nil _))
 
 (def-fns _ $ (many cannot-infer : (many (Env) env) (many (Term) t) -> (many (String) s))
   (str-cat3 "cannot infer " (join-strs (meta-names env $ term-metas env t) " and ") $ str-cat " in " $ qshow env t))
@@ -755,11 +860,14 @@
   (let ((many more) (erased _)) (list-append _ found $ list1 _ $ MkPair _ _ x name))
   (tail $ typed-entries env ty rest more))
 
-(def-fns _ $ (many candidate-hints : (many (Env) env) (subterm many (List $ Pair (Nat) (Name)) found) -> (many (String) r))
-  (let-match many found (Cons _ f rest) ((Nil _) ""))
+(def-fns _ $ (many candidate-hints-onto : (many (Env) env) (subterm many (List $ Pair (Nat) (Name)) found) (many (Rope) acc) -> (many (String) r))
+  (let-match many found (Cons _ f rest) ((Nil _) (rope-str acc)))
   (let-match many f (MkPair _ _ y name))
   (let ((many site)) $ env-entry-at env y)
-  (str-cat (hint-at env site $ str-cat (tick-name name) $ match many site (((String) _)) ((Some _ _) ", bound here") ((None _) "")) $ notail $ candidate-hints env rest))
+  (tail $ candidate-hints-onto env rest $ RCat acc $ RStr $ hint-at env site $ str-cat (tick-name name) $ match many site (((String) _)) ((Some _ _) ", bound here") ((None _) "")))
+
+(def-fns _ $ (many candidate-hints : (many (Env) env) (subterm many (List $ Pair (Nat) (Name)) found) -> (many (String) r))
+  (candidate-hints-onto env found $ REmpty))
 
 (def-fns _ $ (many hole-hint : (many (Env) env) (many (Nat) x) -> (many (String) r))
   (let ((many ty)) $ canon-env env $ type-of env x)
@@ -770,9 +878,12 @@
   (str-cat (hint-at env (env-entry-at env x) $ str-cat3 (qshow env $ TVar x) " has type " $ str-cat3 (qshow env ty) ", as " $ match many (nat-eqb k 1) (((String) _)) ((BTrue) "does:") ((BFalse) "do:"))
     $ candidate-hints env found))
 
+(def-fns _ $ (many hole-hints-of-onto : (many (Env) env) (subterm many (List $ Nat) xs) (many (Rope) acc) -> (many (String) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (rope-str acc)))
+  (tail $ hole-hints-of-onto env rest $ RCat acc $ RStr $ hole-hint env x))
+
 (def-fns _ $ (many hole-hints-of : (many (Env) env) (subterm many (List $ Nat) xs) -> (many (String) r))
-  (let-match many xs (Cons _ x rest) ((Nil _) ""))
-  (str-cat (hole-hint env x) $ notail $ hole-hints-of env rest))
+  (hole-hints-of-onto env xs $ REmpty))
 
 (def-fns _ $ (many hole-hints : (many (Env) env) (many (Term) t) -> (many (String) r))
   (hole-hints-of env $ term-metas env t))
@@ -815,46 +926,56 @@
   (let-match many xs (Cons _ y rest) ((Nil _) (BFalse)))
   (or (nat-eqb x y) $ tail $ nats-have rest x))
 
-(def-fns _ $ (many frame-chain : (many (Env) e) (subterm many (Nat) fuel) (many (Nat) x) (many (List $ Nat) shown) -> (many (List $ String) r) (many (List $ Nat) shown2))
-  (let-match many fuel (Succ f) ((Zero) (values (Nil _) shown)))
-  (let-match many (nat-is-zero x) (BFalse) ((BTrue) (values (Nil _) shown)))
-  (let-match many (nats-have shown x) (BFalse) ((BTrue) (values (Nil _) shown)))
-  (let-match many (env-frame e x) (Some _ fr) ((None _) (values (Nil _) shown)))
+(def-fns _ $ (many frame-chain-onto : (many (Env) e) (subterm many (Nat) fuel) (many (Nat) x) (many (List $ Nat) shown) (many (List $ String) acc) -> (many (List $ String) r) (many (List $ Nat) shown2))
+  (let-match many fuel (Succ f) ((Zero) (values (list-rev _ acc) shown)))
+  (let-match many (match many (or (nat-is-zero x) $ nats-have shown x) (((Maybe $ Pair (Syn) (Loc)) _)) ((BTrue) (None _)) ((BFalse) (env-frame e x))) (Some _ fr)
+    ((None _) (values (list-rev _ acc) shown)))
   (let-match many fr (MkPair _ _ head call))
   (let-match many call (MkLoc _ cp))
-  (let ((many more) (many shown3)) $ notail $ frame-chain e f (spot-frame cp) $ Cons _ x shown)
-  (values (Cons _ (located (env-at-loc e call) ": note: " $ str-cat3 "in the expansion of " (qraw head) " here") more) shown3))
+  (tail $ frame-chain-onto e f (spot-frame cp) (Cons _ x shown) $ Cons _ (located (env-at-loc e call) ": note: " $ str-cat3 "in the expansion of " (qraw head) " here") acc))
+
+(def-fns _ $ (many frame-chain : (many (Env) e) (subterm many (Nat) fuel) (many (Nat) x) (many (List $ Nat) shown) -> (many (List $ String) r) (many (List $ Nat) shown2))
+  (frame-chain-onto e fuel x shown $ Nil _))
+
+(def-fns _ $ (many chains-onto : (many (Env) e) (subterm many (List $ Nat) xs) (many (List $ Nat) shown) (many (List $ String) acc) -> (many (List $ String) r) (many (List $ Nat) shown2))
+  (let-match many xs (Cons _ x rest) ((Nil _) (values (list-rev _ acc) shown)))
+  (let ((many ls) (many shown2)) $ frame-chain e x x shown)
+  (tail $ chains-onto e rest shown2 $ list-rev-onto _ ls acc))
 
 (def-fns _ $ (many chains : (many (Env) e) (subterm many (List $ Nat) xs) (many (List $ Nat) shown) -> (many (List $ String) r) (many (List $ Nat) shown2))
-  (let-match many xs (Cons _ x rest) ((Nil _) (values (Nil _) shown)))
-  (let ((many ls) (many shown2)) $ frame-chain e x x shown)
-  (let ((many more) (many shown3)) $ notail $ chains e rest shown2)
-  (let ((many all) (erased _)) $ list-append _ ls more)
-  (values all shown3))
+  (chains-onto e xs shown $ Nil _))
+
+(def-fns _ $ (many unmarked-onto : (subterm many (List $ String) ps) (many (Rope) text) (many (List $ Nat) acc) -> (many (String) text2) (many (List $ Nat) xs))
+  (let-match many ps (Cons _ t rest) ((Nil _) (values (rope-str text) $ list-rev _ acc)))
+  (let ((many text2)) $ RCat text $ RStr t)
+  (let-match many rest (Cons _ m more) ((Nil _) (values (rope-str text2) $ list-rev _ acc)))
+  (tail $ unmarked-onto more text2 $ Cons _ (parse-nat m) acc))
 
 (def-fns _ $ (many unmarked : (subterm many (List $ String) ps) -> (many (String) text) (many (List $ Nat) xs))
-  (let-match many ps (Cons _ t rest) ((Nil _) (values "" $ Nil _)))
-  (let-match many rest (Cons _ m more) ((Nil _) (values t $ Nil _)))
-  (let ((many t2) (many xs)) $ notail $ unmarked more)
-  (values (str-cat t t2) $ Cons _ (parse-nat m) xs))
+  (unmarked-onto ps (REmpty) (Nil _)))
 
-(def-fns _ $ (many frame-lines : (many (Env) e) (subterm many (List $ String) lines) (many (List $ Nat) shown) -> (many (List $ String) r))
-  (let-match many lines (Cons _ line rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many frame-lines-onto : (many (Env) e) (subterm many (List $ String) lines) (many (List $ Nat) shown) (many (List $ String) acc) -> (many (List $ String) r))
+  (let-match many lines (Cons _ line rest) ((Nil _) (list-rev _ acc)))
   (let ((many text) (many xs)) $ unmarked $ split-on line #\x03)
   (let ((many ls) (many shown2)) $ chains e xs shown)
-  (let ((many after) (erased _)) $ list-append _ ls $ notail $ frame-lines e rest shown2)
-  (Cons _ text after))
+  (tail $ frame-lines-onto e rest shown2 $ list-rev-onto _ ls $ Cons _ text acc))
+
+(def-fns _ $ (many frame-lines : (many (Env) e) (subterm many (List $ String) lines) (many (List $ Nat) shown) -> (many (List $ String) r))
+  (frame-lines-onto e lines shown $ Nil _))
 
 (def-fns _ $ (many expand-frames : (many (Env) e) (many (String) x) -> (many (String) r))
   (join-strs (frame-lines e (split-on x #\newline) $ Nil _) "\n"))
 
-(def-fns _ $ (many splice-notes : (many (Env) e) (subterm many (List $ Pair (Nat) (Nat)) splices) -> (many (List $ Pair (Loc) $ String) r))
-  (let-match many splices (Cons _ s rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many splice-notes-onto : (many (Env) e) (subterm many (List $ Pair (Nat) (Nat)) splices) (many (List $ Pair (Loc) $ String) acc) -> (many (List $ Pair (Loc) $ String) r))
+  (let-match many splices (Cons _ s rest) ((Nil _) (list-rev _ acc)))
   (let-match many s (MkPair _ _ x k))
-  (let-match many (env-frame e x) (Some _ fr) ((None _) (tail $ splice-notes e rest)))
+  (let-match many (env-frame e x) (Some _ fr) ((None _) (tail $ splice-notes-onto e rest acc)))
   (let-match many fr (MkPair _ _ head call))
   (let ((many gave)) $ match many k (((String) _)) ((Zero) "no forms") ((Succ k1) (match many k1 (((String) _)) ((Zero) "1 form") ((Succ _) (str-cat (nat-str k) " forms")))))
-  (Cons _ (MkPair _ _ call $ str-cat3 "the expansion of " (qraw head) $ str-cat " here gave " gave) $ notail $ splice-notes e rest))
+  (tail $ splice-notes-onto e rest $ Cons _ (MkPair _ _ call $ str-cat3 "the expansion of " (qraw head) $ str-cat " here gave " gave) acc))
+
+(def-fns _ $ (many splice-notes : (many (Env) e) (subterm many (List $ Pair (Nat) (Nat)) splices) -> (many (List $ Pair (Loc) $ String) r))
+  (splice-notes-onto e splices $ Nil _))
 
 (def-fns _ $ (many spliced-here : (many (Env) e) -> (many (List $ Pair (Loc) $ String) r))
   (let-match many (env-loc e) (MkLoc _ p))
@@ -920,12 +1041,13 @@
     ((None _) (BFalse)))
   (match many (canon-env env $ TVar y) _ ((TVar z) (nat-eqb z x)) (else (BFalse))))
 
-(def-fns _ $ (many suppressing : (many (Env) env) (many (Nat) x) (many (Spot) p) (subterm many (List $ Region) rs) -> (many (List $ Said) hits))
-  (let-match many rs (Cons _ r rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many suppressing-onto : (many (Env) env) (many (Nat) x) (many (Spot) p) (subterm many (List $ Region) rs) (many (List $ Said) acc) -> (many (List $ Said) hits))
+  (let-match many rs (Cons _ r rest) ((Nil _) (list-rev _ acc)))
   (let-match many r (MkRegion k n _ _))
-  (match many (and (region-covers r p) $ means-entry env n x) _
-    ((BTrue) (Cons _ (SaidSilenced k) $ notail $ suppressing env x p rest))
-    ((BFalse) (tail $ suppressing env x p rest))))
+  (tail $ suppressing-onto env x p rest $ match many (and (region-covers r p) $ means-entry env n x) _ ((BTrue) (Cons _ (SaidSilenced k) acc)) ((BFalse) acc)))
+
+(def-fns _ $ (many suppressing : (many (Env) env) (many (Nat) x) (many (Spot) p) (subterm many (List $ Region) rs) -> (many (List $ Said) hits))
+  (suppressing-onto env x p rs $ Nil _))
 
 (def-fns _ $ (many warn-use : (many (Env) env) (many (Loc) l) (many (String) what) (many (Term) t) -> (many (Env) r))
   (let-match many (env-unwarned env) (BFalse) ((BTrue) env))
@@ -960,16 +1082,18 @@
 (def-fns _ $ (many error-when : (many (Env) env) (many (Bool) bad) (many (String) msg) -> (many (Env) r))
   (error-unless-msg env (not bad) $ const-msg msg))
 
-(def-fns _ $ (many run-ids : (many (Env) env) (many (Nat) start) (subterm many (List $ Multiplicity) ms) (many (List $ Res) ress) -> (many (Env) r) (many (List $ Nat) ids))
-  (let-match many ms (Cons _ m rest) ((Nil _) (values env $ Nil _)))
+(def-fns _ $ (many run-ids-onto : (many (Env) env) (many (Nat) start) (subterm many (List $ Multiplicity) ms) (many (List $ Res) ress) (many (List $ Nat) acc) -> (many (Env) r) (many (List $ Nat) ids))
+  (let-match many ms (Cons _ m rest) ((Nil _) (values env $ list-rev _ acc)))
   (let ((many (Term) t) (many (List $ Res) more)) $ match many ress (((Term) _) ((List $ Res) _)) ((Cons _ r0 m0) (values (res-term r0) m0)) ((Nil _) (values (TErr "") $ Nil _)))
-  (let-match many (mult-is-many m) (BTrue) ((BFalse) (tail $ run-ids env start rest more)))
+  (let-match many (mult-is-many m) (BTrue) ((BFalse) (tail $ run-ids-onto env start rest more acc)))
   (let ((many (Maybe $ Nat) own)) $ match many t _
     ((TVar y) (match many (or (is-settled env y) $ and (nat-lt start y) $ not $ is-meta env y) _ ((BTrue) (Some _ y)) ((BFalse) (None _))))
     (else (None _)))
   (let ((many env2) (many x)) $ match many own (((Env) _) ((Nat) _)) ((Some _ y) (values env y)) ((None _) (env-fresh-id env)))
-  (let ((many env3) (many ids)) $ notail $ run-ids env2 start rest more)
-  (values env3 $ Cons _ x ids))
+  (tail $ run-ids-onto env2 start rest more $ Cons _ x acc))
+
+(def-fns _ $ (many run-ids : (many (Env) env) (many (Nat) start) (subterm many (List $ Multiplicity) ms) (many (List $ Res) ress) -> (many (Env) r) (many (List $ Nat) ids))
+  (run-ids-onto env start ms ress $ Nil _))
 
 (def-fns _ $ (many set-run-states : (erased (Hist Block) hs) (many (Heap hs) h) (subterm many (List $ Nat) ids) (many (List $ Ref Block hs) vs) -> (many (Heap hs) r))
   (let-match many ids (Cons _ x rest) ((Nil _) h))
@@ -985,18 +1109,48 @@
     ((Erased) (tail $ sweep-run (set-state-closed env x $ BToken _) start rest))
     (else (env-error env $ str-cat3 "internal: run-position entry " (qname env x) " has no value"))))
 
-(def-fns _ $ (many const-codes : (erased (List $ List $ Nat) ctx) (subterm many (List $ Multiplicity) ms) (many (List $ Nat) ids) -> (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) ms codes) pk))
-  (let-match many ms (Cons _ m rest) ((Nil _) (values (Nil _) (PkNil _))))
-  (let ((many (Nat) x) (many (List $ Nat) more)) $ match many ids (((Nat) _) ((List $ Nat) _)) ((Cons _ x0 r0) (values x0 r0)) ((Nil _) (values 0 $ Nil _)))
+; [st] is the erasures read so far, newest first, and [acc] what was picked at them, newest first.
+(def-fns _ $ (many const-codes-push : (erased Type A) (many (Multiplicity) m) (erased (List $ Multiplicity) st) (many A x) (many (List A) acc) (erased (Picked A st acc) pa) ->
+    (many (List A) acc2) (erased (Picked A (Cons (Multiplicity) m st) acc2) pa2))
   (match many m _
-    ((Erased) (let ((many codes) (erased pk)) $ tail $ const-codes ctx rest ids) (values codes (PkErased _ rest codes pk)))
-    ((Many) (let ((many codes) (erased pk)) $ notail $ const-codes ctx rest more) (values (Cons _ (CConst _ x) codes) (PkMany _ rest (CConst _ x) codes pk)))
-    ((Once) (let ((many codes) (erased pk)) $ notail $ const-codes ctx rest more) (values (Cons _ (CConst _ x) codes) (PkOnce _ rest (CConst _ x) codes pk)))))
+    ((Erased) (values acc (PkErased _ st acc pa)))
+    ((Many) (values (Cons _ x acc) (PkMany _ st x acc pa)))
+    ((Once) (values (Cons _ x acc) (PkOnce _ st x acc pa)))))
+
+(def-fns _ $ (many const-codes-unload : (erased Type A) (erased (List $ Multiplicity) ms rest) (subterm many (List $ Multiplicity) st) (many (List A) acc) (erased (Picked A st acc) pa)
+    (erased (LRevOnto (Multiplicity) st rest ms) p) (many (List A) out) (erased (Picked A rest out) po) -> (many (List A) r) (erased (Picked A ms r) pk))
+  (let-match many st (Cons _ m st1) ((Nil _) (let-match erased p (LRevNil _ _)) (values out po)))
+  (let-match erased p (LRevCons _ _ _ _ _ p1))
+  (match many m _
+    ((Erased)
+      (let-match erased pa (PkErased _ _ _ pa1))
+      (tail $ const-codes-unload _ ms (Cons _ m rest) st1 acc pa1 p1 out (PkErased _ rest out po)))
+    ((Many)
+      (let-match erased pa (PkMany _ _ _ _ pa1))
+      (let-match many acc (Cons _ x acc1))
+      (tail $ const-codes-unload _ ms (Cons _ m rest) st1 acc1 pa1 p1 (Cons _ x out) (PkMany _ rest x out po)))
+    ((Once)
+      (let-match erased pa (PkOnce _ _ _ _ pa1))
+      (let-match many acc (Cons _ x acc1))
+      (tail $ const-codes-unload _ ms (Cons _ m rest) st1 acc1 pa1 p1 (Cons _ x out) (PkOnce _ rest x out po)))))
+
+(def-fns _ $ (many const-codes-go : (erased (List $ List $ Nat) ctx) (erased (List $ Multiplicity) ms0) (subterm many (List $ Multiplicity) ms) (many (List $ Nat) ids) (many (List $ Multiplicity) st)
+    (erased (LRevOnto (Multiplicity) st ms ms0) p) (many (List $ Code ctx many-one) acc) (erased (Picked (Code ctx many-one) st acc) pa) -> (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) ms0 codes) pk))
+  (let-match many ms (Cons _ m rest) ((Nil _) (const-codes-unload _ ms0 ms st acc pa p (Nil _) (PkNil _))))
+  (let ((many (Nat) x) (many (List $ Nat) more)) $ match many ids (((Nat) _) ((List $ Nat) _)) ((Cons _ x0 r0) (values x0 r0)) ((Nil _) (values 0 $ Nil _)))
+  (let ((many acc2) (erased pa2)) $ const-codes-push _ m st (CConst _ x) acc pa)
+  (tail $ const-codes-go ctx ms0 rest (match many m _ ((Erased) ids) (else more)) (Cons _ m st) (LRevCons _ m st rest ms0 p) acc2 pa2))
+
+(def-fns _ $ (many const-codes : (erased (List $ List $ Nat) ctx) (subterm many (List $ Multiplicity) ms) (many (List $ Nat) ids) -> (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) ms codes) pk))
+  (const-codes-go ctx ms ms ids (Nil _) (LRevNil _ ms) (Nil _) (PkNil _)))
+
+(def-fns _ $ (many kept-ids-onto : (subterm many (List $ Multiplicity) ms) (many (List $ Nat) ids) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many ms (Cons _ m rest) ((Nil _) (list-rev _ acc)))
+  (let-match many ids (Cons _ x more) ((Nil _) (list-rev _ acc)))
+  (tail $ kept-ids-onto rest more $ match many m _ ((Erased) acc) (else (Cons _ x acc))))
 
 (def-fns _ $ (many kept-ids : (subterm many (List $ Multiplicity) ms) (many (List $ Nat) ids) -> (many (List $ Nat) r))
-  (let-match many ms (Cons _ m rest) ((Nil _) (Nil _)))
-  (let-match many ids (Cons _ x more) ((Nil _) (Nil _)))
-  (match many m _ ((Erased) (tail $ kept-ids rest more)) (else (Cons _ x $ notail $ kept-ids rest more))))
+  (kept-ids-onto ms ids $ Nil _))
 
 (def-fns _ $ (many forward-binders : (many (Env) e) (subterm many (List $ Nat) ids) (many (List $ Res) ress) (many (List $ Multiplicity) ms) -> (many (Env) r))
   (let-match many ids (Cons _ x rest) ((Nil _) e))
@@ -1033,14 +1187,17 @@
   (let ((many env2) (many r2)) $ produced env what (demand-mode _ env demand (pos-mult expect) $ res-ty r) r)
   (values env2 $ Cons _ r2 rest))
 
-(def-fns _ $ (many returns-produced : (erased (List $ Multiplicity) e0) (many (Env) env) (many (ExprDemand e0) demand) (many (Maybe $ Nat) cid) (many (String) fallback) (many (List $ Multiplicity) expect) (subterm many (List $ Entry) rets) (many (List $ Res) ress) -> (many (Env) env2) (many (List $ Res) ress2))
-  (let-match many rets (Cons _ e erest) ((Nil _) (values env ress)))
-  (let-match many expect (Cons _ m mrest) ((Nil _) (values env ress)))
-  (let-match many ress (Cons _ r rrest) ((Nil _) (values env ress)))
+(def-fns _ $ (many returns-produced-onto : (erased (List $ Multiplicity) e0) (many (Env) env) (many (ExprDemand e0) demand) (many (Maybe $ Nat) cid) (many (String) fallback) (many (List $ Multiplicity) expect) (subterm many (List $ Entry) rets) (many (List $ Res) ress)
+    (many (List $ Res) acc) -> (many (Env) env2) (many (List $ Res) ress2))
+  (let-match many rets (Cons _ e erest) ((Nil _) (values env $ list-rev-onto _ acc ress)))
+  (let-match many expect (Cons _ m mrest) ((Nil _) (values env $ list-rev-onto _ acc ress)))
+  (let-match many ress (Cons _ r rrest) ((Nil _) (values env $ list-rev-onto _ acc ress)))
   (let-match many e (MkEntry nm _ mu _ _ site))
   (let ((many env2) (many r2)) $ produced env (WReturn nm site cid fallback mu) (demand-mode _ env demand m $ res-ty r) r)
-  (let ((many env3) (many rest2)) $ notail $ returns-produced _ env2 demand cid fallback mrest erest rrest)
-  (values env3 $ Cons _ r2 rest2))
+  (tail $ returns-produced-onto _ env2 demand cid fallback mrest erest rrest $ Cons _ r2 acc))
+
+(def-fns _ $ (many returns-produced : (erased (List $ Multiplicity) e0) (many (Env) env) (many (ExprDemand e0) demand) (many (Maybe $ Nat) cid) (many (String) fallback) (many (List $ Multiplicity) expect) (subterm many (List $ Entry) rets) (many (List $ Res) ress) -> (many (Env) env2) (many (List $ Res) ress2))
+  (returns-produced-onto _ env demand cid fallback expect rets ress $ Nil _))
 
 (def-fns _ $ (many intern-raw : (many (Env) env) (many (Syn) raw) -> (many (Env) r))
   (let ((erased _) (many h)) $ env-heap env)
@@ -1062,16 +1219,29 @@
   (let-match many (lit-lookup env2 k) (Some _ x) ((None _) (values env2 raw)))
   (values env2 $ RAtom (raw-pos raw) $ NHandle x (MintedIs) (Many) $ syn-shown raw))
 
-(def-fns _
-  ((many syn-interned : (many (Env) env) (subterm many (Syn) r) -> (many (Env) e2) (many (Syn) r2))
-    (let-match many r (RList p xs) (else (lit-interned env r)))
-    (let ((many e2) (many ys)) $ notail $ syns-interned env xs)
-    (values e2 $ RList p ys))
-  ((many syns-interned : (many (Env) env) (subterm many (List $ Syn) xs) -> (many (Env) e2) (many (List $ Syn) ys))
-    (let-match many xs (Cons _ x rest) ((Nil _) (values env $ Nil _)))
-    (let ((many e1) (many y)) $ notail $ syn-interned env x)
-    (let ((many e2) (many ys)) $ notail $ syns-interned e1 rest)
-    (values e2 $ Cons _ y ys)))
+(def-fns _ $ (many syns-interned-go : (subterm erased (Walk) w) (many (Env) env) (many (List $ Syn) xs) (many (List $ Syn) done)
+    (erased (Walk) k) (erased (SynsWalk xs k w) so) (many (SynFrames k) fr) -> (many (Env) e2) (many (List $ Syn) ys))
+  (let-match many xs (Cons _ x rest)
+    ((Nil _)
+      (let-match erased so (SwNil _))
+      (let-match many fr (SyPush p done2 rest2 k1 _ q up) ((SyTop) (values env $ list-rev _ done)))
+      (tail $ syns-interned-go k env rest2 (Cons _ (RList p $ list-rev _ done) done2) k1 q up)))
+  (let-match erased so (SwCons _ _ _ k2 c sx sr))
+  (let-match many x (RList p ys)
+    (else
+      (let ((many e1) (many y)) $ lit-interned env x)
+      (tail $ syns-interned-go k2 e1 rest (Cons _ y done) k sr fr)))
+  (let-match erased sx (SwList _ _ _ _ sy))
+  (tail $ syns-interned-go c env ys (Nil _) k2 sy (SyPush p done rest k k2 sr fr)))
+
+(def-fns _ $ (many syns-interned : (many (Env) env) (subterm many (List $ Syn) xs) -> (many (Env) e2) (many (List $ Syn) ys))
+  (let ((erased w) (erased so)) (syns-walk xs (WEnd)))
+  (syns-interned-go w env xs (Nil _) (WEnd) so (SyTop)))
+
+(def-fns _ $ (many syn-interned : (many (Env) env) (subterm many (Syn) r) -> (many (Env) e2) (many (Syn) r2))
+  (let-match many r (RList p xs) (else (lit-interned env r)))
+  (let ((many e2) (many ys)) $ syns-interned env xs)
+  (values e2 $ RList p ys))
 
 (def-fns _ $ (many lit-entry : (many (Env) env) (many (Syn) raw) -> (many (Env) r) (many (Maybe $ Nat) x))
   (let ((many env2)) $ intern-raw env raw)
@@ -1229,12 +1399,15 @@
   enum
   (many MkSub : (erased (List $ Syn) root) (many (Syn) r) (erased (Subterm (Syn) r (List $ Syn) root) p) (many (Nat) frame) (many (List $ Nat) pieces) -> (Sub root)))
 
-(def-fns _ $ (many subs-framed : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (List $ Nat) frames) (many (List $ List $ Nat) pieces) -> (many (List $ Sub root) r))
-  (let-match many items (Cons _ t rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many subs-framed-onto : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (List $ Nat) frames) (many (List $ List $ Nat) pieces) (many (List $ Sub root) acc) -> (many (List $ Sub root) r))
+  (let-match many items (Cons _ t rest) ((Nil _) (list-rev _ acc)))
   (let ((many f) (many fs)) $ list-pop _ frames 0)
   (let ((many ps) (many pss)) $ list-pop _ pieces $ Nil _)
-  (Cons _ (MkSub _ t (in-within (Syn) t items root (prove-subterm t items) w) f ps)
-    $ notail $ subs-framed rest _ (within-step rest items root (prove-subterm rest items) w) fs pss))
+  (tail $ subs-framed-onto rest _ (within-step rest items root (prove-subterm rest items) w) fs pss
+    $ Cons _ (MkSub _ t (in-within (Syn) t items root (prove-subterm t items) w) f ps) acc))
+
+(def-fns _ $ (many subs-framed : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (List $ Nat) frames) (many (List $ List $ Nat) pieces) -> (many (List $ Sub root) r))
+  (subs-framed-onto items _ w frames pieces $ Nil _))
 
 (def-fns _ $ (many subs-of : (many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) -> (many (List $ Sub root) r))
   (subs-framed items _ w (Nil _) $ Nil _))
@@ -1289,11 +1462,14 @@
   (let-match many xs (Cons _ _ rest) ((Nil _) (None _)))
   (match many (at-tail env xs) _ ((Some _ p) (Some _ p)) ((None _) (tail $ trailing-at env rest))))
 
+(def-fns _ $ (many entries-of-names-onto : (subterm many (List $ Syn) names) (many (Env) env) (many (Bool) is-sub) (many (Maybe $ Multiplicity) mult) (many (Spot) site) (erased (List $ Syn) root) (many (Syn) ty) (erased (Subterm (Syn) ty (List $ Syn) root) pty) (many (Maybe $ Syn) place) (many (Nat) frame) (many (Nat) sgf) (many (Nat) placef)
+    (many (List $ SrcEntry root) acc) -> (many (List $ SrcEntry root) r))
+  (let-match many (at-tail env names) (None _) ((Some _ _) (list-rev _ acc)))
+  (let-match many names (Cons _ n rest) ((Nil _) (list-rev _ acc)))
+  (tail $ entries-of-names-onto rest env is-sub mult site _ ty pty place frame sgf placef $ Cons _ (MkSrcEntry _ is-sub mult (Some _ $ SrcTy _ ty pty) (raw-name n) place site frame sgf placef) acc))
+
 (def-fns _ $ (many entries-of-names : (subterm many (List $ Syn) names) (many (Env) env) (many (Bool) is-sub) (many (Maybe $ Multiplicity) mult) (many (Spot) site) (erased (List $ Syn) root) (many (Syn) ty) (erased (Subterm (Syn) ty (List $ Syn) root) pty) (many (Maybe $ Syn) place) (many (Nat) frame) (many (Nat) sgf) (many (Nat) placef) -> (many (List $ SrcEntry root) r))
-  (let-match many (at-tail env names) (None _) ((Some _ _) (Nil _)))
-  (let-match many names (Cons _ n rest) ((Nil _) (Nil _)))
-  (let ((many more)) $ notail $ entries-of-names rest env is-sub mult site _ ty pty place frame sgf placef)
-  (Cons _ (MkSrcEntry _ is-sub mult (Some _ $ SrcTy _ ty pty) (raw-name n) place site frame sgf placef) more))
+  (entries-of-names-onto names env is-sub mult site _ ty pty place frame sgf placef $ Nil _))
 
 (def-fns _ $ (many parse-entry : (many (Env) env) (many (Syn) raw) (erased (List $ Syn) root) (erased (Subterm (Syn) raw (List $ Syn) root) pr) (many (Nat) frame) (many (List $ Nat) pieces) -> (many (List $ SrcEntry root) r))
   (let-match many raw (RList epos items0) (else (Nil $ SrcEntry root)))
@@ -1327,25 +1503,26 @@
     ((BFalse) (entries-of-names rest env sub3 mult epos _ first pf place frame sgf placef))))
 
 ; The items before the arrow, and those after it, which sit within the root.
-(def-fns _ $ (many split-arrow : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) -> (many (Env) r) (many (List $ Sub root) before) (many (List $ Syn) after) (erased (Within after root) wa))
-  (let-match many items (Cons _ t rest) ((Nil _) (values (env-error env (say env "missing `->`")) (Nil _) items w)))
+(def-fns _ $ (many split-arrow-onto : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) (many (List $ Sub root) acc) -> (many (Env) r) (many (List $ Sub root) before) (many (List $ Syn) after) (erased (Within after root) wa))
+  (let-match many items (Cons _ t rest) ((Nil _) (values (env-error env (say env "missing `->`")) (list-rev _ acc) items w)))
   (let ((erased wr)) $ within-step _ _ _ (prove-subterm rest items) w)
-  (let-match many (is-mark env t $ MkArrow) (BFalse) ((BTrue) (values env (Nil _) rest wr)))
-  (let ((many env2) (many before) (many after) (erased wa)) $ notail $ split-arrow rest _ wr env)
-  (values env2 (Cons _ (MkSub _ t (in-within (Syn) t items root (prove-subterm t items) w) 0 $ Nil _) before) after wa))
+  (let-match many (is-mark env t $ MkArrow) (BFalse) ((BTrue) (values env (list-rev _ acc) rest wr)))
+  (tail $ split-arrow-onto rest _ wr env $ Cons _ (MkSub _ t (in-within (Syn) t items root (prove-subterm t items) w) 0 $ Nil _) acc))
+
+(def-fns _ $ (many split-arrow : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) -> (many (Env) r) (many (List $ Sub root) before) (many (List $ Syn) after) (erased (Within after root) wa))
+  (split-arrow-onto items _ w env $ Nil _))
 
 ; Leading annotation tokens from the marks given, in any order; returns the flags for absurd/newtype and extern.
-(def-fns _ $ (many take-marks : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) (many (MarkK) first) (many (MarkK) second) -> (many (Bool) has-first) (many (Bool) has-second) (many (List $ Syn) rest) (erased (Within rest root) wr))
-  (let-match many items (Cons _ t more) ((Nil _) (values (BFalse) (BFalse) items w)))
+(def-fns _ $ (many take-marks-go : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) (many (MarkK) first) (many (MarkK) second) (many (Bool) f) (many (Bool) s)
+    -> (many (Bool) has-first) (many (Bool) has-second) (many (List $ Syn) rest) (erased (Within rest root) wr))
+  (let-match many items (Cons _ t more) ((Nil _) (values f s items w)))
   (let ((erased wm)) $ within-step _ _ _ (prove-subterm more items) w)
-  (match many (is-mark env t first) _
-    ((BTrue)
-      (let ((many _) (many s) (many rest) (erased wr)) $ notail $ take-marks more _ wm env first second)
-      (values (BTrue) s rest wr))
-    ((BFalse)
-      (let-match many (is-mark env t second) (BTrue) ((BFalse) (values (BFalse) (BFalse) items w)))
-      (let ((many f) (many _) (many rest) (erased wr)) $ notail $ take-marks more _ wm env first second)
-      (values f (BTrue) rest wr))))
+  (let-match many (is-mark env t first) (BFalse) ((BTrue) (tail $ take-marks-go more _ wm env first second (BTrue) s)))
+  (let-match many (is-mark env t second) (BTrue) ((BFalse) (values f s items w)))
+  (tail $ take-marks-go more _ wm env first second f (BTrue)))
+
+(def-fns _ $ (many take-marks : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) (many (MarkK) first) (many (MarkK) second) -> (many (Bool) has-first) (many (Bool) has-second) (many (List $ Syn) rest) (erased (Within rest root) wr))
+  (take-marks-go items _ w env first second (BFalse) (BFalse)))
 
 (def-fns _ $ (many trusted-checked : (many (Env) env) (many (String) form) -> (many (Maybe $ Env) r))
   (match many (env-externs env) _
@@ -1357,14 +1534,17 @@
   (values (refuse-when env bad "only the prelude may mark a definition `extern`; a program that declares its own runs with `--no-prelude`") (and ext $ not bad)))
 
 ; A function header's marks, `absurd`, `extern` and `at`, in any order (section 39).
-(def-fns _ $ (many take-marks3 : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) -> (many (Bool) isabs) (many (Bool) isext) (many (Bool) isat) (many (List $ Syn) rest) (erased (Within rest root) wr))
-  (let-match many items (Cons _ t more) ((Nil _) (values (BFalse) (BFalse) (BFalse) items w)))
+(def-fns _ $ (many take-marks3-go : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) (many (Bool) a0) (many (Bool) e0) (many (Bool) f0)
+    -> (many (Bool) isabs) (many (Bool) isext) (many (Bool) isat) (many (List $ Syn) rest) (erased (Within rest root) wr))
+  (let-match many items (Cons _ t more) ((Nil _) (values a0 e0 f0 items w)))
   (let ((erased wm)) $ within-step _ _ _ (prove-subterm more items) w)
   (let ((many (Bool) a) (many (Bool) e) (many (Bool) f))
     (values (is-mark env t $ MkAbsurd) (is-mark env t $ MkExtern) (is-mark env t $ MkAt)))
-  (let-match many (or a $ or e f) (BTrue) ((BFalse) (values (BFalse) (BFalse) (BFalse) items w)))
-  (let ((many a2) (many e2) (many f2) (many rest) (erased wr)) $ notail $ take-marks3 more _ wm env)
-  (values (or a a2) (or e e2) (or f f2) rest wr))
+  (let-match many (or a $ or e f) (BTrue) ((BFalse) (values a0 e0 f0 items w)))
+  (tail $ take-marks3-go more _ wm env (or a0 a) (or e0 e) (or f0 f)))
+
+(def-fns _ $ (many take-marks3 : (subterm many (List $ Syn) items) (erased (List $ Syn) root) (erased (Within items root) w) (many (Env) env) -> (many (Bool) isabs) (many (Bool) isext) (many (Bool) isat) (many (List $ Syn) rest) (erased (Within rest root) wr))
+  (take-marks3-go items _ w env (BFalse) (BFalse) (BFalse)))
 
 ; ---- Constructors, Matchables and shapes (sections 8, 24, 33)
 
@@ -1462,18 +1642,23 @@
   enum
   (many MkCShape : (many (Multiplicity) m) (many (Nat) c) (many (Nat) arity) -> (CShape)))
 
-(def-fns _ $ (many shapes : (subterm many (List $ MCtor) ctors) (many (Env) env) -> (many (List $ CShape) r))
-  (let-match many ctors (Cons _ mc rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many shapes-onto : (subterm many (List $ MCtor) ctors) (many (Env) env) (many (List $ CShape) acc) -> (many (List $ CShape) r))
+  (let-match many ctors (Cons _ mc rest) ((Nil _) (list-rev _ acc)))
   (let-match many mc (MkMCtor m t))
   (let ((many c)) $ term-var t)
   (let ((many tele) (many _)) $ ctor-type env c)
-  (Cons _ (MkCShape m c $ stored-count tele) $ notail $ shapes rest env))
+  (tail $ shapes-onto rest env $ Cons _ (MkCShape m c $ stored-count tele) acc))
+
+(def-fns _ $ (many shapes : (subterm many (List $ MCtor) ctors) (many (Env) env) -> (many (List $ CShape) r))
+  (shapes-onto ctors env $ Nil _))
+
+(def-fns _ $ (many non-phantom-onto : (subterm many (List $ CShape) ss) (many (List $ CShape) acc) -> (many (List $ CShape) r))
+  (let-match many ss (Cons _ s rest) ((Nil _) (list-rev _ acc)))
+  (let-match many s (MkCShape m _ _))
+  (tail $ non-phantom-onto rest $ match many m _ ((Erased) acc) (else (Cons _ s acc))))
 
 (def-fns _ $ (many non-phantom : (subterm many (List $ CShape) ss) -> (many (List $ CShape) r))
-  (let-match many ss (Cons _ s rest) ((Nil _) (Nil _)))
-  (let-match many s (MkCShape m _ _))
-  (match many m _ ((Many) (Cons _ s $ notail $ non-phantom rest))
-                  ((Once) (Cons _ s $ notail $ non-phantom rest)) ((Erased) (tail $ non-phantom rest))))
+  (non-phantom-onto ss $ Nil _))
 
 (def-fns _ $ (many shape-index : (subterm many (List $ CShape) ss) (many (Nat) c) (many (Nat) i) -> (many (Maybe $ Nat) r))
   (let-match many ss (Cons _ s rest) ((Nil _) (None _)))
@@ -1497,12 +1682,13 @@
 
 
 
-(def-fns _ $ (many wrappers : (subterm many (List $ CShape) ss) -> (many (List $ Nat) r))
-  (let-match many ss (Cons _ s rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many wrappers-onto : (subterm many (List $ CShape) ss) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many ss (Cons _ s rest) ((Nil _) (list-rev _ acc)))
   (let-match many s (MkCShape m c n))
-  (match many (and (mult-is-many m) $ nat-eqb n 1) _
-    ((BTrue) (Cons _ c $ notail $ wrappers rest))
-    ((BFalse) (tail $ wrappers rest))))
+  (tail $ wrappers-onto rest $ match many (and (mult-is-many m) $ nat-eqb n 1) _ ((BTrue) (Cons _ c acc)) ((BFalse) acc)))
+
+(def-fns _ $ (many wrappers : (subterm many (List $ CShape) ss) -> (many (List $ Nat) r))
+  (wrappers-onto ss $ Nil _))
 
 (def-fns _ $ (many some-not-single : (subterm many (List $ CShape) ss) -> (many (Bool) r))
   (let-match many ss (Cons _ s rest) ((Nil _) (BFalse)))
@@ -1557,10 +1743,13 @@
 (def-fns _ $ (many term-res : (many (Term) t) (many (Term) ty) -> (many (Res) r))
   (MkRes t ty (Erased) $ None _))
 
+(def-fns _ $ (many cshape-arities-onto : (subterm many (List $ CShape) ss) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many ss (Cons _ s rest) ((Nil _) (list-rev _ acc)))
+  (let-match many s (MkCShape _ _ n))
+  (tail $ cshape-arities-onto rest $ Cons _ n acc))
+
 (def-fns _ $ (many cshape-arities : (subterm many (List $ CShape) ss) -> (many (List $ Nat) r))
-  (let-match many ss (Cons _ s rest)
-    ((Nil _) (Nil _)))
-  (match many s _ ((MkCShape _ _ n) (Cons _ n $ notail $ cshape-arities rest))))
+  (cshape-arities-onto ss $ Nil _))
 
 (def-fns _ $ (many phantom-ctor : (many (Env) env) (many (Nat) c) -> (many (Bool) r))
   (let ((many tid)) $ tid-of env c)
@@ -1645,10 +1834,13 @@
   (let-match many (tag-of env c) (Some _ k) ((None _) (slot-tag-refused env "internal: no tag slot")))
   (values env $ Some _ k))
 
+(def-fns _ $ (many ctor-records-onto : (subterm many (List $ CShape) ss) (many (Env) env) (many (Nat) index) (many (Bool) tagged) (many (Maybe $ ExtType) ext) (many (List $ Nat) shape) (many (Bool) nt) (many (List $ Ctor) acc) -> (many (List $ Ctor) r))
+  (let-match many ss (Cons _ s rest) ((Nil _) (list-rev _ acc)))
+  (let-match many s (MkCShape _ c n))
+  (tail $ ctor-records-onto rest env (Succ index) tagged ext shape nt $ Cons _ (MkCtor (entry-name-or-id env c) c index n tagged ext shape nt) acc))
+
 (def-fns _ $ (many ctor-records : (subterm many (List $ CShape) ss) (many (Env) env) (many (Nat) index) (many (Bool) tagged) (many (Maybe $ ExtType) ext) (many (List $ Nat) shape) (many (Bool) nt) -> (many (List $ Ctor) r))
-  (let-match many ss (Cons _ s rest) ((Nil _) (Nil _)))
-  (match many s _
-    ((MkCShape _ c n) (Cons _ (MkCtor (entry-name-or-id env c) c index n tagged ext shape nt) $ notail $ ctor-records rest env (Succ index) tagged ext shape nt))))
+  (ctor-records-onto ss env index tagged ext shape nt $ Nil _))
 
 ; The ADT a Matchable's type describes (section 24): the non-phantom constructors at their discriminants.
 (def-fns _ $ (many mint-adt : (many (Env) env) (many (Nat) tid) (many (Disc) disc) (many (List $ CShape) ss) (many (Maybe $ ExtType) ext) (many (Bool) nt) -> (many (Adt) r))
@@ -1705,96 +1897,94 @@
   (match many (list-nth _ ts i) _ ((NthMiss _ _ _ _) (TErr "missing argument")) ((NthHit _ _ _ t _) t)))
 
 ; Values for binders, many ones from the list in order, erased ones the token.
+(def-fns _ $ (many non-erased-onto : (subterm many (List $ Nat) ids) (many (Env) env) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many ids (Cons _ x rest) ((Nil _) (list-rev _ acc)))
+  (tail $ non-erased-onto rest env $ match many (entry-mult-of env x) _ ((Erased) acc) (else (Cons _ x acc))))
+
 (def-fns _ $ (many non-erased : (subterm many (List $ Nat) ids) (many (Env) env) -> (many (List $ Nat) r))
-  (let-match many ids (Cons _ x rest) ((Nil _) (Nil _)))
-  (match many (entry-mult-of env x) _
-    ((Many) (Cons _ x $ notail $ non-erased rest env))
-    ((Once) (Cons _ x $ notail $ non-erased rest env))
-    ((Erased) (tail $ non-erased rest env))))
+  (non-erased-onto ids env $ Nil _))
+
+(def-fns _ $ (many ress-of-onto : (subterm many (List $ Nat) ids) (many (Env) env) (many (List $ Res) acc) -> (many (List $ Res) r))
+  (match many ids _
+    ((Nil _) (list-rev _ acc))
+    ((Cons _ x rest) (tail $ ress-of-onto rest env $ Cons _ (res-of env x) acc))))
 
 (def-fns _ $ (many ress-of : (subterm many (List $ Nat) ids) (many (Env) env) -> (many (List $ Res) r))
-  (match many ids _
-    ((Nil _) (Nil _))
-    ((Cons _ x rest) (Cons _ (res-of env x) $ notail $ ress-of rest env))))
+  (ress-of-onto ids env $ Nil _))
 
 (def-fns _ $ (many tvars-rev : (subterm many (List $ Nat) ids) (many (List $ Term) acc) -> (many (List $ Term) r))
   (match many ids _
     ((Nil _) acc)
     ((Cons _ x rest) (tail $ tvars-rev rest $ Cons _ (TVar x) acc))))
 
-(def-fns _ $ (many under-list : (subterm many (List $ Multiplicity) ms) (many (Multiplicity) pos) -> (many (List $ Multiplicity) r))
+(def-fns _ $ (many under-list-onto : (subterm many (List $ Multiplicity) ms) (many (Multiplicity) pos) (many (List $ Multiplicity) acc) -> (many (List $ Multiplicity) r))
   (match many ms _
-    ((Nil _) (Nil _))
-    ((Cons _ m rest) (Cons _ (under pos m) $ notail $ under-list rest pos))))
+    ((Nil _) (list-rev _ acc))
+    ((Cons _ m rest) (tail $ under-list-onto rest pos $ Cons _ (under pos m) acc))))
+
+(def-fns _ $ (many under-list : (subterm many (List $ Multiplicity) ms) (many (Multiplicity) pos) -> (many (List $ Multiplicity) r))
+  (under-list-onto ms pos $ Nil _))
+
+(def-fns _ $ (many all-erased-onto : (subterm many (List $ Multiplicity) ms) (many (List $ Multiplicity) acc) -> (many (List $ Multiplicity) r))
+  (match many ms _
+    ((Nil _) acc)
+    ((Cons _ _ rest) (tail $ all-erased-onto rest $ Cons _ (Erased) acc))))
 
 (def-fns _ $ (many all-erased : (subterm many (List $ Multiplicity) ms) -> (many (List $ Multiplicity) r))
-  (match many ms _
-    ((Nil _) (Nil _))
-    ((Cons _ _ rest) (Cons _ (Erased) $ notail $ all-erased rest))))
+  (all-erased-onto ms $ Nil _))
 
 (def-fns _ $ (many no-code : (erased (List $ List $ Nat) ctx) -> (many (Code ctx many-one) c))
   (CError _ many-one "no value"))
 
 (def-fns _ $ (many codes-missing : (erased (List $ List $ Nat) ctx) (subterm many (List $ Multiplicity) ms) -> (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) ms codes) pk))
-  (let-match many ms (Cons _ m rest) ((Nil _) (values (Nil _) (PkNil _))))
-  (let ((many codes) (erased pk)) $ notail $ codes-missing ctx rest)
-  (let ((many (Code ctx many-one) missing)) $ no-code _)
-  (match many m _
-    ((Many) (values (Cons _ missing codes) (PkMany _ rest missing codes pk)))
-    ((Once) (values (Cons _ missing codes) (PkOnce _ rest missing codes pk)))
-    ((Erased) (values codes (PkErased _ rest codes pk)))))
+  (picked-const _ ms $ no-code ctx))
 
 ; Binds fresh ids for the many returns and keeps those the position takes many (sections 14, 19): the ids
 ; first, then each one's place in the frame they form, then the code referring to them there.
-(def-fns _ $ (many fresh-bound : (subterm many (List $ Multiplicity) rets) (many (Env) env) -> (many (Env) r) (many (List $ Nat) bound) (erased (Picked (Nat) rets bound) bpk))
-  (let-match many rets (Cons _ m rest) ((Nil _) (values env (Nil _) (PkNil _))))
-  (match many m _
-    ((Erased)
-      (let ((many env2) (many bound) (erased bpk)) $ tail $ fresh-bound rest env)
-      (values env2 bound (PkErased _ rest bound bpk)))
-    ((Many)
-      (let ((many env2) (many t)) $ env-fresh-id env)
-      (let ((many env3) (many bound) (erased bpk)) $ notail $ fresh-bound rest env2)
-      (values env3 (Cons _ t bound) (PkMany _ rest t bound bpk)))
-    ((Once)
-      (let ((many env2) (many t)) $ env-fresh-id env)
-      (let ((many env3) (many bound) (erased bpk)) $ notail $ fresh-bound rest env2)
-      (values env3 (Cons _ t bound) (PkOnce _ rest t bound bpk)))))
+(def-fns _ $ (many fresh-bound-go : (erased (List $ Multiplicity) rets0) (subterm many (List $ Multiplicity) rets) (many (Env) env) (many (List $ Multiplicity) st)
+    (erased (LRevOnto (Multiplicity) st rets rets0) p) (many (List $ Nat) acc) (erased (Picked (Nat) st acc) pa) -> (many (Env) r) (many (List $ Nat) bound) (erased (Picked (Nat) rets0 bound) bpk))
+  (let-match many rets (Cons _ m rest)
+    ((Nil _)
+      (let ((many bound) (erased bpk)) $ const-codes-unload _ rets0 rets st acc pa p (Nil _) (PkNil _))
+      (values env bound bpk)))
+  (let ((many env2) (many t)) $ match many m (((Env) _) ((Nat) _)) ((Erased) (values env 0)) (else (env-fresh-id env)))
+  (let ((many acc2) (erased pa2)) $ const-codes-push _ m st t acc pa)
+  (tail $ fresh-bound-go rets0 rest env2 (Cons _ m st) (LRevCons _ m st rest rets0 p) acc2 pa2))
 
-(def-fns _ $ (many kept-of : (erased (List $ List $ Nat) ctx) (erased (List $ Nat) frame) (subterm many (List $ Multiplicity) expect) (many (List $ Multiplicity) rets) (erased (Lockstep (Multiplicity) (Multiplicity) expect rets) lock) (erased (List $ Nat) bound) (erased (Picked (Nat) rets bound) bpk) (many (List $ AtIn frame) ats) (erased (Lockstep (Nat) (AtIn frame) bound ats) lk) ->
-    (many (List $ Code (Cons (List (Nat)) frame ctx) many-one) kept) (erased (Picked (Code (Cons (List (Nat)) frame ctx) many-one) expect kept) kpk))
-  (let-match many expect (Cons _ m rest) ((Nil _) (values (Nil _) (PkNil _))))
+(def-fns _ $ (many fresh-bound : (subterm many (List $ Multiplicity) rets) (many (Env) env) -> (many (Env) r) (many (List $ Nat) bound) (erased (Picked (Nat) rets bound) bpk))
+  (fresh-bound-go rets rets env (Nil _) (LRevNil _ rets) (Nil _) (PkNil _)))
+
+(def-fns _ $ (many kept-of-go : (erased (List $ List $ Nat) ctx) (erased (List $ Nat) frame) (erased (List $ Multiplicity) expect0) (subterm many (List $ Multiplicity) expect) (many (List $ Multiplicity) rets) (erased (Lockstep (Multiplicity) (Multiplicity) expect rets) lock) (erased (List $ Nat) bound) (erased (Picked (Nat) rets bound) bpk) (many (List $ AtIn frame) ats) (erased (Lockstep (Nat) (AtIn frame) bound ats) lk)
+    (many (List $ Multiplicity) st) (erased (LRevOnto (Multiplicity) st expect expect0) p) (many (List $ Code (Cons (List (Nat)) frame ctx) many-one) acc) (erased (Picked (Code (Cons (List (Nat)) frame ctx) many-one) st acc) pa) ->
+    (many (List $ Code (Cons (List (Nat)) frame ctx) many-one) kept) (erased (Picked (Code (Cons (List (Nat)) frame ctx) many-one) expect0 kept) kpk))
+  (let-match many expect (Cons _ m rest) ((Nil _) (const-codes-unload _ expect0 expect st acc pa p (Nil _) (PkNil _))))
   (let-match erased lock (LsCons _ _ _ _ _ _ lp))
   (let-match many rets (Cons _ rm rrest))
+  (let ((erased p1)) $ LRevCons _ m st rest expect0 p)
   (match many rm _
     ((Erased)
       (let-match erased bpk (PkErased _ _ _ bp))
-      (let ((many kept) (erased kpk)) $ notail $ kept-of ctx frame rest rrest lp _ bp ats lk)
       (let ((many (Code (Cons (List (Nat)) frame ctx) many-one) missing)) $ no-code _)
-      (match many m _
-        ((Erased) (values kept (PkErased _ rest kept kpk)))
-        ((Many) (values (Cons _ missing kept) (PkMany _ rest missing kept kpk)))
-        ((Once) (values (Cons _ missing kept) (PkOnce _ rest missing kept kpk)))))
+      (let ((many acc2) (erased pa2)) $ const-codes-push _ m st missing acc pa)
+      (tail $ kept-of-go ctx frame expect0 rest rrest lp _ bp ats lk (Cons _ m st) p1 acc2 pa2))
     ((Many)
       (let-match erased bpk (PkMany _ _ _ _ bp))
       (let-match erased lk (LsCons _ _ _ _ _ _ lq))
       (let-match many ats (Cons _ at3 arest))
-      (let ((many kept) (erased kpk)) $ notail $ kept-of ctx frame rest rrest lp _ bp arest lq)
-      (let ((many (Code (Cons (List (Nat)) frame ctx) many-one) code)) $ match many at3 _ ((MkAtIn _ z p) (CVar _ z $ MHere _ _ _ p)))
-      (match many m _
-        ((Many) (values (Cons _ code kept) (PkMany _ rest code kept kpk)))
-        ((Once) (values (Cons _ code kept) (PkOnce _ rest code kept kpk)))
-        ((Erased) (values kept (PkErased _ rest kept kpk)))))
+      (let ((many (Code (Cons (List (Nat)) frame ctx) many-one) code)) $ match many at3 _ ((MkAtIn _ z q) (CVar _ z $ MHere _ _ _ q)))
+      (let ((many acc2) (erased pa2)) $ const-codes-push _ m st code acc pa)
+      (tail $ kept-of-go ctx frame expect0 rest rrest lp _ bp arest lq (Cons _ m st) p1 acc2 pa2))
     ((Once)
       (let-match erased bpk (PkOnce _ _ _ _ bp))
       (let-match erased lk (LsCons _ _ _ _ _ _ lq))
       (let-match many ats (Cons _ at3 arest))
-      (let ((many kept) (erased kpk)) $ notail $ kept-of ctx frame rest rrest lp _ bp arest lq)
-      (let ((many (Code (Cons (List (Nat)) frame ctx) many-one) code)) $ match many at3 _ ((MkAtIn _ z p) (CVar _ z $ MHere _ _ _ p)))
-      (match many m _
-        ((Many) (values (Cons _ code kept) (PkMany _ rest code kept kpk)))
-        ((Once) (values (Cons _ code kept) (PkOnce _ rest code kept kpk)))
-        ((Erased) (values kept (PkErased _ rest kept kpk)))))))
+      (let ((many (Code (Cons (List (Nat)) frame ctx) many-one) code)) $ match many at3 _ ((MkAtIn _ z q) (CVar _ z $ MHere _ _ _ q)))
+      (let ((many acc2) (erased pa2)) $ const-codes-push _ m st code acc pa)
+      (tail $ kept-of-go ctx frame expect0 rest rrest lp _ bp arest lq (Cons _ m st) p1 acc2 pa2))))
+
+(def-fns _ $ (many kept-of : (erased (List $ List $ Nat) ctx) (erased (List $ Nat) frame) (subterm many (List $ Multiplicity) expect) (many (List $ Multiplicity) rets) (erased (Lockstep (Multiplicity) (Multiplicity) expect rets) lock) (erased (List $ Nat) bound) (erased (Picked (Nat) rets bound) bpk) (many (List $ AtIn frame) ats) (erased (Lockstep (Nat) (AtIn frame) bound ats) lk) ->
+    (many (List $ Code (Cons (List (Nat)) frame ctx) many-one) kept) (erased (Picked (Code (Cons (List (Nat)) frame ctx) many-one) expect kept) kpk))
+  (kept-of-go ctx frame expect expect rets lock bound bpk ats lk (Nil _) (LRevNil _ expect) (Nil _) (PkNil _)))
 
 (def-fns _ $ (many projection : (erased (List $ List $ Nat) ctx) (many (List $ Multiplicity) expect) (many (List $ Multiplicity) rets) (erased (Lockstep (Multiplicity) (Multiplicity) expect rets) lock) (many (Env) env) ->
     (many (Env) r) (many (List $ Nat) bound) (erased (Picked (Nat) rets bound) bpk) (many (List $ Code (Cons (List (Nat)) bound ctx) many-one) kept) (erased (Picked (Code (Cons (List (Nat)) bound ctx) many-one) expect kept) kpk))
@@ -1848,21 +2038,39 @@
 ; A parameter written `at` is not passed: inside the body it is a rename of the word its target holds
 ; (section 36), bound over the frame of the runtime parameters [base], the first such parameter outermost;
 ; [before] holds the parameters bound so far, the place of each entry being written over those alone.
-(def-fns _ $ (many at-renames : (subterm many (List $ Entry) params) (many (List $ Nat) pids) (many (List $ Term) before) (many (Env) env) (many (List $ List $ Nat) base) -> (many (Env) r) (many (List $ List $ Nat) ctx) (many (StmtCode base ctx) sc))
-  (let-match many params (Cons _ e rest) ((Nil _) (values env base $ SNone _)))
-  (let-match many pids (Cons _ y yrest) ((Nil _) (values env base $ SNone _)))
+; [ctx] is [base] under the frames of the renames bound so far, the first outermost.
+(def-adts $ (AtRenamesFrames : ((List $ List $ Nat) base) ((List $ List $ Nat) ctx) -> Type)
+  enum
+  (many ArfTop : (erased (List $ List $ Nat) base) -> (AtRenamesFrames base base))
+  (many ArfPush : (erased (List $ List $ Nat) base ctx0 ctx1) (many (StmtCode ctx0 ctx1) sc) (many (AtRenamesFrames base ctx0) up) -> (AtRenamesFrames base ctx1)))
+
+(def-fns _ $ (many at-renames-unload : (erased (List $ List $ Nat) base ctx ctx2) (subterm many (AtRenamesFrames base ctx) fr) (many (StmtCode ctx ctx2) acc) -> (many (StmtCode base ctx2) sc))
+  (match many fr _
+    ((ArfTop _) acc)
+    ((ArfPush _ _ _ sc up) (tail $ at-renames-unload _ _ _ up $ SSeq _ _ _ sc acc))))
+
+(def-fns _ $ (many at-renames-go : (subterm many (List $ Entry) params) (many (List $ Nat) pids) (many (List $ Term) before) (many (Env) env) (many (List $ List $ Nat) base) (erased (List $ List $ Nat) base0) (many (AtRenamesFrames base0 base) fr)
+    -> (many (Env) r) (many (List $ List $ Nat) ctx) (many (StmtCode base0 ctx) sc))
+  (let-match many params (Cons _ e rest) ((Nil _) (values env base $ at-renames-unload _ _ _ fr $ SNone _)))
+  (let-match many pids (Cons _ y yrest) ((Nil _) (values env base $ at-renames-unload _ _ _ fr $ SNone _)))
   (let ((many after)) $ Cons _ (TVar y) before)
-  (let-match many (entry-place e) (Some _ p) ((None _) (tail $ at-renames rest yrest after env base)))
-  (let-match many (mult-is-many $ entry-mult-of env y) (BTrue) ((BFalse) (tail $ at-renames rest yrest after env base)))
+  (let-match many (entry-place e) (Some _ p) ((None _) (tail $ at-renames-go rest yrest after env base base0 fr)))
+  (let-match many (mult-is-many $ entry-mult-of env y) (BTrue) ((BFalse) (tail $ at-renames-go rest yrest after env base base0 fr)))
   (let ((many env2) (many src)) $ location-var env base $ instantiate before p)
-  (let ((many env3) (many ctx) (many more)) $ notail $ at-renames rest yrest after env2 $ Cons _ (Cons _ y $ Nil _) base)
-  (values env3 ctx $ SSeq _ _ _ (SLet _ many-one (Cons _ y $ Nil _) (PkMany _ (Nil _) y (Nil _) $ PkNil _) (var-code env2 base src)) more))
+  (tail $ at-renames-go rest yrest after env2 (Cons _ (Cons _ y $ Nil _) base) base0
+    $ ArfPush _ _ _ (SLet _ many-one (Cons _ y $ Nil _) (PkMany _ (Nil _) y (Nil _) $ PkNil _) (var-code env2 base src)) fr))
+
+(def-fns _ $ (many at-renames : (subterm many (List $ Entry) params) (many (List $ Nat) pids) (many (List $ Term) before) (many (Env) env) (many (List $ List $ Nat) base) -> (many (Env) r) (many (List $ List $ Nat) ctx) (many (StmtCode base ctx) sc))
+  (at-renames-go params pids before env base base $ ArfTop base))
+
+(def-fns _ $ (many physical-mults-onto : (subterm many (List $ Entry) tele) (many (List $ Multiplicity) acc) -> (many (List $ Multiplicity) ms))
+  (match many tele _
+    ((Nil _) (list-rev _ acc))
+    ((Cons _ e rest)
+      (tail $ physical-mults-onto rest $ Cons _ (match many (entry-place e) (((Multiplicity) _)) ((Some _ _) (Erased)) ((None _) (entry-mult e))) acc))))
 
 (def-fns _ $ (many physical-mults : (subterm many (List $ Entry) tele) -> (many (List $ Multiplicity) ms))
-  (match many tele _
-    ((Nil _) (Nil _))
-    ((Cons _ e rest)
-      (Cons _ (match many (entry-place e) (((Multiplicity) _)) ((Some _ _) (Erased)) ((None _) (entry-mult e))) $ notail $ physical-mults rest))))
+  (physical-mults-onto tele $ Nil _))
 
 (def-fns _ $ (many project-code : (erased (List $ List $ Nat) ctx) (many (Env) env) (many (List $ Multiplicity) input) (many (List $ Multiplicity) output) (many (Code ctx input) code) -> (many (Env) r) (many (Code ctx output) c))
   (let-match many (lockstep-dec _ _ output input) (LdYes _ _ _ _ lk)
@@ -1870,9 +2078,13 @@
   (let ((many env2) (many ids) (erased pk) (many kept) (erased kp)) $ projection ctx output input lk env)
   (values env2 $ CLet _ input _ ids pk code $ CValues _ output kept kp))
 
-(def-fns _ $ (many result-codes : (subterm many (List $ Multiplicity) expect) (many (List $ Entry) tele) (many (List $ Nat) ids) (many (List $ Term) args) (many (Env) env) (many (List $ List $ Nat) ctx) ->
-    (many (Env) r) (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) expect codes) pk))
-  (let-match many expect (Cons _ m rest) ((Nil _) (values env (Nil _) $ PkNil _)))
+(def-fns _ $ (many result-codes-go : (erased (List $ Multiplicity) expect0) (subterm many (List $ Multiplicity) expect) (many (List $ Entry) tele) (many (List $ Nat) ids) (many (List $ Term) args) (many (Env) env) (many (List $ List $ Nat) ctx)
+    (many (List $ Multiplicity) st) (erased (LRevOnto (Multiplicity) st expect expect0) h) (many (List $ Code ctx many-one) acc) (erased (Picked (Code ctx many-one) st acc) pa) ->
+    (many (Env) r) (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) expect0 codes) pk))
+  (let-match many expect (Cons _ m rest)
+    ((Nil _)
+      (let ((many codes) (erased pk)) $ const-codes-unload _ expect0 expect st acc pa h (Nil _) (PkNil _))
+      (values env codes pk)))
   (let ((many x) (many more)) $ match many ids (((Nat) _) ((List $ Nat) more)) ((Nil _) (values 0 ids)) ((Cons _ x xs) (values x xs)))
   (let ((many place) (many tail3)) $ match many tele (((Maybe $ Term) _) ((List $ Entry) tail3)) ((Nil _) (values (None _) tele)) ((Cons _ e es) (values (entry-place e) es)))
   (let ((many env2) (many code))
@@ -1882,26 +2094,31 @@
         (let-match many place (Some _ p) ((None _) (values env $ var-code env ctx x)))
         (let ((many env2) (many y)) $ location-var env ctx $ instantiate args p)
         (values env2 $ var-code env2 ctx y))))
-  (let ((many env3) (many codes) (erased pk)) $ notail $ result-codes rest tail3 more (Cons _ (TVar x) args) env2 ctx)
-  (match many m _
-    ((Erased) (values env3 codes $ PkErased _ rest codes pk))
-    ((Many) (values env3 (Cons _ code codes) $ PkMany _ rest code codes pk))
-    ((Once) (values env3 (Cons _ code codes) $ PkOnce _ rest code codes pk))))
+  (let ((many acc2) (erased pa2)) $ const-codes-push _ m st code acc pa)
+  (tail $ result-codes-go expect0 rest tail3 more (Cons _ (TVar x) args) env2 ctx (Cons _ m st) (LRevCons _ m st rest expect0 h) acc2 pa2))
+
+(def-fns _ $ (many result-codes : (subterm many (List $ Multiplicity) expect) (many (List $ Entry) tele) (many (List $ Nat) ids) (many (List $ Term) args) (many (Env) env) (many (List $ List $ Nat) ctx) ->
+    (many (Env) r) (many (List $ Code ctx many-one) codes) (erased (Picked (Code ctx many-one) expect codes) pk))
+  (result-codes-go expect expect tele ids args env ctx (Nil _) (LRevNil _ expect) (Nil _) (PkNil _)))
 
 ; What a signature passes or returns at runtime: its non-erased entries without a written `at` (section 36).
+(def-fns _ $ (many runtime-ids-onto : (subterm many (List $ Entry) tele) (many (List $ Nat) ids) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many tele (Cons _ e rest) ((Nil _) (list-rev _ acc)))
+  (let-match many ids (Cons _ x xrest) ((Nil _) (list-rev _ acc)))
+  (tail $ runtime-ids-onto rest xrest $ match many (entry-stored e) _ ((BTrue) (Cons _ x acc)) ((BFalse) acc)))
+
 (def-fns _ $ (many runtime-ids : (subterm many (List $ Entry) tele) (many (List $ Nat) ids) -> (many (List $ Nat) r))
-  (let-match many tele (Cons _ e rest) ((Nil _) (Nil _)))
-  (let-match many ids (Cons _ x xrest) ((Nil _) (Nil _)))
-  (let ((many more)) $ notail $ runtime-ids rest xrest)
-  (match many (entry-stored e) _ ((BTrue) (Cons _ x more)) ((BFalse) more)))
+  (runtime-ids-onto tele ids $ Nil _))
 
 (def-fns _ $ (many has-place : (subterm many (List $ Entry) tele) -> (many (Bool) r))
   (match many tele _ ((Nil _) (BFalse)) ((Cons _ e rest) (or (is-some _ $ entry-place e) $ tail $ has-place rest))))
 
+(def-fns _ $ (many runtime-count-onto : (subterm many (List $ Entry) tele) (many (Nat) k) -> (many (Nat) n))
+  (let-match many tele (Cons _ e rest) ((Nil _) k))
+  (tail $ runtime-count-onto rest $ match many (entry-stored e) _ ((BTrue) (Succ k)) ((BFalse) k)))
+
 (def-fns _ $ (many runtime-count : (subterm many (List $ Entry) tele) -> (many (Nat) n))
-  (let-match many tele (Cons _ e rest) ((Nil _) 0))
-  (let ((many more)) $ notail $ runtime-count rest)
-  (match many (entry-stored e) _ ((BTrue) (Succ more)) ((BFalse) more)))
+  (runtime-count-onto tele 0))
 
 (def-fns _ $ (many slot-named-bound : (many (Term) c) (many (Nat) i) (many (Nat) d) (many (List $ Nat) acc) -> (many (List $ Nat) r))
   (let-match many c (TBound k) (else acc))
@@ -1959,10 +2176,12 @@
 
 ; [ids]: terms of the binders already in force, innermost first. Binds one fresh entry per item and returns
 ; their ids in order; names, multiplicities and states override the telescope's own when given.
+(def-fns _ $ (many opened-among-onto : (subterm many (List $ Opened) os) (many (List $ Nat) ids) (many (List $ Opened) acc) -> (many (List $ Opened) r))
+  (let-match many os (Cons _ o rest) ((Nil _) (list-rev _ acc)))
+  (tail $ opened-among-onto rest ids $ match many (list-mem-bin ids $ opened-x o) _ ((BTrue) (Cons _ o acc)) ((BFalse) acc)))
+
 (def-fns _ $ (many opened-among : (subterm many (List $ Opened) os) (many (List $ Nat) ids) -> (many (List $ Opened) r))
-  (let-match many os (Cons _ o rest)
-    ((Nil _) (Nil _)))
-  (match many (list-mem-bin ids $ opened-x o) _ ((BTrue) (Cons _ o $ notail $ opened-among rest ids)) ((BFalse) (tail $ opened-among rest ids))))
+  (opened-among-onto os ids $ Nil _))
 
 ; Two opened objects of one kind naming one thing.
 (def-fns _ $ (many opened-share : (many (Opened) x) (many (Opened) y) -> (many (Bool) r))
@@ -2062,9 +2281,24 @@
 ; A form's results are opened with open-results, and only after everything the form elaborates: `delegate-of`
 ; and `at-fn-of` fetch an anonymous entry in scope by its type (ASSUMPTIONS 114), so a result entry opened
 ; earlier could, it seems, be fetched as the proof of itself.
-(def-fns _ $ (many open-tele : (subterm many (List $ Entry) tele) (many (Env) env) (many (Maybe $ List $ Maybe $ Name) names) (many (Maybe $ List $ Maybe $ Loc) sites) (many (Maybe $ List $ Multiplicity) mults) (many (List $ Term) ids) (many (Bool) meta) ->
-    (many (Env) r) (many (List $ Nat) fresh) (erased (Lockstep (Entry) (Nat) tele fresh) lock))
-  (let-match many tele (Cons _ e rest) ((Nil _) (values env (Nil _) (LsNil _ _))))
+(def-fns _ $ (many open-tele-unload : (erased Type A) (erased Type B) (erased (List A) xs ra st) (subterm many (List B) acc) (erased (Lockstep A B st acc) la) (erased (LRevOnto A st ra xs) p)
+    (many (List B) out) (erased (Lockstep A B ra out) lo) -> (many (List B) r) (erased (Lockstep A B xs r) lock))
+  (let-match many acc (Cons _ y acc1)
+    ((Nil _)
+      (let-match erased la (LsNil _ _))
+      (let-match erased p (LRevNil _ _))
+      (values out lo)))
+  (let-match erased la (LsCons _ _ x _ st1 _ la1))
+  (let-match erased p (LRevCons _ _ _ _ _ p1))
+  (tail $ open-tele-unload _ _ xs (Cons _ x ra) st1 acc1 la1 p1 (Cons _ y out) (LsCons _ _ x y ra out lo)))
+
+(def-fns _ $ (many open-tele-go : (subterm many (List $ Entry) tele) (many (Env) env) (many (Maybe $ List $ Maybe $ Name) names) (many (Maybe $ List $ Maybe $ Loc) sites) (many (Maybe $ List $ Multiplicity) mults) (many (List $ Term) ids) (many (Bool) meta)
+    (erased (List $ Entry) tele0 st) (erased (LRevOnto (Entry) st tele tele0) h) (many (List $ Nat) acc) (erased (Lockstep (Entry) (Nat) st acc) la) ->
+    (many (Env) r) (many (List $ Nat) fresh) (erased (Lockstep (Entry) (Nat) tele0 fresh) lock))
+  (let-match many tele (Cons _ e rest)
+    ((Nil _)
+      (let ((many fresh) (erased lock)) $ open-tele-unload _ _ tele0 tele st acc la h (Nil _) (LsNil _ _))
+      (values env fresh lock)))
   (let-match many e (MkEntry ename _ emult esg place esite))
   (let ((many ty) (many rule)) $ fact-of $ sg-inst ids esg)
   (let ((many (Maybe $ Name) name) (many (Maybe $ List $ Maybe $ Name) names2))
@@ -2086,13 +2320,19 @@
   (let ((many env2)) $ match many place (((Env) _))
     ((None _) env2a)
     ((Some _ p) (match many meta (((Env) _)) ((BTrue) env2a) ((BFalse) (env-place-at env2a x $ instantiate ids p)))))
-  (let ((many env3) (many more) (erased p)) $ notail $ open-tele rest env2 names2 sites2 mults2 (Cons _ (TVar x) ids) meta)
-  (values env3 (Cons _ x more) (LsCons _ _ e x rest more p)))
+  (tail $ open-tele-go rest env2 names2 sites2 mults2 (Cons _ (TVar x) ids) meta tele0 (Cons _ e st) (LRevCons _ e st rest tele0 h) (Cons _ x acc) (LsCons _ _ e x st acc la)))
+
+(def-fns _ $ (many open-tele : (subterm many (List $ Entry) tele) (many (Env) env) (many (Maybe $ List $ Maybe $ Name) names) (many (Maybe $ List $ Maybe $ Loc) sites) (many (Maybe $ List $ Multiplicity) mults) (many (List $ Term) ids) (many (Bool) meta) ->
+    (many (Env) r) (many (List $ Nat) fresh) (erased (Lockstep (Entry) (Nat) tele fresh) lock))
+  (open-tele-go tele env names sites mults ids meta tele (Nil _) (LRevNil _ tele) (Nil _) (LsNil _ _)))
+
+(def-fns _ $ (many anon-names-onto : (subterm many (List $ Entry) tele) (many (List $ Maybe $ Name) acc) -> (many (List $ Maybe $ Name) r))
+  (match many tele _
+    ((Nil _) acc)
+    ((Cons _ _ rest) (tail $ anon-names-onto rest $ Cons _ (None _) acc))))
 
 (def-fns _ $ (many anon-names : (subterm many (List $ Entry) tele) -> (many (List $ Maybe $ Name) r))
-  (match many tele _
-    ((Nil _) (Nil _))
-    ((Cons _ _ rest) (Cons _ (None _) $ notail $ anon-names rest))))
+  (anon-names-onto tele $ Nil _))
 
 (def-fns _ $ (many open-results : (many (List $ Entry) tele) (many (Env) env) (many (Maybe $ List $ Maybe $ Loc) sites) (many (Maybe $ List $ Multiplicity) mults) (many (List $ Term) ids) ->
     (many (Env) r) (many (List $ Nat) fresh) (erased (Lockstep (Entry) (Nat) tele fresh) lock))
@@ -2113,36 +2353,51 @@
     ((CallableHead p) (finish-mode-tele env tele p $ BFalse))
     ((FinalDemand) (finish-mode-tele env tele (Many) $ BTrue))))
 
-(def-fns _ $ (many raw-sites : (subterm many (List $ Syn) rs) (many (Env) env) -> (many (List $ Maybe $ Loc) r))
+(def-fns _ $ (many raw-sites-onto : (subterm many (List $ Syn) rs) (many (Env) env) (many (List $ Maybe $ Loc) acc) -> (many (List $ Maybe $ Loc) r))
   (match many rs _
-    ((Nil _) (Nil _))
-    ((Cons _ r rest) (Cons _ (Some _ $ loc-in env $ raw-pos r) $ notail $ raw-sites rest env))))
+    ((Nil _) (list-rev _ acc))
+    ((Cons _ r rest) (tail $ raw-sites-onto rest env $ Cons _ (Some _ $ loc-in env $ raw-pos r) acc))))
+
+(def-fns _ $ (many raw-sites : (subterm many (List $ Syn) rs) (many (Env) env) -> (many (List $ Maybe $ Loc) r))
+  (raw-sites-onto rs env $ Nil _))
+
+(def-fns _ $ (many anon-sites-onto : (subterm many (List $ Entry) tele) (many (List $ Maybe $ Loc) acc) -> (many (List $ Maybe $ Loc) r))
+  (match many tele _
+    ((Nil _) acc)
+    ((Cons _ _ rest) (tail $ anon-sites-onto rest $ Cons _ (None _) acc))))
 
 (def-fns _ $ (many anon-sites : (subterm many (List $ Entry) tele) -> (many (List $ Maybe $ Loc) r))
-  (match many tele _
-    ((Nil _) (Nil _))
-    ((Cons _ _ rest) (Cons _ (None _) $ notail $ anon-sites rest))))
+  (anon-sites-onto tele $ Nil _))
+
+(def-fns _ $ (many raw-names-onto : (subterm many (List $ Syn) rs) (many (List $ Maybe $ Name) acc) -> (many (List $ Maybe $ Name) r))
+  (match many rs _
+    ((Nil _) (list-rev _ acc))
+    ((Cons _ r rest) (tail $ raw-names-onto rest $ Cons _ (raw-name r) acc))))
 
 (def-fns _ $ (many raw-names : (subterm many (List $ Syn) rs) -> (many (List $ Maybe $ Name) r))
-  (match many rs _
-    ((Nil _) (Nil _))
-    ((Cons _ r rest) (Cons _ (raw-name r) $ notail $ raw-names rest))))
+  (raw-names-onto rs $ Nil _))
 
 ; Entering a branch forces the scrutinee equal to the constructor over its fields (section 7).
 
+(def-fns _ $ (many subterm-params-onto : (subterm many (List $ Entry) tele) (many (List $ Nat) ids) (many (List $ Nat) acc) -> (many (List $ Nat) r))
+  (let-match many tele (Cons _ e rest) ((Nil _) (list-rev _ acc)))
+  (let-match many ids (Cons _ x irest) ((Nil _) (list-rev _ acc)))
+  (tail $ subterm-params-onto rest irest $ match many (entry-sub e) _ ((BTrue) (Cons _ x acc)) ((BFalse) acc)))
+
 (def-fns _ $ (many subterm-params : (subterm many (List $ Entry) tele) (many (List $ Nat) ids) -> (many (List $ Nat) r))
-  (let-match many tele (Cons _ e rest) ((Nil _) (Nil _)))
-  (let-match many ids (Cons _ x irest) ((Nil _) (Nil _)))
-  (match many (entry-sub e) _
-    ((BTrue) (Cons _ x $ notail $ subterm-params rest irest))
-    ((BFalse) (tail $ subterm-params rest irest))))
+  (subterm-params-onto tele ids $ Nil _))
 
 ; Per-value multiplicities of the binders of a let or the entries of a signature.
-(def-fns _ $ (many src-mults : (erased (List $ Syn) root) (subterm many (List $ SrcEntry root) es) -> (many (List $ Multiplicity) r) (erased (Lockstep (SrcEntry root) (Multiplicity) es r) lock))
-  (let-match many es (Cons _ e rest) ((Nil _) (values (Nil _) (LsNil _ _))))
+(def-fns _ $ (many src-mults-onto : (erased (List $ Syn) root) (subterm many (List $ SrcEntry root) st) (erased (List $ SrcEntry root) ra es) (erased (LRevOnto (SrcEntry root) st ra es) h)
+    (many (List $ Multiplicity) acc) (erased (Lockstep (SrcEntry root) (Multiplicity) ra acc) lk) -> (many (List $ Multiplicity) r) (erased (Lockstep (SrcEntry root) (Multiplicity) es r) lock))
+  (let-match many st (Cons _ e st1) ((Nil _) (let-match erased h (LRevNil _ _)) (values acc lk)))
+  (let-match erased h (LRevCons _ _ _ _ _ h1))
   (let ((many m)) $ match many e (((Multiplicity) _)) ((MkSrcEntry _ _ sm _ _ _ _ _ _ _) (match many sm (((Multiplicity) _)) ((None _) (Many)) ((Some _ mm) mm))))
-  (let ((many r) (erased p)) $ notail $ src-mults _ rest)
-  (values (Cons _ m r) (LsCons _ _ e m rest r p)))
+  (tail $ src-mults-onto _ st1 (Cons _ e ra) es h1 (Cons _ m acc) (LsCons _ _ e m ra acc lk)))
+
+(def-fns _ $ (many src-mults : (erased (List $ Syn) root) (subterm many (List $ SrcEntry root) es) -> (many (List $ Multiplicity) r) (erased (Lockstep (SrcEntry root) (Multiplicity) es r) lock))
+  (let ((many st) (erased h)) $ list-reverse _ es)
+  (src-mults-onto _ st (Nil _) es h (Nil _) (LsNil _ _)))
 
 
 (def-fns _
@@ -2171,11 +2426,13 @@
   (let-match many h (MkPair _ _ _ l))
   (match many (lit-entry-spelling l) _ ((Some _ s) s) ((None _) "internal: a minted constant read as a literal")))
 
+(def-fns _ $ (many hit-insert-onto : (many (Pair (Term) (LitEntry)) h) (subterm many (List $ Pair (Term) (LitEntry)) hs) (many (List $ Pair (Term) (LitEntry)) acc) -> (many (List $ Pair (Term) (LitEntry)) r))
+  (let-match many hs (Cons _ x rest) ((Nil _) (list-rev-onto _ acc $ Cons _ h hs)))
+  (let-match many (lit-before (hit-spelling h) (hit-spelling x)) (BFalse) ((BTrue) (list-rev-onto _ acc $ Cons _ h hs)))
+  (tail $ hit-insert-onto h rest $ Cons _ x acc))
+
 (def-fns _ $ (many hit-insert : (many (Pair (Term) (LitEntry)) h) (subterm many (List $ Pair (Term) (LitEntry)) hs) -> (many (List $ Pair (Term) (LitEntry)) r))
-  (let-match many hs (Cons _ x rest) ((Nil _) (Cons _ h $ Nil _)))
-  (match many (lit-before (hit-spelling h) (hit-spelling x)) _
-    ((BTrue) (Cons _ h hs))
-    ((BFalse) (Cons _ x $ notail $ hit-insert h rest))))
+  (hit-insert-onto h hs $ Nil _))
 
 (def-fns _ $ (many code-of-char : (many (Term) t) (subterm many (List $ Pair (Term) (LitEntry)) hs) -> (many (Bool) r))
   (let-match many hs (Cons _ h rest)
@@ -2194,15 +2451,18 @@
     ((Nil _) (None _)))
   (match many (is-strict-subterm (canon-env env c) t) _ ((BTrue) (Some _ c)) ((BFalse) (tail $ lit-place env t rest))))
 
-(def-fns _ $ (many literal-notes : (many (Env) env) (many (List $ Term) within) (subterm many (List $ Pair (Term) (LitEntry)) hs) -> (many (List $ Pair (Loc) $ String) r))
-  (let-match many hs (Cons _ h rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many literal-notes-onto : (many (Env) env) (many (List $ Term) within) (subterm many (List $ Pair (Term) (LitEntry)) hs) (many (List $ Pair (Loc) $ String) acc) -> (many (List $ Pair (Loc) $ String) r))
+  (let-match many hs (Cons _ h rest) ((Nil _) (list-rev _ acc)))
   (let-match many h (MkPair _ _ t _))
   (let ((many s)) $ hit-spelling h)
   (let ((many (Bool) numeral)) $ all-digits s)
   (let ((many place)) $ match many (lit-place env t within) (((String) _)) ((None _) "") ((Some _ c) (str-cat " in " $ qshow env c)))
   (let ((many kind)) $ match many numeral (((String) _)) ((BTrue) " is a numeral literal, opaque") ((BFalse) " is a character literal, whose code is opaque"))
   (let ((many msg)) $ str-cat3 s place $ str-cat kind $ say env " to the checker by default; `unary`, `prove-literal-lt` or `numeral-of` can expose more")
-  (Cons _ (MkPair _ _ (env-loc env) msg) $ notail $ literal-notes env within rest))
+  (tail $ literal-notes-onto env within rest $ Cons _ (MkPair _ _ (env-loc env) msg) acc))
+
+(def-fns _ $ (many literal-notes : (many (Env) env) (many (List $ Term) within) (subterm many (List $ Pair (Term) (LitEntry)) hs) -> (many (List $ Pair (Loc) $ String) r))
+  (literal-notes-onto env within hs $ Nil _))
 
 ; Where two canonical terms part: the pairs of subterms at which they first differ.
 (def-fns _
@@ -2226,28 +2486,34 @@
         $ or (term-eq t a) $ or (term-eq t b) $ or (is-strict-subterm t a) $ is-strict-subterm t b)
     $ tail $ pair-side env t rest))
 
-(def-fns _ $ (many check-hits : (many (Env) env) (subterm many (List $ Pair (Term) (LitEntry)) ls) (many (List $ Pair (Term) (Term)) pairs) -> (many (List $ Pair (Term) (LitEntry)) r))
-  (let-match many ls (Cons _ l rest) ((Nil _) (Nil _)))
-  (let ((many more)) $ notail $ check-hits env rest pairs)
+(def-fns _ $ (many check-hits-onto : (many (Env) env) (subterm many (List $ Pair (Term) (LitEntry)) ls) (many (List $ Pair (Term) (Term)) pairs) (many (List $ Pair (Term) (LitEntry)) acc) -> (many (List $ Pair (Term) (LitEntry)) r))
+  (let-match many ls (Cons _ l rest) ((Nil _) (list-rev _ acc)))
   (let-match many l (MkPair _ _ t _))
-  (match many (pair-side env t pairs) _ ((BTrue) (Cons _ l more)) ((BFalse) more)))
+  (tail $ check-hits-onto env rest pairs $ match many (pair-side env t pairs) _ ((BTrue) (Cons _ l acc)) ((BFalse) acc)))
+
+(def-fns _ $ (many check-hits : (many (Env) env) (subterm many (List $ Pair (Term) (LitEntry)) ls) (many (List $ Pair (Term) (Term)) pairs) -> (many (List $ Pair (Term) (LitEntry)) r))
+  (check-hits-onto env ls pairs $ Nil _))
 
 ; What a forcing trial bound: each literal's canonical form under the trial, where the trial changed it.
-(def-fns _ $ (many trial-bound : (many (Env) trial) (subterm many (List $ Pair (Term) (LitEntry)) ls) -> (many (List $ Term) r))
-  (let-match many ls (Cons _ l rest) ((Nil _) (Nil _)))
-  (let ((many more)) $ notail $ trial-bound trial rest)
+(def-fns _ $ (many trial-bound-onto : (many (Env) trial) (subterm many (List $ Pair (Term) (LitEntry)) ls) (many (List $ Term) acc) -> (many (List $ Term) r))
+  (let-match many ls (Cons _ l rest) ((Nil _) (list-rev _ acc)))
   (let-match many l (MkPair _ _ t _))
   (let ((many u)) $ canon-env trial t)
-  (match many (term-eq u t) _ ((BTrue) more) ((BFalse) (Cons _ u more))))
+  (tail $ trial-bound-onto trial rest $ match many (term-eq u t) _ ((BTrue) acc) ((BFalse) (Cons _ u acc))))
+
+(def-fns _ $ (many trial-bound : (many (Env) trial) (subterm many (List $ Pair (Term) (LitEntry)) ls) -> (many (List $ Term) r))
+  (trial-bound-onto trial ls $ Nil _))
 
 (def-fns _ $ (many term-among : (many (Term) t) (subterm many (List $ Term) ts) -> (many (Bool) r))
   (match many ts _ ((Nil _) (BFalse)) ((Cons _ u rest) (or (term-eq t u) $ tail $ term-among t rest))))
 
-(def-fns _ $ (many forced-hits : (many (Env) trial) (subterm many (List $ Pair (Term) (LitEntry)) ls) (many (List $ Term) bound) -> (many (List $ Pair (Term) (LitEntry)) r))
-  (let-match many ls (Cons _ l rest) ((Nil _) (Nil _)))
-  (let ((many more)) $ notail $ forced-hits trial rest bound)
+(def-fns _ $ (many forced-hits-onto : (many (Env) trial) (subterm many (List $ Pair (Term) (LitEntry)) ls) (many (List $ Term) bound) (many (List $ Pair (Term) (LitEntry)) acc) -> (many (List $ Pair (Term) (LitEntry)) r))
+  (let-match many ls (Cons _ l rest) ((Nil _) (list-rev _ acc)))
   (let-match many l (MkPair _ _ t _))
-  (match many (term-among (canon-env trial t) bound) _ ((BTrue) (Cons _ l more)) ((BFalse) more)))
+  (tail $ forced-hits-onto trial rest bound $ match many (term-among (canon-env trial t) bound) _ ((BTrue) (Cons _ l acc)) ((BFalse) acc)))
+
+(def-fns _ $ (many forced-hits : (many (Env) trial) (subterm many (List $ Pair (Term) (LitEntry)) ls) (many (List $ Term) bound) -> (many (List $ Pair (Term) (LitEntry)) r))
+  (forced-hits-onto trial ls bound $ Nil _))
 
 ; The notes for a branch a forcing trial left standing, [env] the environment before the trial.
 (def-fns _ $ (many forced-notes : (many (Env) env) (many (Env) trial) (many (Res) r) -> (many (List $ Pair (Loc) $ String) e))
@@ -2330,13 +2596,19 @@
 (def-fns _ $ (many count-error : (many (Env) env) (many (String) what) (many (Nat) expected) (many (Nat) got) -> (many (Env) r))
   (env-error-with env (spliced-here env) $ str-cat3 "expected " (nat-str expected) $ str-cat3 what ", got " $ nat-str got))
 
+(def-fns _ $ (many raw-strs-onto : (subterm many (List $ Syn) rs) (many (List $ String) acc) -> (many (List $ String) r))
+  (match many rs _ ((Nil _) (list-rev _ acc)) ((Cons _ r rest) (tail $ raw-strs-onto rest $ Cons _ (show-r r) acc))))
+
 (def-fns _ $ (many raw-strs : (subterm many (List $ Syn) rs) -> (many (List $ String) r))
-  (match many rs _ ((Nil _) (Nil _)) ((Cons _ r rest) (Cons _ (show-r r) $ notail $ raw-strs rest))))
+  (raw-strs-onto rs $ Nil _))
+
+(def-fns _ $ (many said-notes-onto : (many (Env) env) (subterm many (List $ Pair (Loc) $ String) ns) (many (List $ Pair (Loc) $ String) acc) -> (many (List $ Pair (Loc) $ String) r))
+  (let-match many ns (Cons _ n rest) ((Nil _) (list-rev _ acc)))
+  (let-match many n (MkPair _ _ l m))
+  (tail $ said-notes-onto env rest $ Cons _ (MkPair _ _ l $ say env m) acc))
 
 (def-fns _ $ (many said-notes : (many (Env) env) (subterm many (List $ Pair (Loc) $ String) ns) -> (many (List $ Pair (Loc) $ String) r))
-  (let-match many ns (Cons _ n rest) ((Nil _) (Nil _)))
-  (let-match many n (MkPair _ _ l m))
-  (Cons _ (MkPair _ _ l $ say env m) $ notail $ said-notes env rest))
+  (said-notes-onto env ns $ Nil _))
 
 (def-fns _ $ (many count-values : (many (Env) env) (many (Maybe $ Sink) sink) (many (Nat) n) (many (Nat) m) -> (many (Env) r))
   (let-match many sink (Some _ k) ((None _) (count-error env " values" n m)))
@@ -2372,17 +2644,23 @@
     ((Nil _) env)
     ((Cons _ t rest) (tail $ settle-list rest $ settle env t))))
 
-(def-fns _ $ (many metaless-ress : (subterm many (List $ Res) rs) (many (Env) env) -> (many (List $ Res) r))
+(def-fns _ $ (many metaless-ress-onto : (subterm many (List $ Res) rs) (many (Env) env) (many (List $ Res) acc) -> (many (List $ Res) r))
   (match many rs _
-    ((Nil _) (Nil _))
-    ((Cons _ r rest) (Cons _ (MkRes (metaless env $ res-term r) (metaless env $ res-ty r) (res-erasure r) $ res-place r) $ notail $ metaless-ress rest env))))
+    ((Nil _) (list-rev _ acc))
+    ((Cons _ r rest) (tail $ metaless-ress-onto rest env $ Cons _ (MkRes (metaless env $ res-term r) (metaless env $ res-ty r) (res-erasure r) $ res-place r) acc))))
 
-(def-fns _ $ (many metaless-tele : (subterm many (List $ Entry) es) (many (Env) env) -> (many (List $ Entry) r))
-  (let-match many es (Cons _ e rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many metaless-ress : (subterm many (List $ Res) rs) (many (Env) env) -> (many (List $ Res) r))
+  (metaless-ress-onto rs env $ Nil _))
+
+(def-fns _ $ (many metaless-tele-onto : (subterm many (List $ Entry) es) (many (Env) env) (many (List $ Entry) acc) -> (many (List $ Entry) r))
+  (let-match many es (Cons _ e rest) ((Nil _) (list-rev _ acc)))
   (let-match many e (MkEntry n s m sg place site))
   (let ((many g)) $ match many sg (((Sg) _)) ((SgTy t) (SgTy $ metaless env t)) ((SgIs t ty) (SgIs (metaless env t) $ metaless env ty)))
   (let ((many p)) $ match many place (((Maybe $ Term) _)) ((None _) (None _)) ((Some _ t) (Some _ $ metaless env t)))
-  (Cons _ (MkEntry n s m g p site) $ notail $ metaless-tele rest env))
+  (tail $ metaless-tele-onto rest env $ Cons _ (MkEntry n s m g p site) acc))
+
+(def-fns _ $ (many metaless-tele : (subterm many (List $ Entry) es) (many (Env) env) -> (many (List $ Entry) r))
+  (metaless-tele-onto es env $ Nil _))
 
 (def-fns _ $ (many settle-tele : (subterm many (List $ Entry) es) (many (Env) env) -> (many (Env) r))
   (match many es _
@@ -2425,8 +2703,11 @@
   (let ((many env3) (many r2)) $ result-var env2 (head-slot-named tele) r)
   (tail $ check-results rest env3 rrest (Cons _ (res-term r2) ids) more))
 
+(def-fns _ $ (many written-sites-onto : (subterm many (List $ Syn) rs) (many (List $ Pair (Spot) $ Maybe $ Syn) acc) -> (many (List $ Pair (Spot) $ Maybe $ Syn) r))
+  (match many rs _ ((Nil _) (list-rev _ acc)) ((Cons _ r rest) (tail $ written-sites-onto rest $ Cons _ (MkPair _ _ (raw-pos r) $ Some _ r) acc))))
+
 (def-fns _ $ (many written-sites : (subterm many (List $ Syn) rs) -> (many (List $ Pair (Spot) $ Maybe $ Syn) r))
-  (match many rs _ ((Nil _) (Nil _)) ((Cons _ r rest) (Cons _ (MkPair _ _ (raw-pos r) $ Some _ r) $ notail $ written-sites rest))))
+  (written-sites-onto rs $ Nil _))
 
 ; Where each of a body's [n] results is written: the entries of a final values form holding one per result,
 ; else the final expression (lib/elab.ml's result_sites).
@@ -2484,8 +2765,11 @@
 (def-fns _ $ (many not-a-proof : (many (Env) env) (many (Nat) ctor) (many (String) alt) (many (Res) p) -> (many (Env) r))
   (env-error env $ str-cat3 "expected a " (qshown env ctor) $ str-cat3 " proof" alt $ str-cat3 ", got " (qshow env $ res-term p) $ str-cat " : " $ qshow env $ res-ty p))
 
+(def-fns _ $ (many proof-errs-onto : (subterm many (Nat) n) (many (List $ Term) acc) -> (many (List $ Term) ts))
+  (match many n _ ((Zero) acc) ((Succ k) (tail $ proof-errs-onto k $ Cons _ (TErr "proof") acc))))
+
 (def-fns _ $ (many proof-errs : (subterm many (Nat) n) -> (many (List $ Term) ts))
-  (match many n _ ((Zero) (Nil _)) ((Succ k) (Cons _ (TErr "proof") $ notail $ proof-errs k))))
+  (proof-errs-onto n $ Nil _))
 
 ; The three arguments of a Predates proof, or the four of a Subterm or Coercible proof (section 18).
 (def-fns _ $ (many proof-terms : (many (Env) env) (many (Nat) ctor) (many (String) alt) (many (Res) p) (many (Nat) n) -> (many (Env) r) (many (List $ Term) args))
@@ -2572,17 +2856,22 @@
   (let-match many s (SCons d srest) ((SNil) (None _)))
   (match many (char-eqb d c) _ ((BTrue) (tail $ drop-prefix prest srest)) ((BFalse) (None _))))
 
+(def-fns _ $ (many help-lines-in-onto : (subterm many (List $ String) ls) (many (String) prefix) (many (List $ String) acc) -> (many (List $ String) r))
+  (let-match many ls (Cons _ l rest) ((Nil _) (list-rev _ acc)))
+  (tail $ help-lines-in-onto rest prefix $ match many (drop-prefix prefix l) _ ((Some _ t) (Cons _ t acc)) ((None _) acc)))
+
 (def-fns _ $ (many help-lines-in : (subterm many (List $ String) ls) (many (String) prefix) -> (many (List $ String) r))
-  (let-match many ls (Cons _ l rest) ((Nil _) (Nil _)))
-  (let ((many more)) (notail $ help-lines-in rest prefix))
-  (match many (drop-prefix prefix l) _ ((Some _ t) (Cons _ t more)) ((None _) more)))
+  (help-lines-in-onto ls prefix $ Nil _))
 
 (def-fns _ $ (many help-lines : (many (Env) env) (many (String) kind) (many (String) key) -> (many (List $ String) r))
   (help-lines-in (env-help env) (str-cat3 kind " " $ str-cat key ": ")))
 
+(def-fns _ $ (many hint-lines-onto : (many (String) prefix) (subterm many (List $ String) ts) (many (Rope) acc) -> (many (String) r))
+  (let-match many ts (Cons _ t rest) ((Nil _) (rope-str acc)))
+  (tail $ hint-lines-onto prefix rest $ RCat acc $ RCat (RStr "\nhint: ") $ RCat (RStr prefix) $ RStr t))
+
 (def-fns _ $ (many hint-lines : (many (String) prefix) (subterm many (List $ String) ts) -> (many (String) r))
-  (let-match many ts (Cons _ t rest) ((Nil _) ""))
-  (str-cat3 "\nhint: " prefix $ str-cat t $ notail $ hint-lines prefix rest))
+  (hint-lines-onto prefix ts $ REmpty))
 
 (def-fns _ $ (many sp-hints : (many (Env) env) (many (String) key) -> (many (String) r))
   (say-code env $ hint-lines "usage: " $ help-lines env "usage" key))
@@ -2692,10 +2981,13 @@
 (def-fns _ $ (many settled-dispatch : (many (Env) env) (many (Syn) h) -> (many (Bool) r))
   (or (is-some _ $ special-of env h) (is-some _ $ macro-entry env h)))
 
-(def-fns _ $ (many sub-syns : (erased (List $ Syn) root) (subterm many (List $ Sub root) xs) -> (many (List $ Syn) r))
-  (let-match many xs (Cons _ x rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many sub-syns-onto : (erased (List $ Syn) root) (subterm many (List $ Sub root) xs) (many (List $ Syn) acc) -> (many (List $ Syn) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (list-rev _ acc)))
   (let-match many x (MkSub _ r _ _ _))
-  (Cons _ r $ notail $ sub-syns _ rest))
+  (tail $ sub-syns-onto _ rest $ Cons _ r acc))
+
+(def-fns _ $ (many sub-syns : (erased (List $ Syn) root) (subterm many (List $ Sub root) xs) -> (many (List $ Syn) r))
+  (sub-syns-onto _ xs $ Nil _))
 
 (def-fns _ $ (many not-a : (many (Env) env) (many (String) what) (many (Syn) raw) -> (many (String) r))
   (str-cat3 (brief raw) " is " $ str-cat what $ match many (misplaced env raw) (((String) _))
