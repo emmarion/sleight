@@ -20,16 +20,23 @@
 (def-fns _ $ (many spot-frame : (subterm many (Spot) p) -> (many (Nat) x))
   (match many p _ ((ExpSpot x _) x) ((SplicedSpot _ q) (tail $ spot-frame q)) (else 0)))
 
-(def-fns _ $ (many spot-splices : (subterm many (Spot) p) -> (many (List $ Pair (Nat) (Nat)) s))
-  (let-match many p (SplicedSpot s q) ((ExpSpot _ q) (tail $ spot-splices q)) (else (Nil _)))
-  (let ((many r) (erased _)) (list-append _ (notail $ spot-splices q) s))
-  r)
+(def-fns _ $ (many spot-splices-onto : (subterm many (Spot) p) (many (List $ Pair (Nat) (Nat)) acc) -> (many (List $ Pair (Nat) (Nat)) s))
+  (let-match many p (SplicedSpot s q) ((ExpSpot _ q) (tail $ spot-splices-onto q acc)) (else acc))
+  (let ((many r) (erased _)) (list-append _ s acc))
+  (tail $ spot-splices-onto q r))
 
-(def-fns _ $ (many spot-unframed : (subterm many (Spot) p) -> (many (Spot) q))
-  (match many p _ ((ExpSpot _ q) (tail $ spot-unframed q)) ((SplicedSpot s q) (SplicedSpot s $ notail $ spot-unframed q)) (else p)))
+(def-fns _ $ (many spot-splices : (subterm many (Spot) p) -> (many (List $ Pair (Nat) (Nat)) s))
+  (spot-splices-onto p $ Nil _))
+
+(def-fns _ $ (many spot-rewrap : (subterm many (List $ List $ Pair (Nat) (Nat)) ss) (many (Spot) p) -> (many (Spot) q))
+  (let-match many ss (Cons _ s rest) ((Nil _) p))
+  (tail $ spot-rewrap rest $ SplicedSpot s p))
+
+(def-fns _ $ (many spot-unframed : (subterm many (Spot) p) (many (List $ List $ Pair (Nat) (Nat)) ss) -> (many (Spot) q))
+  (match many p _ ((ExpSpot _ q) (tail $ spot-unframed q ss)) ((SplicedSpot s q) (tail $ spot-unframed q $ Cons _ s ss)) (else (spot-rewrap ss p))))
 
 (def-fns _ $ (many spot-reframed : (many (Nat) x) (many (Spot) p) -> (many (Spot) q))
-  (match many x _ ((Zero) (spot-unframed p)) (else (ExpSpot x $ spot-unframed p))))
+  (match many x _ ((Zero) (spot-unframed p $ Nil _)) (else (ExpSpot x $ spot-unframed p $ Nil _))))
 
 (def-fns _ $ (many spot-in : (many (Spot) outer) (many (Spot) p) -> (many (Spot) r))
   (let-match many (spot-framed p) (BFalse) ((BTrue) p))
@@ -99,22 +106,22 @@
   (let-match many r (MkRegion _ n _ _))
   (match many (str-eqb n name) _ ((BTrue) (Some _ r)) ((BFalse) (tail $ region-named rest name))))
 
-(def-fns _ $ (many region-drop : (subterm many (List $ Region) rs) (many (String) name) -> (many (List $ Region) r))
+(def-fns _ $ (many region-drop : (subterm many (List $ Region) rs) (many (String) name) (many (List $ Region) acc) -> (many (List $ Region) r))
   (let-match many rs (Cons _ r rest)
-    ((Nil _) rs))
+    ((Nil _) (list-rev _ acc)))
   (let-match many r (MkRegion _ n _ _))
-  (match many (str-eqb n name) _ ((BTrue) rest) ((BFalse) (Cons _ r $ notail $ region-drop rest name))))
+  (match many (str-eqb n name) _ ((BTrue) (list-rev-onto _ acc rest)) ((BFalse) (tail $ region-drop rest name $ Cons _ r acc))))
 
-(def-fns _ $ (many region-insert : (many (Region) r) (subterm many (List $ Region) rs) -> (many (List $ Region) out))
-  (let-match many rs (Cons _ q rest) ((Nil _) (Cons _ r rs)))
+(def-fns _ $ (many region-insert : (many (Region) r) (subterm many (List $ Region) rs) (many (List $ Region) acc) -> (many (List $ Region) out))
+  (let-match many rs (Cons _ q rest) ((Nil _) (list-rev-onto _ acc $ Cons _ r rs)))
   (let-match many r (MkRegion i _ _ _))
   (let-match many q (MkRegion j _ _ _))
-  (match many (nat-lt i j) _ ((BTrue) (Cons _ r rs)) ((BFalse) (Cons _ q $ notail $ region-insert r rest))))
+  (match many (nat-lt i j) _ ((BTrue) (list-rev-onto _ acc $ Cons _ r rs)) ((BFalse) (tail $ region-insert r rest $ Cons _ q acc))))
 
 (def-fns _ $ (many regions-sorted : (subterm many (List $ Region) rs) (many (List $ Region) acc) -> (many (List $ Region) out))
   (match many rs _
     ((Nil _) acc)
-    ((Cons _ r rest) (tail $ regions-sorted rest $ region-insert r acc))))
+    ((Cons _ r rest) (tail $ regions-sorted rest $ region-insert r acc $ Nil _))))
 
 ; A parenthesis a file gets wrong is found faster with bin/shape than from the one position a message names
 ; (lib/reader.ml's shape_note).
@@ -412,7 +419,7 @@
               (let-match many (region-named opened n) (Some _ r)
                 ((None _) (values stack (syn-err l $ str-cat3 "`;! restore warn` for `" n "` has no open `;! suppress warn`") closed)))
               (match many r _ ((MkRegion i _ from _)
-                (tail $ parse-toks rest stack (region-drop opened n) $ Cons _ (MkRegion i n from $ Some _ l) closed))))))))
+                (tail $ parse-toks rest stack (region-drop opened n $ Nil _) $ Cons _ (MkRegion i n from $ Some _ l) closed))))))))
     ((TClose l)
       (let ((many s1)) $ close-dollars stack)
       (let-match many s1 (Cons _ _ s2) ((Nil _) (values s1 (Some _ $ MkSynErr l "unexpected `)`" (BTrue) $ None _) closed)))
@@ -451,19 +458,110 @@
   (let ((many items) (many err2)) $ finish-stack stack)
   (values items err2 regions))
 
+(def-fns _ $ (many syn-leaf : (many (Syn) r) -> (many (Rope) out))
+  (match many r _
+    ((RAtom _ s) (RStr $ spell-name s))
+    ((RWild _) (RStr "_"))
+    ((RNat _ n) (RStr $ shown-text $ ShNat n))
+    ((RChr _ c) (RStr $ shown-text $ ShChr c))
+    ((RString _ s) (RStr $ shown-text $ ShStr s))
+    ((RList _ _) (REmpty))))
+
+; [n] bounds the steps a walk over the form takes: one per item, and one more per list.
+(def-adts
+  ((SynSize : ((Syn) r) ((Nat) n) -> Type)
+    enum
+    (many SszAtom : (erased (Spot) l) (erased (Name) s) -> (SynSize (RAtom l s) (Zero)))
+    (many SszWild : (erased (Spot) l) -> (SynSize (RWild l) (Zero)))
+    (many SszNat : (erased (Spot) l) (erased (Nat) v) -> (SynSize (RNat l v) (Zero)))
+    (many SszChr : (erased (Spot) l) (erased (Char) c) -> (SynSize (RChr l c) (Zero)))
+    (many SszString : (erased (Spot) l) (erased (String) s) -> (SynSize (RString l s) (Zero)))
+    (many SszList : (erased (Spot) l) (erased (List $ Syn) xs) (erased (Nat) n) (erased (SynsSize xs n) p) -> (SynSize (RList l xs) (Succ n))))
+  ((SynsSize : ((List $ Syn) xs) ((Nat) n) -> Type)
+    enum
+    (many SszNil : -> (SynsSize (Nil (Syn)) (Zero)))
+    (many SszCons : (erased (Syn) x) (erased (List $ Syn) xs) (erased (Nat) a b n) (erased (SynSize x a) p) (erased (SynsSize xs b) q)
+       (erased (Add (Succ a) b n) s) -> (SynsSize (Cons (Syn) x xs) n))))
+
 (def-fns _
-  ((many show-raw : (subterm many (Syn) r) -> (many (Rope) out))
-    (match many r _
-      ((RAtom _ s) (RStr $ spell-name s))
-      ((RWild _) (RStr "_"))
-      ((RNat _ n) (RStr $ shown-text $ ShNat n))
-      ((RChr _ c) (RStr $ shown-text $ ShChr c))
-      ((RString _ s) (RStr $ shown-text $ ShStr s))
-      ((RList _ items) (rwrap "(" (rjoin (notail $ show-raws items) " ") ")"))))
-  ((many show-raws : (subterm many (List $ Syn) rs) -> (many (List $ Rope) out))
-    (match many rs _
-      ((Nil _) (Nil _))
-      ((Cons _ r rest) (Cons _ (notail $ show-raw r) $ notail $ show-raws rest)))))
+  ((erased syn-weight : (subterm erased (Syn) r) -> (erased (Nat) n) (erased (SynSize r n) p))
+    (let-match erased r (RList l xs)
+      ((RAtom l s) (values (Zero) (SszAtom l s)))
+      ((RWild l) (values (Zero) (SszWild l)))
+      ((RNat l v) (values (Zero) (SszNat l v)))
+      ((RChr l c) (values (Zero) (SszChr l c)))
+      ((RString l s) (values (Zero) (SszString l s))))
+    (let ((erased m) (erased q)) (syns-weight xs))
+    (values (Succ m) (SszList l xs m q)))
+  ((erased syns-weight : (subterm erased (List $ Syn) xs) -> (erased (Nat) n) (erased (SynsSize xs n) p))
+    (let-match erased xs (Cons _ x rest) ((Nil _) (values (Zero) (SszNil))))
+    (let ((erased a) (erased p)) (syn-weight x))
+    (let ((erased b) (erased q)) (syns-weight rest))
+    (let ((erased n) (erased s)) (add (Succ a) b))
+    (values n (SszCons x rest a b n p q s))))
+
+; [n] the sum of the frames' weights, each one more than its items'.
+(def-adts $ (ShowFrames : ((Nat) n) -> Type)
+  enum
+  (many ShowTop : -> (ShowFrames (Zero)))
+  (many ShowPush : (many (List $ Syn) rest) (erased (Nat) a b n) (erased (SynsSize rest a) p)
+     (many (ShowFrames b) up) (erased (Add (Succ a) b n) s) -> (ShowFrames n)))
+
+(def-fns _ $ (erased syn-skip : (erased (Syn) x) (erased (List $ Syn) rest) (erased (Nat) a b fuel)
+    (erased (SynsSize (Cons (Syn) x rest) a) p) (erased (Add a b fuel) s) ->
+    (erased (Nat) ar f) (erased (SynsSize rest ar) q) (erased (Add ar b f) t) (erased (Lt f fuel) lt))
+  (let-match erased p (SszCons _ _ ax ar _ _ q sx))
+  (let-match erased sx (AddSucc _ _ a1 sx1))
+  (let-match erased s (AddSucc _ _ f1 s1))
+  (let ((erased f) (erased t) (erased u)) (add-reassoc ax ar b a1 f1 sx1 s1))
+  (values ar f q t (add-le-left f ax f1 (add-comm ax f f1 u))))
+
+(def-fns _ $ (erased syn-enter : (erased (Spot) pos) (erased (List $ Syn) xs rest) (erased (Nat) a b fuel)
+    (erased (SynsSize (Cons (Syn) (RList pos xs) rest) a) p) (erased (Add a b fuel) s) ->
+    (erased (Nat) m ar c f) (erased (SynsSize xs m) q) (erased (SynsSize rest ar) r)
+    (erased (Add (Succ ar) b c) t) (erased (Add m c f) u) (erased (Lt f fuel) lt))
+  (let-match erased p (SszCons _ _ _ ar _ px r sx))
+  (let-match erased px (SszList _ _ m q))
+  (let-match erased sx (AddSucc _ _ _ sx1))
+  (let-match erased sx1 (AddSucc _ _ a2 sx2))
+  (let-match erased s (AddSucc _ _ f1 s1))
+  (let-match erased s1 (AddSucc _ _ f2 s2))
+  (let ((erased c) (erased t) (erased u)) (add-reassoc m ar b a2 f2 sx2 s2))
+  (values m ar (Succ c) f1 q r (AddSucc ar b c t) (add-succ-right m c f2 u) (lt-succ f1)))
+
+(def-fns _ $ (erased syn-resume : (erased (Nat) a b fuel a2 b2) (erased (SynsSize (Nil (Syn)) a) p) (erased (Add a b fuel) s)
+    (erased (Add (Succ a2) b2 b) s2) -> (erased (Nat) f) (erased (Add a2 b2 f) t) (erased (Lt f fuel) lt))
+  (let-match erased p (SszNil))
+  (let-match erased s (AddZero _))
+  (let-match erased s2 (AddSucc _ _ f t))
+  (values f t (lt-succ f)))
+
+(def-fns _ $ (many show-go : (subterm erased (Nat) fuel) (many (List $ Syn) xs) (erased (Nat) a b) (erased (SynsSize xs a) p)
+    (many (ShowFrames b) fr) (erased (Add a b fuel) s) (many (Bool) sep) (many (Rope) acc) -> (many (Rope) out))
+  (let-match many xs (Cons _ x xr)
+    ((Nil _)
+      (let-match many fr (ShowPush xr2 a2 b2 _ p2 up s2) ((ShowTop) acc))
+      (let ((erased f) (erased t) (erased lt)) (syn-resume a b fuel a2 b2 p s s2))
+      (tail $ show-go (subterm (lt-subterm f fuel lt)) f xr2 a2 b2 p2 up t (BTrue) $ RCat acc $ RStr ")")))
+  (let ((many acc1)) $ match many sep (((Rope) _)) ((BTrue) (RCat acc $ RStr " ")) ((BFalse) acc))
+  (let-match many x (RList pos items)
+    (else
+      (let ((erased ar) (erased f) (erased q) (erased t) (erased lt)) (syn-skip x xr a b fuel p s))
+      (tail $ show-go (subterm (lt-subterm f fuel lt)) f xr ar b q fr t (BTrue) $ RCat acc1 $ syn-leaf x)))
+  (let ((erased m) (erased ar) (erased c) (erased f) (erased q) (erased r) (erased t) (erased u) (erased lt)) (syn-enter pos items xr a b fuel p s))
+  (tail $ show-go (subterm (lt-subterm f fuel lt)) f items m c q (ShowPush xr ar b c r fr t) u (BFalse) $ RCat acc1 $ RStr "("))
+
+(def-fns _ $ (many show-raw : (subterm many (Syn) r) -> (many (Rope) out))
+  (let ((many xs)) (Cons _ r $ Nil _))
+  (let ((erased n) (erased p)) (syns-weight xs))
+  (show-go n xs n (Zero) p (ShowTop) (add-zero-right n) (BFalse) (REmpty)))
+
+(def-fns _ $ (many show-raws-onto : (subterm many (List $ Syn) rs) (many (List $ Rope) acc) -> (many (List $ Rope) out))
+  (let-match many rs (Cons _ r rest) ((Nil _) (list-rev _ acc)))
+  (tail $ show-raws-onto rest $ Cons _ (show-raw r) acc))
+
+(def-fns _ $ (many show-raws : (subterm many (List $ Syn) rs) -> (many (List $ Rope) out))
+  (show-raws-onto rs $ Nil _))
 
 (def-fns _ $ (many syn-shown : (many (Syn) r) -> (many (Shown) s))
   (match many r _ ((RNat _ n) (ShNat n)) ((RChr _ c) (ShChr c)) ((RString _ s) (ShStr s)) (else (ShText $ rope-str $ show-raw r))))
@@ -528,23 +626,21 @@
   (let-match many (and (nat-eqb tl l) $ nat-lt tc c) (BFalse) ((BTrue) (values more (BTrue))))
   (match many (nat-lt tl l) _ ((BTrue) (values ts (BFalse))) ((BFalse) (tail $ tab-before more l c))))
 
-(def-fns _ $ (many ind-tabbed : (subterm many (List $ IndentLine) ls) (many (List $ Spot) ts) -> (many (List $ Spot) r))
-  (let-match many ls (Cons _ il rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many ind-tabbed : (subterm many (List $ IndentLine) ls) (many (List $ Spot) ts) (many (List $ Spot) acc) -> (many (List $ Spot) r))
+  (let-match many ls (Cons _ il rest) ((Nil _) acc))
   (let-match many il (MkIndentLine p _ _))
   (let ((many l) (many c)) $ spot-coords p)
   (let ((many ts2) (many hit)) (tab-before ts l c))
-  (let ((many more)) $ notail $ ind-tabbed rest ts2)
-  (match many hit _ ((BTrue) (Cons _ p more)) ((BFalse) more)))
+  (tail $ ind-tabbed rest ts2 $ match many hit (((List $ Spot) _)) ((BTrue) (Cons _ p acc)) ((BFalse) acc)))
 
-(def-fns _ $ (many ind-cat : (subterm many (List $ String) parts) -> (many (String) r))
-  (match many parts _
-    ((Nil _) (SNil))
-    ((Cons _ p rest) (str-cat p $ notail $ ind-cat rest))))
+(def-fns _ $ (many ind-cat : (many (Rope) acc) (subterm many (List $ String) parts) -> (many (String) r))
+  (let-match many parts (Cons _ p rest) ((Nil _) (rope-str acc)))
+  (tail $ ind-cat (RCat acc $ RStr p) rest))
 
 (def-fns _ $ (many ind-msg : (many (String) path) (many (Spot) pos) (many (String) kind)
     (many (String) msg) -> (many (String) r))
   (let ((many line) (many col)) $ spot-coords pos)
-  (ind-cat
+  (ind-cat (REmpty)
     $ Cons _ path
     $ Cons _ ":"
     $ Cons _ (nat-str line)
@@ -563,7 +659,7 @@
   (ind-msg path pos ": note: " msg))
 
 (def-fns _ $ (many ind-msg-same : (many (Nat) i) (many (Nat) n) (many (Nat) tn) -> (many (String) r))
-  (ind-cat
+  (ind-cat (REmpty)
     $ Cons _ "same indentation ("
     $ Cons _ (nat-str i)
     $ Cons _ ") as the previous checked line but nesting is "
@@ -575,7 +671,7 @@
 
 (def-fns _ $ (many ind-msg-deeper : (many (Nat) ti) (many (Nat) i) (many (Nat) tn) (many (Nat) n) ->
     (many (String) r))
-  (ind-cat
+  (ind-cat (REmpty)
     $ Cons _ "indentation increased ("
     $ Cons _ (nat-str ti)
     $ Cons _ " -> "
@@ -588,7 +684,7 @@
     $ Nil _))
 
 (def-fns _ $ (many ind-msg-pop : (many (Nat) ei) (many (Nat) en) (many (Nat) n) -> (many (String) r))
-  (ind-cat
+  (ind-cat (REmpty)
     $ Cons _ "dedented past indentation "
     $ Cons _ (nat-str ei)
     $ Cons _ " (nesting "
@@ -602,7 +698,7 @@
 
 (def-fns _ $ (many ind-msg-enclosing : (many (Nat) i) (many (Nat) ei) (many (Nat) en) (many (Nat) n) ->
     (many (String) r))
-  (ind-cat
+  (ind-cat (REmpty)
     $ Cons _ "dedented to indentation "
     $ Cons _ (nat-str i)
     $ Cons _ ", but an enclosing line at indentation "
@@ -614,7 +710,7 @@
     $ Nil _))
 
 (def-fns _ $ (many ind-msg-back : (many (Nat) i) (many (Nat) en) (many (Nat) n) -> (many (String) r))
-  (ind-cat
+  (ind-cat (REmpty)
     $ Cons _ "dedented back to indentation "
     $ Cons _ (nat-str i)
     $ Cons _ ", matching an earlier line, but nesting is "
@@ -737,7 +833,7 @@
 (def-fns _ $ (many indent-warnings : (many (Bool) notes) (many (SrcFile) f) -> (many (List $ String) ws))
   (let-match many f (MkSrcFile path name toks _))
   (let-match many (ind-fold toks $ MkIndentSt 0 (Nil _) (None _) (Nil _) (Nil _)) (MkIndentSt _ op u ls ts))
-  (let ((many acc0)) (ind-tabs name (list-rev _ $ ind-tabbed ls ts) (Nil _)))
+  (let ((many acc0)) (ind-tabs name (ind-tabbed ls ts $ Nil _) (Nil _)))
   (let ((many acc1)) (ind-check name (list-rev _ ls) (Nil _) acc0))
   (let ((many (List $ String) acc2))
     (match many u (((List $ String) _))

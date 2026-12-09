@@ -39,10 +39,10 @@
   (let-match many p (MkPair _ _ g v))
   (match many (str-eqb f g) _ ((BTrue) (Some _ v)) ((BFalse) (tail $ flag-value rest f))))
 
-(def-fns _ $ (many flag-values : (subterm many (List $ Pair (String) $ String) flags) (many (String) f) -> (many (List $ String) r))
-  (let-match many flags (Cons _ p rest) ((Nil _) (Nil _)))
+(def-fns _ $ (many flag-values : (subterm many (List $ Pair (String) $ String) flags) (many (String) f) (many (List $ String) acc) -> (many (List $ String) r))
+  (let-match many flags (Cons _ p rest) ((Nil _) acc))
   (let-match many p (MkPair _ _ g v))
-  (match many (str-eqb f g) _ ((BTrue) (Cons _ v $ notail $ flag-values rest f)) ((BFalse) (tail $ flag-values rest f))))
+  (tail $ flag-values rest f $ match many (str-eqb f g) (((List $ String) _)) ((BTrue) (Cons _ v acc)) ((BFalse) acc)))
 
 (def-fns _ $ (many has-flag : (many (List $ Pair (String) $ String) flags) (many (String) f) -> (many (Bool) r))
   (is-some _ $ flag-value flags f))
@@ -86,12 +86,9 @@
 (def-fns util-lvl $ (many heap-crash : (erased (Hist Block) hs) (many (Heap hs) hp) -> (many (Maybe $ String) m))
   (match many hp _ ((MkHeap _ _ _ _ c) c)))
 
-(def-fns util-lvl $ (many answer-ctors : (many (Env) env) (subterm many (List $ String) names) -> (many (List $ Ctor) cs))
-  (let-match many names (Cons _ n rest) ((Nil _) (Nil _)))
-  (let ((many more)) (notail $ answer-ctors env rest))
-  (let-match many (prelude-adt env n) (Some _ a) ((None _) more))
-  (let ((many cs) (erased _)) (list-append _ (adt-ctors a) more))
-  cs)
+(def-fns util-lvl $ (many answer-ctors : (many (Env) env) (subterm many (List $ String) names) (many (List $ Ctor) acc) -> (many (List $ Ctor) cs))
+  (let-match many names (Cons _ n rest) ((Nil _) (list-rev _ acc)))
+  (tail $ answer-ctors env rest $ match many (prelude-adt env n) (((List $ Ctor) _)) ((Some _ a) (list-rev-onto _ (adt-ctors a) acc)) ((None _) acc)))
 
 ; ---- The Program walk: each Continue step of the program becomes one of slc's, applying the program's
 ; continuation with self/eval.sl's apply to slc's own world, which a world-do it meets performs.
@@ -125,7 +122,7 @@
   (let ((unique (Unit) u)) (MkUnit))
   (match many (classify-final env ty) _
     ((FProgram)
-      (let ((many pcs)) $ answer-ctors env $ Cons _ "Program" $ Cons _ "Stopwatch" $ Cons _ "Unit" $ Cons _ "Maybe" $ Cons _ "Result" $ Cons _ "List" $ Cons _ "Pair" $ Cons _ "EntryKind" $ Cons _ "Change" $ Cons _ "Usage" $ Cons _ "Exited" $ Cons _ "ExecJob" $ Cons _ "ExecResults" $ Cons _ "Request" $ Nil _)
+      (let ((many pcs)) $ answer-ctors env (Cons _ "Program" $ Cons _ "Stopwatch" $ Cons _ "Unit" $ Cons _ "Maybe" $ Cons _ "Result" $ Cons _ "List" $ Cons _ "Pair" $ Cons _ "EntryKind" $ Cons _ "Change" $ Cons _ "Usage" $ Cons _ "Exited" $ Cons _ "ExecJob" $ Cons _ "ExecResults" $ Cons _ "Request" $ Nil _) $ Nil _)
       (let ((unique w1) (many base)) (world-do _ w (Measure (Stop))))
       (let ((many rq)) $ match many (prelude-adt env "Request") (((List $ Ctor) _)) ((Some _ a) (adt-ctors a)) ((None _) (Nil _)))
       (def-fns perform-lvl $ (many perform : (erased (Hist Block) h) (many (Heap h) hq) (many (Ref Block h) req) (unique (ElabWorld) wo) ->
