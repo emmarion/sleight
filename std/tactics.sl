@@ -101,17 +101,64 @@
       Cons _ (steps (Succ r) _ _ (settled-of erased LtS) pr p) $ Cons _ (steps (Succ qn) _ _ (settled-of erased LtS) h p) $ Nil _)
     v))
 
-(def-fns _ $ (many reach : (subterm many (Nat) fuel) (many (List (Edge)) edges) (subterm many (List (Edge)) todo)
-    (many (Edge) path) (many (List $ Raw) seen) (many (Raw) z) (many (Nat) a) (many (Nat) b) (many (Pos) p) -> (many (Maybe (Raw)) proof))
+(def-adts $ (Search : -> Type)
+  enum
+  (many SEnd : -> (Search))
+  (many SPop : (many (Search) k) -> (Search))
+  (many SStep : (many (Search) c) (many (Search) k) -> (Search)))
+
+(def-adts $ (SearchOf : ((List (Edge)) edges) ((Nat) fuel) ((List (Edge)) todo) ((Search) k) ((Search) w) -> Type)
+  enum
+  (many SoZero : (erased (List (Edge)) edges todo) (erased (Search) k) -> (SearchOf edges (Zero) todo k (SPop k)))
+  (many SoNil : (erased (List (Edge)) edges) (erased (Nat) f1) (erased (Search) k) -> (SearchOf edges (Succ f1) (Nil (Edge)) k (SPop k)))
+  (many SoCons : (erased (List (Edge)) edges) (erased (Nat) f1) (erased (Edge) e) (erased (List (Edge)) rest) (erased (Search) k c k2)
+     (erased (SearchOf edges f1 edges k2 c) p) (erased (SearchOf edges (Succ f1) rest k k2) q)
+     -> (SearchOf edges (Succ f1) (Cons (Edge) e rest) k (SStep c k2))))
+
+(def-fns _ $ (erased search-of : (erased (List (Edge)) edges) (subterm erased (Nat) fuel) (subterm erased (List (Edge)) todo) (erased (Search) k) ->
+    (erased (Search) w) (erased (SearchOf edges fuel todo k w) p))
+  (let-match erased fuel (Succ f1) ((Zero) (values (SPop k) (SoZero edges todo k))))
+  (let-match erased todo (Cons _ e rest) ((Nil _) (values (SPop k) (SoNil edges f1 k))))
+  (let ((erased k2) (erased q)) (search-of edges fuel rest k))
+  (let ((erased c) (erased p)) (search-of edges f1 edges k2))
+  (values (SStep c k2) (SoCons edges f1 e rest k c k2 p q)))
+
+(def-adts $ (ReachStep : ((List (Edge)) edges) ((Nat) fuel) ((List (Edge)) todo) ((Search) k) ((Search) w) -> Type)
+  enum
+  (many RsPop : (erased (List (Edge)) edges) (erased (Nat) fuel) (erased (List (Edge)) todo) (erased (Search) k) -> (ReachStep edges fuel todo k (SPop k)))
+  (many RsTry : (erased (List (Edge)) edges) (many (Nat) f1) (many (Edge) e) (many (List (Edge)) rest) (erased (Search) k c k2)
+     (erased (SearchOf edges f1 edges k2 c) p) (erased (SearchOf edges (Succ f1) rest k k2) q)
+     -> (ReachStep edges (Succ f1) (Cons (Edge) e rest) k (SStep c k2))))
+
+(def-fns _ $ (many reach-step : (many (Nat) fuel) (erased (List (Edge)) edges) (many (List (Edge)) todo) (erased (Search) k w)
+    (erased (SearchOf edges fuel todo k w) so) -> (many (ReachStep edges fuel todo k w) s))
+  (let-match many fuel (Succ f1) ((Zero) (let-match erased so (SoZero _ _ _)) (RsPop _ _ _ _)))
+  (let-match many todo (Cons _ e rest) ((Nil _) (let-match erased so (SoNil _ _ _)) (RsPop _ _ _ _)))
+  (let-match erased so (SoCons _ _ _ _ _ c k2 p q))
+  (RsTry _ f1 e rest _ c k2 p q))
+
+(def-adts $ (ReachFrames : ((List (Edge)) edges) ((Search) k) -> Type)
+  enum
+  (many ReachTop : (erased (List (Edge)) edges) -> (ReachFrames edges (SEnd)))
+  (many ReachPush : (erased (List (Edge)) edges) (many (Nat) fuel) (many (List (Edge)) rest) (many (Edge) path) (many (List $ Raw) seen)
+     (erased (Search) k k2) (erased (SearchOf edges fuel rest k k2) p) (many (ReachFrames edges k) up) -> (ReachFrames edges k2)))
+
+(def-fns _ $ (many reach-go : (subterm erased (Search) w) (many (Nat) fuel) (many (List (Edge)) edges) (many (List (Edge)) todo)
+    (many (Edge) path) (many (List $ Raw) seen) (many (Raw) z) (many (Nat) a) (many (Nat) b) (many (Pos) p)
+    (erased (Search) k) (erased (SearchOf edges fuel todo k w) so) (many (ReachFrames edges k) fr) -> (many (Maybe (Raw)) proof))
   (let-match many (finish path z a b p) (None _) ((Some _ r) (Some _ r)))
-  (let-match many fuel (Succ f1) ((Zero) (None _)))
-  (let-match many todo (Cons _ e rest) ((Nil _) (None _)))
-  (let ((many attempt)) (match many (extend path e seen p) (((Maybe $ Raw) _))
-    ((None _) (None _))
-    ((Some _ path2)
-      (let-match many path2 (MkEdge _ _ _ _ v))
-      (notail $ reach f1 edges edges path2 (Cons _ v seen) z a b p))))
-  (match many attempt _ ((Some _ r) (Some _ r)) ((None _) (tail $ reach fuel edges rest path seen z a b p))))
+  (let-match many (reach-step fuel _ todo _ _ so) (RsTry _ f1 e rest _ c k2 sc sk)
+    ((RsPop _ _ _ _)
+      (let-match many fr (ReachPush _ f r pa se k1 _ sr up) ((ReachTop _) (None _)))
+      (tail $ reach-go k f edges r pa se z a b p k1 sr up)))
+  (let-match many (extend path e seen p) (Some _ path2) ((None _) (tail $ reach-go k2 fuel edges rest path seen z a b p k sk fr)))
+  (let-match many path2 (MkEdge _ _ _ _ v))
+  (tail $ reach-go c f1 edges edges path2 (Cons _ v seen) z a b p k2 sc (ReachPush _ fuel rest path seen k k2 sk fr)))
+
+(def-fns _ $ (many reach : (many (Nat) fuel) (many (List (Edge)) edges) (many (List (Edge)) todo)
+    (many (Edge) path) (many (List $ Raw) seen) (many (Raw) z) (many (Nat) a) (many (Nat) b) (many (Pos) p) -> (many (Maybe (Raw)) proof))
+  (let ((erased w) (erased so)) (search-of edges fuel todo (SEnd)))
+  (tail $ reach-go w fuel edges todo path seen z a b p (SEnd) so (ReachTop _)))
 
 (def-fns _ $ (many decompose-from : (unique (MacroWorld) mw at vacant-slot) (subterm many (Raw) t) (many (Nat) acc) -> (unique (MacroWorld) mw2 at mw) (many (Raw) base) (many (Nat) n))
   (let-match many t (RawList _ ts) (else (values mw t acc)))

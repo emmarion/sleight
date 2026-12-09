@@ -153,7 +153,9 @@ and run_mode name externs src flags =
         let outside = String.starts_with ~prefix:"../" n in
         Env.warn_unused := outside;
         Env.warn := (fun s -> Buffer.add_string (if outside then library else warnings) s);
-        Fun.protect ~finally:(fun () -> Env.warn := (fun s -> Buffer.add_string warnings s)) (fun () -> one env n)
+        let mode = !Elab.bounded_stack in
+        if String.starts_with ~prefix:"../std/" n then Elab.bounded_stack := `Error;
+        Fun.protect ~finally:(fun () -> Elab.bounded_stack := mode; Env.warn := (fun s -> Buffer.add_string warnings s)) (fun () -> one env n)
       in
       Elab.bounded_stack := (match directive src "bounded-stack" with [ m ] -> List.assoc m Elab.bounded_stack_modes | _ -> `None);
       Env.warn_unused := false;
