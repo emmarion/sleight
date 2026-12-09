@@ -25,9 +25,8 @@ dune exec bin/main.exe -- \
   pal/palindrome_manacher.sl tests/palindrome_manacher.sl
 ```
 
-The order matters: `self/base.sl` supplies the immutable `IdMap` trie and also
-`Length` and `Concat`, which the palindrome specification uses rather than
-declaring again. The 27 examples run as a nullary function, including
+The order matters: `self/base.sl` supplies the immutable `IdMap` trie that
+`palindrome_manacher.sl` uses. The 27 examples run as a nullary function, including
 when extracted. `dune test` includes them with and without externs and in the
 three extraction modes supported by the test runner.
 
