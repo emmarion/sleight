@@ -4,15 +4,16 @@
 ; Covers empty/singleton, odd/even, unequal outer/inner ends, ties, repeated
 ; elements, and longest windows at the beginning, middle, and end.
 
-(def-fns _ $ (many pal-test-nats : (subterm many (String) s) ->
+(def-fns _ $ (many pal-test-nats : (subterm many (String) s) (many (List (Nat)) acc) ->
     (many (List (Nat)) xs))
-  (let-match many s (SCons ch rest) ((SNil) (Nil (Nat))))
+  (let-match many s (SCons ch rest)
+    ((SNil) (let ((many xs) (erased _)) (list-reverse _ acc)) xs))
   (let-match many ch (MkChar byte))
   (let-match many byte (MkU8 n _))
-  (Cons (Nat) n (notail $ pal-test-nats rest)))
+  (tail $ pal-test-nats rest (Cons (Nat) n acc)))
 
 (def-fns _ $ (many pal-test-length : (many (String) s) -> (many (Nat) n))
-  (let ((many xs)) (pal-test-nats s))
+  (let ((many xs)) (pal-test-nats s (Nil _)))
   (let ((many (Nat) n) (erased (LongestPalindrome xs n) _))
     (longest-palindrome xs))
   n)

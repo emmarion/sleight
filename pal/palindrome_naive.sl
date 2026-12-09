@@ -13,11 +13,50 @@
 ; All certificates and the list of windows are erased. No fuel, axioms,
 ; reflection assertions, or changes to the specification are needed.
 
-(def-fns _ $ (many pal-length : (subterm many (List (Nat)) xs) ->
+(def-fns _ $ (many pal-length-from : (subterm many (List (Nat)) xs) (many (Nat) j) ->
+    (many (Nat) len) (erased (Nat) l) (erased (PalLength (Nat) xs l) p) (erased (Add j l len) s))
+  (let-match many xs (Cons _ x rest) ((Nil _) (values j (Zero) (PalLNil _) (add-zero-right j))))
+  (let ((many len) (erased l1) (erased p1) (erased s1)) (tail $ pal-length-from rest (Succ j)))
+  (values len (Succ l1) (PalLCons _ x _ _ p1) (add-unshift j l1 len s1)))
+
+(def-fns _ $ (many pal-length : (many (List (Nat)) xs) ->
     (many (Nat) n) (erased (PalLength (Nat) xs n) p))
-  (let-match many xs (Cons _ x rest) ((Nil _) (values (Zero) (PalLNil _))))
-  (let ((many n) (erased p)) (notail $ pal-length rest))
-  (values (Succ n) (PalLCons _ x _ _ p)))
+  (let ((many n) (erased _) (erased p) (erased s)) (pal-length-from xs (Zero)))
+  (let-match erased s (AddZero _))
+  (values n p))
+
+(def-adts
+  ((PalFrames : ((List (Nat)) cur) ((Nat) m) ((List (Nat)) xs) ((Nat) n) -> Type) enum
+    (many PalFrTop : (erased (List (Nat)) xs) (erased (Nat) n) -> (PalFrames xs n xs n))
+    (many PalFrPush : (many (Nat) x) (erased (List (Nat)) cur) (erased (Nat) m)
+      (erased (List (Nat)) xs) (erased (Nat) n)
+      (many (PalFrames (Cons (Nat) x cur) (Succ m) xs n) up) -> (PalFrames cur m xs n))))
+
+(def-fns _ $ (many pal-unsnoc-up : (erased (List (Nat)) cur) (erased (Nat) m)
+    (erased (List (Nat)) xs) (erased (Nat) n) (subterm many (PalFrames cur m xs n) fr)
+    (many (List (Nat)) inner) (many (Nat) last) (erased (PalLength (Nat) inner m) ilen)
+    (erased (PalConcat (Nat) inner (Cons (Nat) last (Nil (Nat))) cur) cat) ->
+    (many (List (Nat)) whole) (many (Nat) end)
+    (erased (PalLength (Nat) whole n) wlen)
+    (erased (PalConcat (Nat) whole (Cons (Nat) end (Nil (Nat))) xs) wcat))
+  (let-match many fr (PalFrPush x _ _ _ _ up) ((PalFrTop _ _) (values inner last ilen cat)))
+  (tail $ pal-unsnoc-up _ _ _ _ up (Cons _ x inner) last
+    (PalLCons _ x _ _ ilen) (PalCatCons _ x _ _ _ cat)))
+
+(def-fns _ $ (many pal-unsnoc-go : (subterm many (List (Nat)) cur) (erased (Nat) m)
+    (erased (PalLength (Nat) cur (Succ m)) len) (erased (List (Nat)) xs) (erased (Nat) n)
+    (many (PalFrames cur m xs n) fr) ->
+    (many (List (Nat)) inner) (many (Nat) last)
+    (erased (PalLength (Nat) inner n) ilen)
+    (erased (PalConcat (Nat) inner (Cons (Nat) last (Nil (Nat))) xs) cat))
+  (let-match many cur (Cons _ x rest) (absurd (Nil _) len))
+  (let-match erased len (PalLCons _ _ _ _ plen))
+  (let-match many rest (Cons _ _ _)
+    ((Nil _)
+      (let-match erased plen (PalLNil _))
+      (tail $ pal-unsnoc-up _ _ _ _ fr (Nil _) x (PalLNil _) (PalCatNil _ _))))
+  (let-match erased plen (PalLCons _ _ _ k2 _))
+  (tail $ pal-unsnoc-go rest k2 plen xs n (PalFrPush x rest k2 xs n fr)))
 
 ; Remove the last element of a nonempty list. The length certificate
 ; supplies the strict decrease for the later onion-peeling recursion.
@@ -26,20 +65,7 @@
     (many (List (Nat)) inner) (many (Nat) last)
     (erased (PalLength (Nat) inner n) ilen)
     (erased (PalConcat (Nat) inner (Cons (Nat) last (Nil (Nat))) xs) cat))
-  (let-match many xs (Cons _ x rest) (absurd (Nil _) len))
-  (let-match erased len (PalLCons _ _ _ _ plen))
-  (match many rest _
-    ((Nil _)
-      (let-match erased plen (PalLNil _))
-      (values (Nil _) x (PalLNil _)
-        (PalCatNil _ _)))
-    ((Cons _ _ _)
-      (let-match erased plen (PalLCons _ _ _ k2 _))
-      (let ((many inner) (many last) (erased ilen) (erased cat))
-        (notail $ pal-unsnoc rest k2 plen))
-      (values (Cons _ x inner) last
-        (PalLCons _ x _ _ ilen)
-        (PalCatCons _ x _ _ _ cat)))))
+  (tail $ pal-unsnoc-go xs n len xs n (PalFrTop xs n)))
 
 (def-adts
   ((PalDecision : ((List (Nat)) xs) -> Type) enum
@@ -48,23 +74,46 @@
     (many PalNo : (erased (List (Nat)) xs)
       (erased (NotPalindrome xs) p) -> (PalDecision xs))))
 
-(def-fns _ $ (many pal-decide : (subterm erased (Nat) n)
-    (many (List (Nat)) xs) (erased (PalLength (Nat) xs n) len) ->
+(def-adts
+  ((PalNest : ((List (Nat)) inner) ((List (Nat)) xs) -> Type) enum
+    (many PalNestTop : (erased (List (Nat)) xs) -> (PalNest xs xs))
+    (many PalNestIn : (erased (Nat) x) (erased (List (Nat)) inner withx xs)
+      (erased (PalConcat (Nat) inner (Cons (Nat) x (Nil (Nat))) withx) cat)
+      (many (PalNest (Cons (Nat) x withx) xs) up) -> (PalNest inner xs))))
+
+(def-fns _ $ (many pal-decide-up : (erased (List (Nat)) inner xs)
+    (subterm many (PalNest inner xs) nest) (many (PalDecision inner) d) ->
     (many (PalDecision xs) decision))
-  (let-match many xs (Cons _ x rest) ((Nil _) (PalYes xs (PalNil _))))
+  (let-match many nest (PalNestIn x _ _ _ cat up) ((PalNestTop _) d))
+  (tail $ pal-decide-up _ _ up (match many d _
+    ((PalYes _ p) (PalYes _ (PalWrap _ x _ _ p cat)))
+    ((PalNo _ p) (PalNo _ (NotPalInner x _ _ cat p))))))
+
+(def-fns _ $ (many pal-decide-go : (subterm erased (Nat) n)
+    (many (List (Nat)) cur) (erased (PalLength (Nat) cur n) len)
+    (erased (List (Nat)) xs) (many (PalNest cur xs) nest) ->
+    (many (PalDecision xs) decision))
+  (let-match many cur (Cons _ x rest)
+    ((Nil _) (tail $ pal-decide-up _ _ nest (PalYes cur (PalNil _)))))
   (let-match erased len (PalLCons _ _ _ _ plen))
-  (let-match many rest (Cons _ _ _) ((Nil _) (PalYes xs (PalOne _ x))))
+  (let-match many rest (Cons _ _ _)
+    ((Nil _) (tail $ pal-decide-up _ _ nest (PalYes cur (PalOne _ x)))))
   (let-match erased plen (PalLCons _ _ _ k2 _))
   (let ((many inner) (many last) (erased ilen) (erased cat))
     (pal-unsnoc rest k2 plen))
   (let-match many (nat-cmp x last) (CEq _ _ _)
     ((CLt _ _ _ _ lt)
-      (PalNo xs (NotPalEnds x last _ _ cat (ApartLt _ _ lt))))
+      (tail $ pal-decide-up _ _ nest
+        (PalNo cur (NotPalEnds x last _ _ cat (ApartLt _ _ lt)))))
     ((CGt _ _ _ _ gt)
-      (PalNo xs (NotPalEnds x last _ _ cat (ApartGt _ _ gt)))))
-  (match many (notail $ pal-decide k2 inner ilen) _
-    ((PalYes _ p) (PalYes xs (PalWrap _ x _ _ p cat)))
-    ((PalNo _ p) (PalNo xs (NotPalInner x _ _ cat p)))))
+      (tail $ pal-decide-up _ _ nest
+        (PalNo cur (NotPalEnds x last _ _ cat (ApartGt _ _ gt))))))
+  (tail $ pal-decide-go k2 inner ilen xs (PalNestIn x inner rest xs cat nest)))
+
+(def-fns _ $ (many pal-decide : (subterm erased (Nat) n)
+    (many (List (Nat)) xs) (erased (PalLength (Nat) xs n) len) ->
+    (many (PalDecision xs) decision))
+  (tail $ pal-decide-go n xs len xs (PalNestTop xs)))
 
 ; Either take a complete window with its length, or certify that the
 ; suffix is too short. No partial window is ever tested as a full one.
@@ -77,17 +126,28 @@
       (erased (Nat) len) (erased (PalLength (Nat) xs len) p)
       (erased (Lt len n) short) -> (PalTake n xs))))
 
+(def-fns _ $ (many pal-take-up : (erased (List (Nat)) cur) (erased (Nat) m)
+    (erased (List (Nat)) xs) (erased (Nat) n) (subterm many (PalFrames cur m xs n) fr)
+    (many (PalTake m cur) taken) -> (many (PalTake n xs) result))
+  (let-match many fr (PalFrPush x _ _ _ _ up) ((PalFrTop _ _) taken))
+  (tail $ pal-take-up _ _ _ _ up (match many taken _
+    ((PalTaken _ _ w tk len)
+      (PalTaken _ _ (Cons _ x w) (TakeSucc _ _ x _ _ tk) (PalLCons _ x _ _ len)))
+    ((PalShort _ _ _ p short)
+      (PalShort _ _ _ (PalLCons _ x _ _ p) (LtS _ _ short))))))
+
+(def-fns _ $ (many pal-take-go : (subterm many (Nat) m) (many (List (Nat)) cur)
+    (erased (List (Nat)) xs) (erased (Nat) n) (many (PalFrames cur m xs n) fr) ->
+    (many (PalTake n xs) result))
+  (let-match many m (Succ k)
+    ((Zero) (tail $ pal-take-up _ _ _ _ fr (PalTaken m cur (Nil _) (TakeZero _ cur) (PalLNil _)))))
+  (let-match many cur (Cons _ x rest)
+    ((Nil _) (tail $ pal-take-up _ _ _ _ fr (PalShort m cur (Zero) (PalLNil _) (LtZ k)))))
+  (tail $ pal-take-go k rest xs n (PalFrPush x rest k xs n fr)))
+
 (def-fns _ $ (many pal-take : (subterm many (Nat) n)
     (many (List (Nat)) xs) -> (many (PalTake n xs) result))
-  (let-match many n (Succ k) ((Zero) (PalTaken n xs (Nil _) (TakeZero _ xs) (PalLNil _))))
-  (let-match many xs (Cons _ x rest) ((Nil _) (PalShort n xs (Zero) (PalLNil _) (LtZ k))))
-  (match many (notail $ pal-take k rest) _
-    ((PalTaken _ _ w tk len)
-      (PalTaken n xs (Cons _ x w)
-        (TakeSucc _ _ x _ _ tk) (PalLCons _ x _ _ len)))
-    ((PalShort _ _ _ p short)
-      (PalShort n xs _ (PalLCons _ x _ _ p)
-        (LtS _ _ short)))))
+  (tail $ pal-take-go n xs xs n (PalFrTop xs n)))
 
 (def-adts
   ((PalWindowsDecision : ((List (List (Nat))) xss) -> Type) enum
@@ -96,27 +156,23 @@
     (many PalAbsent : (erased (List (List (Nat))) xss)
       (erased (All (List (Nat)) NotPalindrome xss) p) -> (PalWindowsDecision xss))))
 
-; Build the specification's Windows and All/Exists together. The runtime
-; result is just the decision tag; xss and both certificates are erased.
-(def-fns _ $ (many pal-windows : (many (Nat) k)
-    (subterm many (List (Nat)) xs) ->
+(def-adts
+  ((PalWinFrames : ((Nat) k) ((List (Nat)) cur) ((List (Nat)) xs) -> Type) enum
+    (many PalWinTop : (erased (Nat) k) (erased (List (Nat)) xs) -> (PalWinFrames k xs xs))
+    (many PalWinPush : (erased (Nat) k) (erased (Nat) x) (erased (List (Nat)) rest xs w)
+      (erased (Take (Nat) (Succ k) (Cons (Nat) x rest) w) tk) (many (PalDecision w) d)
+      (many (PalWinFrames k (Cons (Nat) x rest) xs) up) -> (PalWinFrames k rest xs))))
+
+(def-fns _ $ (many pal-windows-up : (erased (Nat) k) (erased (List (Nat)) cur xs)
+    (subterm many (PalWinFrames k cur xs) fr) (erased (List (List (Nat))) ws)
+    (erased (Windows (Nat) (Succ k) cur ws) wins) (many (PalWindowsDecision ws) result) ->
     (erased (List (List (Nat))) xss)
     (erased (Windows (Nat) (Succ k) xs xss) windows)
     (many (PalWindowsDecision xss) decision))
-  (let-match many xs (Cons _ x rest)
-    ((Nil _)
-      (values (Nil _)
-        (WinStop _ _ xs (Zero) (PalLNil _) (LtZ k))
-        (PalAbsent (Nil _) (AllNil _ NotPalindrome)))))
-  (let-match many (pal-take (Succ k) xs) (PalTaken _ _ w tk len)
-    ((PalShort _ _ len p short)
-      (values (Nil _) (WinStop _ _ xs len p short)
-        (PalAbsent (Nil _) (AllNil _ NotPalindrome)))))
-  (let ((erased ws) (erased wins) (many result)) (notail $ pal-windows k rest))
+  (let-match many fr (PalWinPush _ x rest _ w tk d up) ((PalWinTop _ _) (values ws wins result)))
   (let ((erased xss)) (Cons _ w ws))
-  (let ((erased windows)) (WinStep _ _ x rest w tk ws wins))
-  (values xss windows
-    (match many (pal-decide _ w len) (((PalWindowsDecision xss) d))
+  (tail $ pal-windows-up k (Cons _ x rest) xs up xss (WinStep _ _ x rest w tk ws wins)
+    (match many d (((PalWindowsDecision xss) r))
       ((PalYes _ p)
         (PalFound xss (ExHere _ NatPalindrome w ws (IsNatPalindrome w p))))
       ((PalNo _ p)
@@ -125,6 +181,28 @@
             (PalFound xss (ExThere _ NatPalindrome w ws found)))
           ((PalAbsent _ absent)
             (PalAbsent xss (AllCons _ NotPalindrome w ws p absent))))))))
+
+(def-fns _ $ (many pal-windows-go : (many (Nat) k) (subterm many (List (Nat)) cur)
+    (erased (List (Nat)) xs) (many (PalWinFrames k cur xs) fr) ->
+    (erased (List (List (Nat))) xss)
+    (erased (Windows (Nat) (Succ k) xs xss) windows)
+    (many (PalWindowsDecision xss) decision))
+  (let-match many (pal-take (Succ k) cur) (PalTaken _ _ w tk len)
+    ((PalShort _ _ len p short)
+      (tail $ pal-windows-up k cur xs fr (Nil _) (WinStop _ _ cur len p short)
+        (PalAbsent (Nil _) (AllNil _ NotPalindrome)))))
+  (let-match erased tk (TakeSucc _ _ _ _ _ _))
+  (let-match many cur (Cons _ x rest))
+  (tail $ pal-windows-go k rest xs (PalWinPush k x rest xs w tk (pal-decide _ w len) fr)))
+
+; Build the specification's Windows and All/Exists together. The runtime
+; result is just the decision tag; xss and both certificates are erased.
+(def-fns _ $ (many pal-windows : (many (Nat) k)
+    (subterm many (List (Nat)) xs) ->
+    (erased (List (List (Nat))) xss)
+    (erased (Windows (Nat) (Succ k) xs xss) windows)
+    (many (PalWindowsDecision xss) decision))
+  (tail $ pal-windows-go k xs xs (PalWinTop k xs)))
 
 ; Zero has one empty window at each suffix, including the empty suffix.
 (def-fns _ $ (erased pal-zero-windows : (subterm erased (List (Nat)) xs) ->
