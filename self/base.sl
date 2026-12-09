@@ -6,6 +6,14 @@
 (def-fns _ $ (many not : (many (Bool) b) -> (many (Bool) r))
   (match many b _ ((BTrue) (BFalse)) ((BFalse) (BTrue))))
 
+(def-fns _ $ (many list-rev-onto : (erased Type A) (subterm many (List A) xs) (many (List A) acc) -> (many (List A) r))
+  (match many xs _
+    ((Nil _) acc)
+    ((Cons _ x rest) (tail $ list-rev-onto _ rest $ Cons _ x acc))))
+
+(def-fns _ $ (many list-rev : (erased Type A) (many (List A) xs) -> (many (List A) r))
+  (list-rev-onto _ xs $ Nil _))
+
 ; ---- Nat
 
 (def-fns _ $ (many cmp-index : (erased Type T) (erased (TyCtor (T x) (T y) -> Type) R) (erased T a) (erased T b) (many (Cmp T R a b) c) -> (many (Nat) i))
@@ -97,28 +105,31 @@
 (def-fns _ $ (many str-until : (many (String) s) (many (Char) code) -> (many (String) before) (many (Maybe $ String) after))
   (str-until-onto (REmpty) s code))
 
-(def-fns _ $ (many str-split-fuel : (subterm many (Nat) fuel) (many (String) s) (many (Char) code) -> (many (List $ String) r))
+(def-fns _ $ (many str-split-fuel : (subterm many (Nat) fuel) (many (String) s) (many (Char) code) (many (List $ String) acc) -> (many (List $ String) r))
   (let ((many b) (many a)) (str-until s code))
-  (let-match many a (Some _ rest) ((None _) (Cons _ b $ Nil _)))
+  (let ((many acc2)) (Cons _ b acc))
+  (let-match many a (Some _ rest) ((None _) (list-rev _ acc2)))
   (match many fuel _
-    ((Zero) (Cons _ b $ Nil _))
-    ((Succ f) (Cons _ b $ notail $ str-split-fuel f rest code))))
+    ((Zero) (list-rev _ acc2))
+    ((Succ f) (tail $ str-split-fuel f rest code acc2))))
 
 (def-fns _ $ (many split-on : (many (String) s) (many (Char) code) -> (many (List $ String) r))
   (let ((many n) (erased _)) (str-length s))
-  (str-split-fuel n s code))
+  (str-split-fuel n s code $ Nil _))
 
 (def-fns _ $ (many nat-list-eq : (subterm many (List $ Nat) a) (many (List $ Nat) b) -> (many (Bool) r))
   (match many a _
     ((Nil _) (match many b _ ((Nil _) (BTrue)) ((Cons _ _ _) (BFalse))))
     ((Cons _ x rest) (match many b _ ((Nil _) (BFalse)) ((Cons _ y rest2) (and (nat-eqb x y) $ tail $ nat-list-eq rest rest2))))))
 
+(def-fns _ $ (many spell-nats-onto : (many (Rope) acc) (subterm many (List $ Nat) ns) -> (many (String) s))
+  (let-match many ns (Cons _ n rest) ((Nil _) (rope-str acc)))
+  (tail $ spell-nats-onto (RCat acc $ RCat (RStr " ") $ RStr $ nat-str n) rest))
+
 ; A shape as the FFI's error messages spell it, its arities separated by spaces.
 (def-fns _ $ (many spell-nats : (subterm many (List $ Nat) ns) -> (many (String) s))
   (let-match many ns (Cons _ n rest) ((Nil _) ""))
-  (match many rest _
-    ((Nil _) (nat-str n))
-    ((Cons _ _ _) (str-cat3 (nat-str n) " " $ notail $ spell-nats rest))))
+  (spell-nats-onto (RStr $ nat-str n) rest))
 
 (def-fns _ $ (many all-digits : (subterm many (String) s) -> (many (Bool) r))
   (match many s _
@@ -305,15 +316,36 @@
     ((MT1 _ _ _ _ _ _ one _ q) (subterm-trans (mapsto-subterm _ _ _ _ q) $ prove-subterm one m))
     ((MT2 _ _ _ _ _ _ _ two q) (subterm-trans (mapsto-subterm _ _ _ _ q) $ prove-subterm two m))))
 
-(def-fns _ $ (many idmap-set : (erased Type V) (subterm many (Nat) k) (many V v) (many (IdMap V) m) -> (many (IdMap V) r))
-  (let ((many (Maybe V) here) (many (IdMap V) one) (many (IdMap V) two))
-    (match many m _
-      ((MEmpty _) (values (None _) (MEmpty _) $ MEmpty _))
-      ((MNode _ h o t) (values h o t))))
+(def-adts
+  ((NodeView : (Type V) ((IdMap V) m) ((Maybe V) here) ((IdMap V) one) ((IdMap V) two) -> Type)
+    enum
+    (many NvEmpty : (erased Type V) -> (NodeView V (MEmpty V) (None V) (MEmpty V) (MEmpty V)))
+    (many NvNode : (erased Type V) (erased (Maybe V) here) (erased (IdMap V) one two) -> (NodeView V (MNode V here one two) here one two)))
+  ((SetAt : (Type V) ((Nat) k) (V v) ((IdMap V) m) ((IdMap V) m2) -> Type)
+    enum
+    (many SaHere : (erased Type V) (erased V v) (erased (IdMap V) m one two) (erased (Maybe V) here) (erased (NodeView V m here one two) nv)
+       -> (SetAt V (Zero) v m (MNode V (Some V v) one two)))
+    (many SaOne : (erased Type V) (erased (Nat) k d) (erased (Double k d) dd) (erased V v) (erased (IdMap V) m one two one2) (erased (Maybe V) here)
+       (erased (NodeView V m here one two) nv) (erased (SetAt V k v one one2) p) -> (SetAt V (Succ d) v m (MNode V here one2 two)))
+    (many SaTwo : (erased Type V) (erased (Nat) k d) (erased (Double k d) dd) (erased V v) (erased (IdMap V) m one two two2) (erased (Maybe V) here)
+       (erased (NodeView V m here one two) nv) (erased (SetAt V k v two two2) p) -> (SetAt V (Succ (Succ d)) v m (MNode V here one two2)))))
+
+(def-fns _ $ (many idmap-set-at : (erased Type V) (subterm many (Nat) k) (many V v) (many (IdMap V) m) -> (many (IdMap V) r) (erased (SetAt V k v m r) q))
+  (let ((many here) (many one) (many two) (erased nv)) $ match many m (((Maybe V) h) ((IdMap V) o) ((IdMap V) t) ((NodeView V m h o t) nv))
+    ((MEmpty _) (values (None _) (MEmpty _) (MEmpty _) (NvEmpty _)))
+    ((MNode _ h o t) (values h o t (NvNode _ h o t))))
   (match many (nat-halve k) _
-    ((HZ) (MNode _ (Some _ v) one two))
-    ((H1 k1 d dd) (MNode _ here (notail $ idmap-set _ (subterm (lt-subterm k1 k $ double-lt k1 d dd)) k1 v one) two))
-    ((H2 k1 d dd) (MNode _ here one $ notail $ idmap-set _ (subterm (lt-subterm k1 k $ lt-weaken k1 (Succ d) $ double-lt k1 d dd)) k1 v two))))
+    ((HZ) (values (MNode _ (Some _ v) one two) (SaHere _ v m one two here nv)))
+    ((H1 k1 d dd)
+      (let ((many r1) (erased p)) (notail $ idmap-set-at _ (subterm (lt-subterm k1 k $ double-lt k1 d dd)) k1 v one))
+      (values (MNode _ here r1 two) (SaOne _ k1 d dd v m one two r1 here nv p)))
+    ((H2 k1 d dd)
+      (let ((many r1) (erased p)) (notail $ idmap-set-at _ (subterm (lt-subterm k1 k $ lt-weaken k1 (Succ d) $ double-lt k1 d dd)) k1 v two))
+      (values (MNode _ here one r1) (SaTwo _ k1 d dd v m one two r1 here nv p)))))
+
+(def-fns _ $ (many idmap-set : (erased Type V) (subterm many (Nat) k) (many V v) (many (IdMap V) m) -> (many (IdMap V) r))
+  (let ((many r) (erased _)) (idmap-set-at _ k v m))
+  r)
 
 (def-fns _ $ (many idmap-mem : (erased Type V) (many (Nat) k) (many (IdMap V) m) -> (many (Bool) r))
   (match many (idmap-get _ k m) _ ((Miss _ _ _ _) (BFalse)) ((Hit _ _ _ _ _) (BTrue))))
@@ -326,11 +358,55 @@
   (let-match many n (Succ k) ((Zero) acc))
   (tail $ idmap-prefix _ m k $ match many (idmap-get _ k m) (((List V) _)) ((Hit _ _ _ v _) (Cons _ v acc)) ((Miss _ _ _ _) acc)))
 
-(def-fns _ $ (many idmap-pairs : (erased Type V) (subterm many (IdMap V) m) (many (Nat) a) (many (Nat) b) (many (List $ Pair (Nat) V) acc) -> (many (List $ Pair (Nat) V) r))
-  (let-match many m (MNode _ here one two) ((MEmpty _) acc))
+(def-fns _ $ (erased walk-enter : (erased (Nat) ka kb a b fuel) (erased (Add (Succ ka) (Succ kb) a) sk) (erased (Add a b fuel) s) ->
+    (erased (Nat) nb f) (erased (Add (Succ kb) b nb) t) (erased (Add ka nb f) u) (erased (Lt f fuel) lt))
+  (let-match erased sk (AddSucc _ _ a1 sk1))
+  (let-match erased s (AddSucc _ _ f1 s1))
+  (let ((erased nb) (erased t) (erased u)) (add-reassoc ka (Succ kb) b a1 f1 sk1 s1))
+  (values nb f1 t u (lt-succ f1)))
+
+(def-fns _ $ (erased walk-resume : (erased (Nat) b fuel a2 b2) (erased (Add (Zero) b fuel) s) (erased (Add (Succ a2) b2 b) s2) ->
+    (erased (Nat) f) (erased (Add a2 b2 f) t) (erased (Lt f fuel) lt))
+  (let-match erased s (AddZero _))
+  (let-match erased s2 (AddSucc _ _ f t))
+  (values f t (lt-succ f)))
+
+(def-adts $ (IdWeight : (Type V) ((IdMap V) m) ((Nat) n) -> Type)
+  enum
+  (many IwEmpty : (erased Type V) -> (IdWeight V (MEmpty V) (Zero)))
+  (many IwNode : (erased Type V) (erased (Maybe V) here) (erased (IdMap V) one two) (erased (Nat) a b n)
+     (erased (IdWeight V one a) p) (erased (IdWeight V two b) q) (erased (Add (Succ a) (Succ b) n) s) -> (IdWeight V (MNode V here one two) n)))
+
+(def-fns _ $ (erased idmap-weight : (erased Type V) (subterm erased (IdMap V) m) -> (erased (Nat) n) (erased (IdWeight V m n) p))
+  (let-match erased m (MNode _ here one two) ((MEmpty _) (values (Zero) (IwEmpty _))))
+  (let ((erased a) (erased p)) (idmap-weight _ one))
+  (let ((erased b) (erased q)) (idmap-weight _ two))
+  (let ((erased n) (erased s)) (add (Succ a) (Succ b)))
+  (values n (IwNode _ here one two a b n p q s)))
+
+(def-adts $ (PairFrames : (Type V) ((Nat) n) -> Type)
+  enum
+  (many PfTop : (erased Type V) -> (PairFrames V (Zero)))
+  (many PfPush : (erased Type V) (many (IdMap V) m) (many (Nat) a b) (erased (Nat) wa wb n) (erased (IdWeight V m wa) p)
+     (many (PairFrames V wb) up) (erased (Add (Succ wa) wb n) s) -> (PairFrames V n)))
+
+(def-fns _ $ (many idmap-pairs-go : (erased Type V) (subterm erased (Nat) fuel) (many (IdMap V) m) (many (Nat) a) (many (Nat) b) (erased (Nat) wa wb)
+    (erased (IdWeight V m wa) p) (many (PairFrames V wb) frames) (erased (Add wa wb fuel) s) (many (List $ Pair (Nat) V) acc) -> (many (List $ Pair (Nat) V) r))
+  (let-match many m (MNode _ here one two)
+    ((MEmpty _)
+      (let-match erased p (IwEmpty _))
+      (let-match many frames (PfPush _ m2 a2 b2 wa2 wb2 _ p2 up s2) ((PfTop _) acc))
+      (let ((erased f) (erased t) (erased lt)) (walk-resume wb fuel wa2 wb2 s s2))
+      (tail $ idmap-pairs-go _ (subterm (lt-subterm f fuel lt)) f m2 a2 b2 wa2 wb2 p2 up t acc)))
+  (let-match erased p (IwNode _ _ _ _ ka kb _ pk pr sk))
+  (let ((erased nb) (erased f) (erased t) (erased u) (erased lt)) (walk-enter ka kb wa wb fuel sk s))
   (let ((many a2)) $ nat-add a a)
   (let ((many (List $ Pair (Nat) V) acc2)) $ match many here _ ((None _) acc) ((Some _ v) (Cons _ (MkPair _ _ b v) acc)))
-  (tail $ idmap-pairs _ two a2 (nat-add a2 b) $ notail $ idmap-pairs _ one a2 (nat-add a b) acc2))
+  (tail $ idmap-pairs-go _ (subterm (lt-subterm f fuel lt)) f one a2 (nat-add a b) ka nb pk (PfPush _ two a2 (nat-add a2 b) kb wb nb pr frames t) u acc2))
+
+(def-fns _ $ (many idmap-pairs : (erased Type V) (subterm many (IdMap V) m) (many (Nat) a) (many (Nat) b) (many (List $ Pair (Nat) V) acc) -> (many (List $ Pair (Nat) V) r))
+  (let ((erased n) (erased p)) (idmap-weight _ m))
+  (idmap-pairs-go _ n m a b n (Zero) p (PfTop _) (add-zero-right n) acc))
 
 (def-fns _ $ (erased append-nil-right : (subterm erased (String) s) -> (erased (Append s (SNil) s) p))
   (match erased s _
@@ -486,12 +562,12 @@
       (coercible-ctor (Shared) NMiss V V rest name submap m q $ NAStep _ c lab name1 rest here kids submap k ap q))))
   (coerce r cp))
 
-(def-fns _ $ (many nm-put-kid : (erased Type V) (subterm many (List $ NMKid V) kids) (many (Char) c) (many (String) lab) (many (NameMap V) submap) -> (many (List $ NMKid V) r))
-  (let-match many kids (Cons _ k rest) ((Nil _) (Cons _ (MkKid _ c lab submap) $ Nil _)))
+(def-fns _ $ (many nm-put-kid : (erased Type V) (many (List $ NMKid V) acc) (subterm many (List $ NMKid V) kids) (many (Char) c) (many (String) lab) (many (NameMap V) submap) -> (many (List $ NMKid V) r))
+  (let-match many kids (Cons _ k rest) ((Nil _) (list-rev-onto _ acc $ Cons _ (MkKid _ c lab submap) $ Nil _)))
   (let-match many k (MkKid _ c1 _ _))
   (match many (char-cmp c c1) _
-    ((CEq _ _ _) (Cons _ (MkKid _ c lab submap) rest))
-    (else (Cons _ k $ notail $ nm-put-kid _ rest c lab submap))))
+    ((CEq _ _ _) (list-rev-onto _ acc $ Cons _ (MkKid _ c lab submap) rest))
+    (else (tail $ nm-put-kid _ (Cons _ k acc) rest c lab submap))))
 
 (def-fns _ $ (many common-prefix : (erased (String) s) (subterm many (String) a) (many (String) b) (many (Nat) k)
     (erased (String) p) (erased (Append p a s) ap) (erased (StrLength p k) lp) ->
@@ -502,20 +578,29 @@
   (let ((erased p2) (erased ap2) (erased lp2)) (append-snoc p a1 s c k ap lp))
   (tail $ common-prefix s a1 b1 (Succ k) p2 ap2 lp2))
 
-(def-fns _ $ (many nm-set : (erased Type V) (many (String) name) (many V v) (subterm many (NameMap V) m) -> (many (NameMap V) r))
+(def-fns _ $ (many nm-unwind : (erased Type V) (subterm many (List $ NMKid V) frames) (many (NameMap V) m) -> (many (NameMap V) r))
+  (let-match many frames (Cons _ f rest) ((Nil _) m))
+  (let-match many f (MkKid _ c lab parent))
+  (let-match many parent (NMNode _ here kids))
+  (tail $ nm-unwind _ rest $ NMNode _ here $ nm-put-kid _ (Nil _) kids c lab m))
+
+(def-fns _ $ (many nm-set-go : (erased Type V) (many (String) name) (many V v) (subterm many (NameMap V) m) (many (List $ NMKid V) frames) -> (many (NameMap V) r))
   (let-match many m (NMNode _ here kids))
-  (let-match many name (SCons c name1) ((SNil) (NMNode _ (Some _ v) kids)))
+  (let-match many name (SCons c name1) ((SNil) (nm-unwind _ frames $ NMNode _ (Some _ v) kids)))
   (let ((many leaf)) (NMNode _ (Some _ v) $ Nil _))
-  (let-match many (nm-kid _ kids c) (KHit _ _ _ lab submap _ st) ((KMiss _ _ _ _) (NMNode _ here $ nm-put-kid _ kids c name1 leaf)))
+  (let-match many (nm-kid _ kids c) (KHit _ _ _ lab submap _ st) ((KMiss _ _ _ _) (nm-unwind _ frames $ NMNode _ here $ nm-put-kid _ (Nil _) kids c name1 leaf)))
   (let ((many k) (many lt) (many nt) (erased q) (erased aq) (erased lq)) (common-prefix lab lab name1 (Zero) (SNil) (AppNil lab) (SLenNil)))
   (let-match many lt (SCons d lt1)
-    ((SNil) (NMNode _ here $ nm-put-kid _ kids c lab $ notail $ nm-set _ nt v (subterm (subterm-trans st (prove-subterm kids m))) submap)))
+    ((SNil) (tail $ nm-set-go _ nt v (subterm (subterm-trans st (prove-subterm kids m))) submap $ Cons _ (MkKid _ c lab m) frames)))
   (let ((erased len) (erased ll)) (str-length lab))
   (let ((many lp) (many _) (erased _) (erased _)) (str-split lab k len ll (prefix-lt q lt lab k len aq lq ll)))
   (let ((many mid)) $ match many nt (((NameMap V) _))
     ((SNil) (NMNode _ (Some _ v) $ Cons _ (MkKid _ d lt1 submap) $ Nil _))
     ((SCons e nt1) (NMNode _ (None _) $ Cons _ (MkKid _ d lt1 submap) $ Cons _ (MkKid _ e nt1 leaf) $ Nil _)))
-  (NMNode _ here $ nm-put-kid _ kids c lp mid))
+  (nm-unwind _ frames $ NMNode _ here $ nm-put-kid _ (Nil _) kids c lp mid))
+
+(def-fns _ $ (many nm-set : (erased Type V) (many (String) name) (many V v) (subterm many (NameMap V) m) -> (many (NameMap V) r))
+  (nm-set-go _ name v m $ Nil _))
 
 ; ---- Lists
 
@@ -534,15 +619,23 @@
     (many NthHit : (erased Type A) (erased (List A) xs) (erased (Nat) i) (many A x) (erased (Nth A xs i x) p) -> (NthLookup A xs i))
     (many NthMiss : (erased Type A) (erased (List A) xs) (erased (Nat) i) (erased (OutOfRange A xs i) p) -> (NthLookup A xs i))))
 
+(def-fns _ $ (many length-from : (erased Type A) (subterm many (List A) xs) (many (Nat) j) -> (many (Nat) n) (erased (Nat) l) (erased (Length A xs l) p) (erased (Add j l n) s))
+  (let-match many xs (Cons _ x rest) ((Nil _) (values j (Zero) (LengthNil _) (add-zero-right j))))
+  (let ((many n) (erased l1) (erased p1) (erased s1)) (tail $ length-from _ rest (Succ j)))
+  (values n (Succ l1) (LengthCons _ x rest l1 p1) (add-unshift j l1 n s1)))
+
 (def-fns _ $ (many length : (erased Type A) (subterm many (List A) xs) -> (many (Nat) n) (erased (Length A xs n) p))
-  (let-match many xs (Cons _ x rest) ((Nil _) (values (Zero) (LengthNil _))))
-  (let ((many n) (erased p)) (notail $ length _ rest))
-  (values (Succ n) (LengthCons _ x rest n p)))
+  (let ((many n) (erased _) (erased p) (erased s)) (length-from _ xs (Zero)))
+  (let-match erased s (AddZero _))
+  (values n p))
+
+(def-fns _ $ (many replicate-onto : (erased Type A) (subterm many (Nat) n) (many A x) (many (List A) acc) -> (many (List A) r))
+  (match many n _
+    ((Zero) acc)
+    ((Succ k) (tail $ replicate-onto _ k x $ Cons _ x acc))))
 
 (def-fns _ $ (many list-replicate : (erased Type A) (subterm many (Nat) n) (many A x) -> (many (List A) r))
-  (match many n _
-    ((Zero) (Nil _))
-    ((Succ k) (Cons _ x $ notail $ list-replicate _ k x))))
+  (replicate-onto _ n x $ Nil _))
 
 (def-fns _ $ (many list-drop : (erased Type A) (subterm many (Nat) n) (many (List A) xs) -> (many (List A) r))
   (let-match many n (Succ k)
@@ -592,24 +685,31 @@
     ((LdNo _ _ _ _) (values (LdNo _ _ _ _) (coercible-ctor (Shared) LdNo A A B B xrest xs yrest ys))))
   (coerce r cp))
 
-(def-fns _ $ (many list-fit : (erased Type A) (erased Type B) (subterm many (List A) xs) (many (List B) ys) (many B filler) -> (many (List B) r) (erased (Lockstep A B xs r) p))
-  (let-match many xs (Cons _ x rest) ((Nil _) (values (Nil _) (LsNil _ _))))
+(def-fns _ $ (many fit-unload : (erased Type A) (erased Type B) (subterm many (List B) st) (many (List B) acc) (erased (List A) xp ra xs)
+    (erased (LRevOnto A xp ra xs) h) (erased (Lockstep A B xp st) lk) (erased (Lockstep A B ra acc) la) -> (many (List B) r) (erased (Lockstep A B xs r) p))
+  (let-match many st (Cons _ y st1) ((Nil _) (let-match erased lk (LsNil _ _)) (let-match erased h (LRevNil _ _)) (values acc la)))
+  (let-match erased lk (LsCons _ _ x _ xp1 _ lk1))
+  (let-match erased h (LRevCons _ _ _ _ _ h1))
+  (tail $ fit-unload _ _ st1 (Cons _ y acc) xp1 (Cons _ x ra) xs h1 lk1 (LsCons _ _ x y ra acc la)))
+
+(def-fns _ $ (many list-fit-go : (erased Type A) (erased Type B) (subterm many (List A) xs) (many (List B) ys) (many B filler) (many (List B) st)
+    (erased (List A) xp xs0) (erased (LRevOnto A xp xs xs0) h) (erased (Lockstep A B xp st) lk) -> (many (List B) r) (erased (Lockstep A B xs0 r) p))
+  (let-match many xs (Cons _ x rest) ((Nil _) (fit-unload _ _ st (Nil _) xp (Nil _) xs0 h lk (LsNil _ _))))
   (let ((many y) (many yrest)) $ match many ys ((B _) ((List B) ys0)) ((Nil _) (values filler $ Nil _)) ((Cons _ y yrest) (values y yrest)))
-  (let ((many r) (erased p)) $ notail $ list-fit _ _ rest yrest filler)
-  (values (Cons _ y r) (LsCons _ _ x y rest r p)))
+  (tail $ list-fit-go _ _ rest yrest filler (Cons _ y st) (Cons _ x xp) xs0 (LRevCons _ x xp rest xs0 h) (LsCons _ _ x y xp st lk)))
 
-(def-fns _ $ (many list-rev-onto : (erased Type A) (subterm many (List A) xs) (many (List A) acc) -> (many (List A) r))
-  (match many xs _
-    ((Nil _) acc)
-    ((Cons _ x rest) (tail $ list-rev-onto _ rest $ Cons _ x acc))))
+(def-fns _ $ (many list-fit : (erased Type A) (erased Type B) (subterm many (List A) xs) (many (List B) ys) (many B filler) -> (many (List B) r) (erased (Lockstep A B xs r) p))
+  (list-fit-go _ _ xs ys filler (Nil _) (Nil _) xs (LRevNil _ xs) (LsNil _ _)))
 
-(def-fns _ $ (many list-rev : (erased Type A) (many (List A) xs) -> (many (List A) r))
-  (list-rev-onto _ xs $ Nil _))
+(def-fns _ $ (many append-unload : (erased Type A) (subterm many (List A) st) (many (List A) acc) (erased (List A) ra xs ys)
+    (erased (LRevOnto A st ra xs) h) (erased (Concat A ra ys acc) c) -> (many (List A) zs) (erased (Concat A xs ys zs) p))
+  (let-match many st (Cons _ x st1) ((Nil _) (let-match erased h (LRevNil _ _)) (values acc c)))
+  (let-match erased h (LRevCons _ _ _ _ _ h1))
+  (tail $ append-unload _ st1 (Cons _ x acc) (Cons _ x ra) xs ys h1 (CatCons _ x ra ys acc c)))
 
 (def-fns _ $ (many list-append : (erased Type A) (subterm many (List A) xs) (many (List A) ys) -> (many (List A) zs) (erased (Concat A xs ys zs) p))
-  (let-match many xs (Cons _ x rest) ((Nil _) (values ys (CatNil _ ys))))
-  (let ((many zs) (erased p)) (notail $ list-append _ rest ys))
-  (values (Cons _ x zs) (CatCons _ x rest ys zs p)))
+  (let ((many st) (erased h)) (list-reverse _ xs))
+  (append-unload _ st ys (Nil _) xs ys h (CatNil _ ys)))
 
 (def-fns _ $ (many list-nth : (erased Type A) (subterm many (List A) xs) (many (Nat) i) -> (many (NthLookup A xs i) r))
   (let-match many xs (Cons _ x rest) ((Nil _) (NthMiss _ _ _ $ OONil _ i)))
@@ -653,10 +753,13 @@
   (let-match many xs (Cons _ y rest) ((Nil _) (BFalse)))
   (match many (nat-eqb x y) _ ((BTrue) (BTrue)) ((BFalse) (tail $ list-mem-bin rest x))))
 
+(def-fns _ $ (many join-strs-onto : (many (Rope) acc) (subterm many (List $ String) xs) (many (String) sep) -> (many (String) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) (rope-str acc)))
+  (tail $ join-strs-onto (RCat acc $ RCat (RStr sep) $ RStr x) rest sep))
+
 (def-fns _ $ (many join-strs : (subterm many (List $ String) xs) (many (String) sep) -> (many (String) r))
-  (let-match many xs (Cons _ x rest)
-    ((Nil _) ""))
-  (match many rest _ ((Nil _) x) ((Cons _ _ _) (str-cat3 x sep $ notail $ join-strs rest sep))))
+  (let-match many xs (Cons _ x rest) ((Nil _) ""))
+  (join-strs-onto (RStr x) rest sep))
 
 (def-fns _ $ (many nat-min : (many (Nat) a) (many (Nat) b) -> (many (Nat) c))
   (match many (nat-lt a b) _ ((BTrue) a) ((BFalse) b)))
@@ -718,12 +821,14 @@
 (def-fns _ $ (many rwrap : (many (String) open) (many (Rope) body) (many (String) close) -> (many (Rope) r))
   (rcat3 (RStr open) body $ RStr close))
 
+(def-fns _ $ (many rjoin-onto : (many (Rope) acc) (subterm many (List $ Rope) rs) (many (Rope) sep) -> (many (Rope) r))
+  (let-match many rs (Cons _ r rest) ((Nil _) acc))
+  (tail $ rjoin-onto (RCat acc $ RCat sep r) rest sep))
+
 ; Ropes joined by a separator.
 (def-fns _ $ (many rjoin : (subterm many (List $ Rope) rs) (many (String) sep) -> (many (Rope) r))
   (let-match many rs (Cons _ r rest) ((Nil _) (REmpty)))
-  (match many rest _
-    ((Nil _) r)
-    ((Cons _ _ _) (RCat r $ RCat (RStr sep) $ notail $ rjoin rest sep))))
+  (rjoin-onto r rest $ RStr sep))
 
 (let ((erased sixteen-u62)) (u8-u62 _ (prove-literal-lt 16 u8-modulus)))
 (let ((many hex-digits)) "0123456789abcdef")
@@ -799,25 +904,6 @@
     ((NGen m _) (match many b _ ((NGen n _) (nat-eqb m n)) (else (BFalse))))
     ((NHandle m ra _ _) (match many b _ ((NHandle n rb _ _) (and (nat-eqb m n) $ reading-eq ra rb)) (else (BFalse))))))
 
-(def-fns _ $ (many rlist : (subterm many (List $ Rope) rs) -> (many (Rope) r))
-  (match many rs _
-    ((Nil _) (REmpty))
-    ((Cons _ r rest) (RCat r $ notail $ rlist rest))))
-
-; Every name a NameMap holds, with its value.
-(def-fns _
-  ((many nm-entries : (erased Type V) (subterm many (NameMap V) m) (many (Rope) path) (many (List $ Pair (String) V) acc) -> (many (List $ Pair (String) V) r))
-    (let-match many m (NMNode _ here kids))
-    (let ((many acc2)) $ match many here (((List $ Pair (String) V) _)) ((None _) acc) ((Some _ v) (Cons _ (MkPair _ _ (rope-str path) v) acc)))
-    (tail $ nm-kids-entries _ kids path acc2))
-  ((many nm-kids-entries : (erased Type V) (subterm many (List $ NMKid V) kids) (many (Rope) path) (many (List $ Pair (String) V) acc) -> (many (List $ Pair (String) V) r))
-    (let-match many kids (Cons _ k rest) ((Nil _) acc))
-    (let-match many k (MkKid _ c lab submap))
-    (let ((many path2)) (rcat3 path (RChar c) (RStr lab)))
-    (match many rest _
-      ((Nil _) (tail $ nm-entries _ submap path2 acc))
-      ((Cons _ _ _) (tail $ nm-kids-entries _ rest path $ notail $ nm-entries _ submap path2 acc)))))
-
 (def-adts $ (NameIndex : (Type V) -> Type)
   enum
   (many MkNameIndex : (erased Type V) (many (NameMap V) src) (many (List $ Pair (Name) V) gen) -> (NameIndex V)))
@@ -833,12 +919,12 @@
 (def-fns _ $ (many gen-id : (many (Name) n) -> (many (Nat) k))
   (match many n _ ((NGen k _) k) (else 0)))
 
-(def-fns _ $ (many gen-set : (erased Type V) (many (Name) n) (many V v) (subterm many (List $ Pair (Name) V) gs) -> (many (List $ Pair (Name) V) r))
-  (let-match many gs (Cons _ g rest) ((Nil _) (Cons _ (MkPair _ _ n v) $ Nil _)))
+(def-fns _ $ (many gen-set : (erased Type V) (many (Name) n) (many V v) (many (List $ Pair (Name) V) acc) (subterm many (List $ Pair (Name) V) gs) -> (many (List $ Pair (Name) V) r))
+  (let-match many gs (Cons _ g rest) ((Nil _) (list-rev-onto _ acc $ Cons _ (MkPair _ _ n v) $ Nil _)))
   (let-match many g (MkPair _ _ k _))
   (match many (nat-lt (gen-id k) $ gen-id n) _
-    ((BTrue) (Cons _ g $ notail $ gen-set _ n v rest))
-    ((BFalse) (Cons _ (MkPair _ _ n v) $ match many (name-eq k n) (((List $ Pair (Name) V) _)) ((BTrue) rest) ((BFalse) gs)))))
+    ((BTrue) (tail $ gen-set _ n v (Cons _ g acc) rest))
+    ((BFalse) (list-rev-onto _ acc $ Cons _ (MkPair _ _ n v) $ match many (name-eq k n) (((List $ Pair (Name) V) _)) ((BTrue) rest) ((BFalse) gs)))))
 
 (def-fns _ $ (many name-index-get : (erased Type V) (many (Name) n) (many (NameIndex V) m) -> (many (Maybe V) r))
   (let-match many m (MkNameIndex _ src gen))
@@ -849,16 +935,54 @@
   (let-match many m (MkNameIndex _ src gen))
   (match many n _
     ((NSrc s) (MkNameIndex _ (nm-set _ s v src) gen))
-    (else (MkNameIndex _ src $ gen-set _ n v gen))))
+    (else (MkNameIndex _ src $ gen-set _ n v (Nil _) gen))))
 
-(def-fns _ $ (many src-pairs : (erased Type V) (subterm many (List $ Pair (String) V) ps) (many (List $ Pair (Name) V) acc) -> (many (List $ Pair (Name) V) r))
-  (let-match many ps (Cons _ p rest) ((Nil _) acc))
-  (let-match many p (MkPair _ _ s v))
-  (Cons _ (MkPair _ _ (NSrc s) v) $ notail $ src-pairs _ rest acc))
+(def-adts $ (KidsWeight : (Type V) ((List $ NMKid V) kids) ((Nat) n) -> Type)
+  enum
+  (many KwNil : (erased Type V) -> (KidsWeight V (Nil $ NMKid V) (Zero)))
+  (many KwCons : (erased Type V) (erased (Char) c) (erased (String) lab) (erased (Maybe V) here) (erased (List $ NMKid V) kids rest) (erased (Nat) a b n)
+     (erased (KidsWeight V kids a) p) (erased (KidsWeight V rest b) q) (erased (Add (Succ a) (Succ b) n) s)
+     -> (KidsWeight V (Cons (NMKid V) (MkKid V c lab $ NMNode V here kids) rest) n)))
+
+(def-fns _ $ (erased kids-weight : (erased Type V) (subterm erased (List $ NMKid V) kids) -> (erased (Nat) n) (erased (KidsWeight V kids n) p))
+  (let-match erased kids (Cons _ k rest) ((Nil _) (values (Zero) (KwNil _))))
+  (let-match erased k (MkKid _ c lab submap))
+  (let-match erased submap (NMNode _ here kids2))
+  (let ((erased a) (erased p)) (kids-weight _ kids2))
+  (let ((erased b) (erased q)) (kids-weight _ rest))
+  (let ((erased n) (erased s)) (add (Succ a) (Succ b)))
+  (values n (KwCons _ c lab here kids2 rest a b n p q s)))
+
+(def-adts $ (EntryFrames : (Type V) ((Nat) n) -> Type)
+  enum
+  (many EfTop : (erased Type V) -> (EntryFrames V (Zero)))
+  (many EfPush : (erased Type V) (many (List $ NMKid V) kids) (many (Rope) path) (erased (Nat) a b n) (erased (KidsWeight V kids a) p)
+     (many (EntryFrames V b) up) (erased (Add (Succ a) b n) s) -> (EntryFrames V n)))
+
+(def-fns _ $ (many here-entry : (erased Type V) (many (Maybe V) here) (many (Rope) path) (many (List $ Pair (Name) V) acc) -> (many (List $ Pair (Name) V) r))
+  (match many here _ ((None _) acc) ((Some _ v) (Cons _ (MkPair _ _ (NSrc $ rope-str path) v) acc))))
+
+; Every name a NameMap holds, with its value.
+(def-fns _ $ (many nm-entries-go : (erased Type V) (subterm erased (Nat) fuel) (many (List $ NMKid V) kids) (many (Rope) path) (erased (Nat) a b)
+    (erased (KidsWeight V kids a) p) (many (EntryFrames V b) frames) (erased (Add a b fuel) s) (many (List $ Pair (Name) V) acc) -> (many (List $ Pair (Name) V) r))
+  (let-match many kids (Cons _ k rest)
+    ((Nil _)
+      (let-match erased p (KwNil _))
+      (let-match many frames (EfPush _ kids2 path2 a2 b2 _ p2 up s2) ((EfTop _) acc))
+      (let ((erased f) (erased t) (erased lt)) (walk-resume b fuel a2 b2 s s2))
+      (tail $ nm-entries-go _ (subterm (lt-subterm f fuel lt)) f kids2 path2 a2 b2 p2 up t acc)))
+  (let-match many k (MkKid _ c lab submap))
+  (let-match many submap (NMNode _ here kids2))
+  (let-match erased p (KwCons _ _ _ _ _ _ ka kb _ pk pr sk))
+  (let ((erased nb) (erased f) (erased t) (erased u) (erased lt)) (walk-enter ka kb a b fuel sk s))
+  (let ((many path2)) (rcat3 path (RChar c) (RStr lab)))
+  (tail $ nm-entries-go _ (subterm (lt-subterm f fuel lt)) f kids2 path2 ka nb pk (EfPush _ rest path kb b nb pr frames t) u $ here-entry _ here path2 acc))
 
 (def-fns _ $ (many name-index-entries : (erased Type V) (many (NameIndex V) m) -> (many (List $ Pair (Name) V) r))
   (let-match many m (MkNameIndex _ src gen))
-  (src-pairs _ (nm-entries _ src (REmpty) $ Nil _) $ list-rev _ gen))
+  (let-match many src (NMNode _ here kids))
+  (let ((erased n) (erased p)) (kids-weight _ kids))
+  (nm-entries-go _ n kids (REmpty) n (Zero) p (EfTop _) (add-zero-right n) $ here-entry _ here (REmpty) $ list-rev _ gen))
 
 ; ---- lemmas over the prelude's Lt and Double, shared with heap.sl and core.sl's fact table
 
@@ -996,74 +1120,42 @@
       (let ((erased l) (erased r) (erased s) (erased ba)) (split-bound y))
       (values y (Refl (Nat) (Succ y)) l r s ba))))
 
+(def-fns _ $ (erased view-bounded : (erased Type V) (erased (IdMap V) m) (erased (Maybe V) here) (erased (IdMap V) one two) (erased (Nat) size max k)
+    (erased (NodeView V m here one two) nv) (erased (Bounded V m size max) bd) (erased (Lt k max) lk) -> (erased (Bounded V (MNode V here one two) size max) b2))
+  (let-match erased nv (NvEmpty _) ((NvNode _ _ _ _) bd))
+  (let-match erased bd (BdEmpty _ _))
+  (let ((erased m1) (erased eqm) (erased l) (erased r) (erased sum) (erased bal)) (bound-split max k lk))
+  (let-match erased eqm (Refl _ _))
+  (BdNone _ _ _ l r m1 sum bal (Zero) (BdEmpty _ l) (Zero) (BdEmpty _ r) (Zero) (AddZero (Zero))))
+
 ; inserting a key the trie lacks, below its bound: the size goes up by exactly one
-(def-fns _ $ (many idmap-set-bd : (erased Type V) (subterm many (Nat) k) (many V v) (many (IdMap V) m)
-    (erased (Nat) size) (erased (Nat) max) (erased (Bounded V m size max) bd)
-    (erased (Absent V k m) ab) (erased (Lt k max) lk) ->
-    (many (IdMap V) m2) (erased (Bounded V m2 (Succ size) max) bd2))
-  (match many m _
-    ((MEmpty _)
-      (let ((erased m1) (erased eqm) (erased l) (erased r) (erased sum) (erased bal)) (bound-split max k lk))
-      (let-match erased eqm (Refl _ _))
-      (let-match erased bd (BdEmpty _ _))
-      (match many (nat-halve k) (((IdMap V) r2) ((Bounded V r2 (Succ (Zero)) (Succ m1)) b2))
-        ((HZ)
-          (values (MNode _ (Some _ v) (MEmpty _) (MEmpty _))
-            (BdSome _ v _ _ l r m1 sum bal (Zero) (BdEmpty _ l) (Zero) (BdEmpty _ r) (Zero) (AddZero (Zero)))))
-        ((H1 k1 d dd)
-          (let ((many o2) (erased bo2))
-            (notail $ idmap-set-bd _ (subterm (lt-subterm k1 k $ double-lt k1 d dd)) k1 v (MEmpty _) (Zero) l
-              (BdEmpty _ l) (ABEmpty _ k1) (half-lt-one k1 d l r m1 dd sum bal (lt-succ-inv d m1 lk))))
-          (values (MNode _ (None _) o2 (MEmpty _))
-            (BdNone _ _ _ l r m1 sum bal (Succ (Zero)) bo2 (Zero) (BdEmpty _ r) (Succ (Zero))
-              (AddSucc (Zero) (Zero) (Zero) (AddZero (Zero))))))
-        ((H2 k1 d dd)
-          (let ((many t2b) (erased bt2))
-            (notail $ idmap-set-bd _ (subterm (lt-subterm k1 k $ lt-weaken k1 (Succ d) $ double-lt k1 d dd)) k1 v (MEmpty _) (Zero) r
-              (BdEmpty _ r) (ABEmpty _ k1) (half-lt-two k1 d l r m1 dd sum bal (lt-succ-inv (Succ d) m1 lk))))
-          (values (MNode _ (None _) (MEmpty _) t2b)
-            (BdNone _ _ _ l r m1 sum bal (Zero) (BdEmpty _ l) (Succ (Zero)) bt2 (Succ (Zero))
-              (AddZero (Succ (Zero))))))))
-    ((MNode _ here one two)
-      (match many here (((IdMap V) rr) ((Bounded V rr (Succ size) max) b2))
-        ((None _)
-          (let-match erased bd (BdNone _ _ _ l r m1 sum bal so bo st bt sot ssum))
-          (match many (nat-halve k) (((IdMap V) rr) ((Bounded V rr (Succ sot) (Succ m1)) b2))
-            ((HZ)
-              (values (MNode _ (Some _ v) one two)
-                (BdSome _ v _ _ l r m1 sum bal so bo st bt sot ssum)))
-            ((H1 k1 d dd)
-              (let ((many onew) (erased bonew))
-                (notail $ idmap-set-bd _ (subterm (lt-subterm k1 k $ double-lt k1 d dd)) k1 v one so l bo
-                  (absent-one _ k1 d dd here one two ab)
-                  (half-lt-one k1 d l r m1 dd sum bal (lt-succ-inv d m1 lk))))
-              (values (MNode _ (None _) onew two)
-                (BdNone _ _ _ l r m1 sum bal (Succ so) bonew st bt (Succ sot) (AddSucc so st sot ssum))))
-            ((H2 k1 d dd)
-              (let ((many tnew) (erased btnew))
-                (notail $ idmap-set-bd _ (subterm (lt-subterm k1 k $ lt-weaken k1 (Succ d) $ double-lt k1 d dd)) k1 v two st r bt
-                  (absent-two _ k1 d dd here one two ab)
-                  (half-lt-two k1 d l r m1 dd sum bal (lt-succ-inv (Succ d) m1 lk))))
-              (values (MNode _ (None _) one tnew)
-                (BdNone _ _ _ l r m1 sum bal so bo (Succ st) btnew (Succ sot) (add-succ-right so st sot ssum))))))
-        ((Some _ v0)
-          (let-match erased bd (BdSome _ _ _ _ l r m1 sum bal so bo st bt sot ssum))
-          (match many (nat-halve k) (((IdMap V) rr) ((Bounded V rr (Succ (Succ sot)) (Succ m1)) b2))
-            (absurd (HZ) (absent-not-some _ v0 one two ab))
-            ((H1 k1 d dd)
-              (let ((many onew) (erased bonew))
-                (notail $ idmap-set-bd _ (subterm (lt-subterm k1 k $ double-lt k1 d dd)) k1 v one so l bo
-                  (absent-one _ k1 d dd here one two ab)
-                  (half-lt-one k1 d l r m1 dd sum bal (lt-succ-inv d m1 lk))))
-              (values (MNode _ (Some _ v0) onew two)
-                (BdSome _ v0 _ _ l r m1 sum bal (Succ so) bonew st bt (Succ sot) (AddSucc so st sot ssum))))
-            ((H2 k1 d dd)
-              (let ((many tnew) (erased btnew))
-                (notail $ idmap-set-bd _ (subterm (lt-subterm k1 k $ lt-weaken k1 (Succ d) $ double-lt k1 d dd)) k1 v two st r bt
-                  (absent-two _ k1 d dd here one two ab)
-                  (half-lt-two k1 d l r m1 dd sum bal (lt-succ-inv (Succ d) m1 lk))))
-              (values (MNode _ (Some _ v0) one tnew)
-                (BdSome _ v0 _ _ l r m1 sum bal so bo (Succ st) btnew (Succ sot) (add-succ-right so st sot ssum))))))))))
+(def-fns _ $ (erased set-bounded : (erased Type V) (erased (Nat) k) (erased V v) (erased (IdMap V) m m2) (subterm erased (SetAt V k v m m2) sa)
+    (erased (Nat) size max) (erased (Bounded V m size max) bd) (erased (Absent V k m) ab) (erased (Lt k max) lk) ->
+    (erased (Bounded V m2 (Succ size) max) bd2))
+  (match erased sa _
+    ((SaHere _ _ _ one two here nv)
+      (let ((erased abn)) $ match erased nv (((Absent V k (MNode V here one two)) _)) ((NvEmpty _) (ABHere _ one two)) ((NvNode _ _ _ _) ab))
+      (match erased (view-bounded _ m here one two size max k nv bd lk) _
+        ((BdNone _ _ _ l r m1 sum bal so bo st bt sot ssum) (BdSome _ v _ _ l r m1 sum bal so bo st bt sot ssum))
+        (absurd (BdSome _ v0 _ _ _ _ _ _ _ _ _ _ _ _ _) (absent-not-some _ v0 one two abn))))
+    ((SaOne _ k1 d dd _ _ one two one2 here nv p)
+      (let ((erased abo)) $ match erased nv (((Absent V k1 one) _)) ((NvEmpty _) (ABEmpty _ k1)) ((NvNode _ _ _ _) (absent-one _ k1 d dd here one two ab)))
+      (match erased (view-bounded _ m here one two size max k nv bd lk) _
+        ((BdNone _ _ _ l r m1 sum bal so bo st bt sot ssum)
+          (BdNone _ _ _ l r m1 sum bal (Succ so) (set-bounded _ k1 v one one2 p so l bo abo (half-lt-one k1 d l r m1 dd sum bal (lt-succ-inv d m1 lk)))
+            st bt (Succ sot) (AddSucc so st sot ssum)))
+        ((BdSome _ v0 _ _ l r m1 sum bal so bo st bt sot ssum)
+          (BdSome _ v0 _ _ l r m1 sum bal (Succ so) (set-bounded _ k1 v one one2 p so l bo abo (half-lt-one k1 d l r m1 dd sum bal (lt-succ-inv d m1 lk)))
+            st bt (Succ sot) (AddSucc so st sot ssum)))))
+    ((SaTwo _ k1 d dd _ _ one two two2 here nv p)
+      (let ((erased abt)) $ match erased nv (((Absent V k1 two) _)) ((NvEmpty _) (ABEmpty _ k1)) ((NvNode _ _ _ _) (absent-two _ k1 d dd here one two ab)))
+      (match erased (view-bounded _ m here one two size max k nv bd lk) _
+        ((BdNone _ _ _ l r m1 sum bal so bo st bt sot ssum)
+          (BdNone _ _ _ l r m1 sum bal so bo (Succ st) (set-bounded _ k1 v two two2 p st r bt abt (half-lt-two k1 d l r m1 dd sum bal (lt-succ-inv (Succ d) m1 lk)))
+            (Succ sot) (add-succ-right so st sot ssum)))
+        ((BdSome _ v0 _ _ l r m1 sum bal so bo st bt sot ssum)
+          (BdSome _ v0 _ _ l r m1 sum bal so bo (Succ st) (set-bounded _ k1 v two two2 p st r bt abt (half-lt-two k1 d l r m1 dd sum bal (lt-succ-inv (Succ d) m1 lk)))
+            (Succ sot) (add-succ-right so st sot ssum)))))))
 
 ; size + rest = max with size < max: rest is a successor, so it is what a walk can recurse on
 (def-fns _ $ (erased add-room : (erased (Nat) size) (erased (Nat) rest) (erased (Nat) max)
@@ -1083,29 +1175,54 @@
     (erased (Add size rest max) sum) (erased (Absent V k m) ab) (erased (Lt k max) lk) ->
     (many (IdMap V) m2) (erased (Nat) rest2) (erased (Bounded V m2 (Succ size) max) bd2)
     (erased (Add (Succ size) rest2 max) sum2) (erased (Lt rest2 rest) less))
-  (let ((many m2) (erased bd2)) (idmap-set-bd _ k v m size max bd ab lk))
+  (let ((many m2) (erased sa)) (idmap-set-at _ k v m))
+  (let ((erased bd2)) (set-bounded _ k v m m2 sa size max bd ab lk))
   (let ((erased rest2) (erased sum2) (erased less))
     (add-room size rest max sum (lt-succ-inv size max (bounded-le _ m2 (Succ size) max bd2))))
   (values m2 rest2 bd2 sum2 less))
 
 ; ---- A generic merge sort, in the shape of tests/map.sl's factory: the comparison is a parameter,
 ; so the sort sits above its level and the factory mints the level relating them. The split is a
-; Braun-shaped pile built by insertion, so every recursion here is structural.
+; Braun-shaped pile built by insertion.
 
 (def-adts $ (Pile : (Type A) -> Type)
   enum
   (many PLeaf : (erased Type A) -> (Pile A))
   (many PNode : (erased Type A) (many A x) (many (Pile A) l) (many (Pile A) r) -> (Pile A)))
 
-(def-fns _ $ (many pile-add : (erased Type A) (many A x) (subterm many (Pile A) t) -> (many (Pile A) r))
+(def-fns _ $ (many pile-unwind : (erased Type A) (subterm many (Pile A) frames) (many (Pile A) t) -> (many (Pile A) r))
+  (match many frames _
+    ((PLeaf _) t)
+    ((PNode _ x l up) (tail (pile-unwind A up (PNode A x t l))))))
+
+(def-fns _ $ (many pile-add : (erased Type A) (many A x) (subterm many (Pile A) t) (many (Pile A) frames) -> (many (Pile A) r))
   (match many t _
-    ((PLeaf _) (PNode A x (PLeaf A) (PLeaf A)))
-    ((PNode _ y l rr) (PNode A x (notail $ pile-add A y rr) l))))
+    ((PLeaf _) (pile-unwind A frames (PNode A x (PLeaf A) (PLeaf A))))
+    ((PNode _ y l rr) (tail (pile-add A y rr (PNode A x l frames))))))
 
 (def-fns _ $ (many pile-of : (erased Type A) (subterm many (List A) xs) (many (Pile A) t) -> (many (Pile A) r))
   (match many xs _
     ((Nil _) t)
-    ((Cons _ x rest) (tail (pile-of A rest (pile-add A x t))))))
+    ((Cons _ x rest) (tail (pile-of A rest (pile-add A x t (PLeaf A)))))))
+
+(def-adts $ (PileWeight : (Type A) ((Pile A) t) ((Nat) n) -> Type)
+  enum
+  (many PwLeaf : (erased Type A) -> (PileWeight A (PLeaf A) (Zero)))
+  (many PwNode : (erased Type A) (erased A x) (erased (Pile A) l rr) (erased (Nat) a b n)
+     (erased (PileWeight A l a) p) (erased (PileWeight A rr b) q) (erased (Add (Succ a) (Succ b) n) s) -> (PileWeight A (PNode A x l rr) n)))
+
+(def-fns _ $ (erased pile-weight : (erased Type A) (subterm erased (Pile A) t) -> (erased (Nat) n) (erased (PileWeight A t n) p))
+  (let-match erased t (PNode _ x l rr) ((PLeaf _) (values (Zero) (PwLeaf _))))
+  (let ((erased a) (erased p)) (pile-weight _ l))
+  (let ((erased b) (erased q)) (pile-weight _ rr))
+  (let ((erased n) (erased s)) (add (Succ a) (Succ b)))
+  (values n (PwNode _ x l rr a b n p q s)))
+
+(def-adts $ (SortFrames : (Type A) ((Nat) n) -> Type)
+  enum
+  (many PsTop : (erased Type A) -> (SortFrames A (Zero)))
+  (many PsLeft : (erased Type A) (many A x) (many (Pile A) rr) (many (List $ Pair A $ List A) rights) (erased (Nat) a b n) (erased (PileWeight A rr a) p)
+     (many (SortFrames A b) up) (erased (Add (Succ a) b n) s) -> (SortFrames A n)))
 
 (def-fns _ $ (many rev-onto : (erased Type A) (subterm many (List A) acc) (many (List A) ys) -> (many (List A) r))
   (match many acc _
@@ -1129,15 +1246,30 @@
     (match many (leq x y) (((List A) _))
       ((BTrue) (tail (merge A leq xr ys (Cons A x acc))))
       ((BFalse) (tail (merge A leq xs yr (Cons A y acc))))))
+  (def-fns _ $ (many pile-combine : (erased Type A)
+      (many (Fn M (many A x) (many A y) -> (many (Bool) b)) leq)
+      (subterm many (List $ Pair A $ List A) rights) (many (List A) v) -> (many (List A) r))
+    (let-match many rights (Cons _ f rest) ((Nil _) v))
+    (let-match many f (MkPair _ _ x ls))
+    (tail $ pile-combine A leq rest $ merge A leq (Cons A x $ Nil A) (merge A leq ls v (Nil A)) (Nil A)))
   (def-fns _ $ (many pile-sort : (erased Type A)
       (many (Fn M (many A x) (many A y) -> (many (Bool) b)) leq)
-      (subterm many (Pile A) t) -> (many (List A) r))
-    (match many t _
-      ((PLeaf _) (Nil A))
-      ((PNode _ x l rr)
-        (merge A leq (Cons A x $ Nil A) (merge A leq (notail $ pile-sort A leq l) (notail $ pile-sort A leq rr) (Nil A)) (Nil A)))))
+      (subterm erased (Nat) fuel) (many (Pile A) t) (many (List $ Pair A $ List A) rights)
+      (erased (Nat) a b) (erased (PileWeight A t a) p) (many (SortFrames A b) frames) (erased (Add a b fuel) s) -> (many (List A) r))
+    (let-match many t (PNode _ x l rr)
+      ((PLeaf _)
+        (let-match erased p (PwLeaf _))
+        (let ((many v)) (pile-combine A leq rights (Nil A)))
+        (let-match many frames (PsLeft _ y r2 rights2 a2 b2 _ p2 up s2) ((PsTop _) v))
+        (let ((erased f) (erased t2) (erased lt)) (walk-resume b fuel a2 b2 s s2))
+        (tail $ pile-sort A leq (subterm (lt-subterm f fuel lt)) f r2 (Cons _ (MkPair _ _ y v) rights2) a2 b2 p2 up t2)))
+    (let-match erased p (PwNode _ _ _ _ ka kb _ pl pr sk))
+    (let ((erased nb) (erased f) (erased t2) (erased u) (erased lt)) (walk-enter ka kb a b fuel sk s))
+    (tail $ pile-sort A leq (subterm (lt-subterm f fuel lt)) f l (Nil _) ka nb pl (PsLeft _ x rr rights kb b nb pr frames t2) u))
   (def-fns _ $ (many sort : (erased Type A)
       (many (Fn M (many A x) (many A y) -> (many (Bool) b)) leq)
       (many (List A) xs) -> (many (List A) ys))
-    (pile-sort A leq (pile-of A xs (PLeaf A))))
+    (let ((many t)) (pile-of A xs (PLeaf A)))
+    (let ((erased n) (erased p)) (pile-weight _ t))
+    (pile-sort A leq n t (Nil _) n (Zero) p (PsTop _) (add-zero-right n)))
   (values (level-of sort) sort))
