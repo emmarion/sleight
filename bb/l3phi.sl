@@ -1136,6 +1136,9 @@
 (def-fns _ $ (erased add-3r : (erased (Nat) c) -> (erased (Add c n3 (Succ (Succ (Succ c)))) p))
   (add-succ-right c n2 (Succ (Succ c)) $ add-succ-right c n1 (Succ c) $ add-succ-right c (Zero) c $ add-zero-right c))
 
+(def-fns _ $ (erased add-k4 : (erased (Nat) x) -> (erased (Add x n4 (Succ (Succ (Succ (Succ x))))) p))
+  (add-succ-right _ _ _ (add-3r x)))
+
 (def-fns _ $ (erased mul3-d3 : (erased (Nat) q a) (subterm erased (Mul q n3 a) p) -> (erased (D3 q a) d))
   (let-match erased p (MulSucc q1 _ c _ m1 a1) ((MulZero _) (D3Z)))
   (let-match erased (add-fn c n3 a (Succ (Succ (Succ c))) a1 (add-3r c)) (Refl _ _))
@@ -1235,12 +1238,13 @@
   (values (Succ (Succ (Succ (Succ (Succ (Succ (Succ (Succ (Succ (Succ (Succ (Succ y3))))))))))))
     (D3S _ _ $ D3S _ _ $ D3S _ _ $ D3S _ _ d3) (Refl _ b)))
 
+(def-fns _ $ (erased pw4 : -> (erased (Pow2 n2 n4) p))
+  (PS _ _ _ (PS _ _ _ (P0) (DS _ _ (D0))) (DS _ _ (DS _ _ (D0)))))
+
 (def-fns _ $ (erased top-pow : (erased (Nat) p m) (subterm erased (Top p m) tp)
     -> (erased (Nat) dp y) (erased (Double p dp) dd) (erased (D3 (Succ m) y) d3) (erased (Pow2 (Succ (Succ dp)) (Succ y)) pw))
   (let-match erased tp (TopS p1 m1 _ tp1 ta)
-    ((TopZ)
-      (let ((erased (Pow2 n2 n4) pw)) (PS _ _ _ (PS _ _ _ (P0) (DS _ _ (D0))) (DS _ _ (DS _ _ (D0)))))
-      (values (Zero) n3 (D0) (D3S _ _ (D3Z)) pw)))
+    ((TopZ) (values (Zero) n3 (D0) (D3S _ _ (D3Z)) (pw4))))
   (let ((erased dp1) (erased y1) (erased dd) (erased d3) (erased pw)) (top-pow p1 m1 tp1))
   (let ((erased a) (erased da)) (double (Succ y1)))
   (let ((erased b) (erased db)) (double a))
@@ -1273,6 +1277,32 @@
   (let-match erased (d3-uniq (Succ m0) Rv q a r d3 (mul3-d3 q a mq) ad lr) (Refl _ _))
   (let-match many q (Succ t))
   (values t top0))
+
+(def-fns _ $ (erased dm-uniq : (erased (Nat) b n q m r q2 m2 r2) (erased (Mul q b m) mm) (erased (Add m r n) ad) (erased (Lt r b) lt)
+    (erased (Mul q2 b m2) mm2) (erased (Add m2 r2 n) ad2) (erased (Lt r2 b) lt2) -> (erased (Eq (Nat) q q2) e1) (erased (Eq (Nat) r r2) e2))
+  (let ((erased s) (erased as)) (add-ex m b))
+  (let ((erased s2) (erased as2)) (add-ex m2 b))
+  (let ((erased l1)) (div-small q b (Succ q2) m r n s2 mm ad (add-lt-mono m2 r2 b n s2 ad2 as2 lt2) (MulSucc q2 b m2 s2 mm2 as2)))
+  (let ((erased l2)) (div-small q2 b (Succ q) m2 r2 n s mm2 ad2 (add-lt-mono m r b n s ad as lt) (MulSucc q b m s mm as)))
+  (let-match erased (nat-cmp q q2) (CEq _ _ _)
+    (absurd (CLt _ _ _ _ x) (lt-asym q q2 x l2))
+    (absurd (CGt _ _ _ _ x) (lt-asym q2 q x l1)))
+  (let-match erased (mul-fn q b m m2 mm mm2) (Refl _ _))
+  (let-match erased (add-cancel m r r2 n ad ad2) (Refl _ _))
+  (values (Refl _ q) (Refl _ r)))
+
+(def-fns _ $ (erased q4-mul : (erased (Nat) m t) (subterm erased (Q4 m t) q) -> (erased (Mul (Succ m) n4 t) r))
+  (let-match erased q (Q4S m1 t1 q1) ((Q4Z) (MulSucc (Zero) n4 (Zero) n4 (MulZero n4) (AddZero n4))))
+  (MulSucc (Succ m1) n4 t1 t (q4-mul m1 t1 q1) (add-k4 t1)))
+
+(def-fns _ $ (many top-dn : (many (Nat) p t) (erased (Top (Succ p) t) tp) -> (many (Nat) m) (erased (Top p m) q))
+  (let-match erased tp (TopS _ m0 _ q0 a))
+  (let ((many h) (erased v) (erased pv) (erased M) (erased r) (erased mm) (erased ad) (erased lr)) (shr t n2))
+  (let-match erased (pow2-fn n2 v n4 pv (pw4)) (Refl _ _))
+  (let ((erased e1) (erased e2)) (dm-uniq n4 t h M r (Succ m0) t (Zero) mm ad lr (q4-mul m0 t (topat-q4 m0 t a)) (add-zero-right t) (LtZ n3)))
+  (let-match erased e1 (Refl _ _))
+  (let-match many h (Succ m))
+  (values m q0))
 
 (def-adts
   ((LowH : ((Nat) X) ((Nat) n) ((Nat) H) ((Nat) V) -> Type)
@@ -1658,6 +1688,28 @@
   (match erased c2 _
     ((BC0 _ d dd) (lt-pre d P (lt-double-succ V0 P1 d P q dd dP)))
     ((BC1 _ d dd) (lt-double-succ V0 P1 d P q dd dP))))
+
+(def-fns _ $ (erased lowh-dm : (erased (Nat) X n H V P) (subterm erased (LowH X n H V) l) (erased (Pow2 n P) pw)
+    -> (erased (Nat) M) (erased (Mul H P M) mm) (erased (Add M V X) a))
+  (let-match erased l (LHS _ m nb _ V0 _ y c l1 c2) ((LH0 _) (let-match erased pw (P0)) (values X (mul-one-right X) (add-zero-right X))))
+  (let-match erased pw (PS _ P1 _ pw1 dP))
+  (let ((erased M1) (erased mm1) (erased a1)) (lowh-dm m nb H V0 P1 l1 pw1))
+  (let ((erased M) (erased dM)) (double M1))
+  (let ((erased s) (erased ds)) (double V0))
+  (let ((erased t) (erased dt)) (double m))
+  (let ((erased a2)) (add-doubles M1 V0 m M s t a1 dM ds dt))
+  (values M (mul-double-right H P1 M1 P M mm1 dP dM)
+    (match erased c _
+      ((BC0 _ _ dd)
+        (let-match erased c2 (BC0 _ _ dd2))
+        (let-match erased (double-fn m X t dd dt) (Refl _ _))
+        (let-match erased (double-fn V0 V s dd2 ds) (Refl _ _))
+        a2)
+      ((BC1 _ d dd)
+        (let-match erased c2 (BC1 _ d2 dd2))
+        (let-match erased (double-fn m d t dd dt) (Refl _ _))
+        (let-match erased (double-fn V0 d2 s dd2 ds) (Refl _ _))
+        (add-succ-right M s t a2)))))
 
 (def-fns _ $ (erased bmul-ex : (erased (Bit) b) (erased (Nat) P) -> (erased (Nat) Bv) (erased (Bmul b P Bv) m))
   (match erased b _

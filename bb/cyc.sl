@@ -31,6 +31,10 @@
     (many CatC : (erased Type A) (erased A x) (erased (List A) xs ys zs) (erased (Cat A xs ys zs) c)
        -> (Cat A (Cons A x xs) ys (Cons A x zs)))))
 
+(def-fns _ $ (erased cat-nilr : (erased Type A) (subterm erased (List A) x) -> (erased (Cat A x (Nil A) x) c))
+  (let-match erased x (Cons _ a x1) ((Nil _) (CatN A (Nil A))))
+  (CatC A a x1 (Nil A) x1 (cat-nilr A x1)))
+
 (def-fns _ $ (erased cat-assoc : (erased Type A) (erased (List A) x w x2 y z) (subterm erased (Cat A x w x2) c1) (erased (Cat A x2 y z) c2)
     -> (erased (List A) wy) (erased (Cat A w y wy) c3) (erased (Cat A x wy z) c4))
   (let-match erased c1 (CatC _ a xs _ zs c) ((CatN _ _) (values z c2 (CatN A z))))

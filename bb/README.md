@@ -82,17 +82,9 @@ It prints `--goal proved: PASS`; in one measurement on a 4-core
 container this took about 8 minutes, nearly all of it the compiled run.
 `bb/l3bound.sl` replaced by `bb/l3bound2.sl` in the same command proves
 10^15568 by the same argument with a longer run; in one measurement this
-took about 44 minutes. The largest bound,
-10^615501, is `bb/l3c10bound-615501.sh`, which runs its own command:
-
-```sh
-bb/l3c10bound-615501.sh
-```
-
-It took about 17 minutes with three workers (`OMP_NUM_THREADS=3`) in
-one measurement, and about 80 s on a 36-core Apple M5 Ultra with all 32
-of its jobs at once in another. `bb/L3.md` lists every L3 goal and
-describes the code behind them.
+took about 44 minutes. The larger bounds, from 10^110012 up, and the
+port of Rocq's counted simulators behind them, are in the private
+repository `emmarion/sleight-l3`, which pins this one as a submodule.
 The bounds count no steps. A run under `native-compute` reaches a
 configuration whose tape, trimmed of trailing blanks, holds more than
 N cells, and a step adds at most one cell (`bb/space.sl`), so any halt
@@ -111,8 +103,6 @@ comes later (`span-bound` in `bb/rle.sl`).
   tape contents.
 - `bb/l3dec.sl` and the token parser propose what a macro should try;
   they carry no proof, and each proposal is checked against the tape.
-- `bb/l3c10*.sl`: a port of Rocq's counted simulators simC10 and
-  msC15, macro by macro, each macro's type its soundness statement.
 
 These follow the Rocq development of the same machine in
 busycoq-L3 (`verify/lin3*.v`), whose analysis they port.
