@@ -2751,7 +2751,11 @@ final position the last is the final form and the ones before it are
 statements before it. A call also expands in a telescope, among the
 binders of a `let` and as one of its entries, as a branch of a `match`
 or `let-match`, as a constructor of a `def-adts`, and as an argument or
-an entry of a `values`, where its forms take its place. Anywhere else it
+an entry of a `values`, where its forms take its place. A `def-adts`
+is elaborated in order, its type constructors as written and then its
+constructors as written, a call among them expanding where it stands.
+To that call, every entry of the block elaborated before it is
+`Hypothetical`, and no other entry of the block is in scope. Anywhere else it
 must return exactly one form. The forms are elaborated and checked as if
 they had been written there, so a macro can only steer what it
 generates. A message arising from the forms a call returned names the
