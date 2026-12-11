@@ -159,6 +159,9 @@
   (let-match many r (RAtom _ s) (else (BFalse)))
   (match many s _ ((NHandle _ _ _ _) (BTrue)) (else (BFalse))))
 
+(def-fns _ $ (many at-needs : (many (Syn) raw) -> (many (String) s))
+  (match many (raw-handle raw) _ ((BTrue) "`at` needs a handle made `many` or `unique`") ((BFalse) "`at` needs a variable declared `many` or `unique`")))
+
 (def-fns _ $ (many raw-name : (many (Syn) r) -> (many (Maybe $ Name) s))
   (match many (raw-handle r) _ ((BTrue) (None _)) ((BFalse) (raw-atom r))))
 
@@ -560,6 +563,9 @@
 
 (def-fns _ $ (many qshow : (many (Env) env) (many (Term) t) -> (many (String) s))
   (tick $ show-t env t))
+
+(def-fns _ $ (many referent : (many (Env) env) (many (Syn) raw) (many (Nat) x) -> (many (String) s))
+  (match many (raw-handle raw) _ ((BTrue) (str-cat "the handle to " $ qshow env $ TVar x)) ((BFalse) (qname env x))))
 
 (def-fns _ $ (many use-entry-as : (many (Env) env0) (many (Multiplicity) pos) (many (Nat) x) (many (Bool) sharing) (many (Maybe $ Name) written) -> (many (Env) r))
   (let ((many live)) $ and (mult-is-many pos) $ not $ env-usage-erased env0)
@@ -1293,7 +1299,7 @@
     (else (values (error-at env tpos $ str-cat "expected a location variable, got " $ qraw target) $ None _)))
   (let-match many found (Some _ x) ((None _) (values (env-back env envv) $ None _)))
   (let ((many envu)) $ unwritten env tpos "`at`" x)
-  (let-match many (or (mult-is-many $ entry-mult-of envu x) $ not $ mult-is-many mult) (BTrue) ((BFalse) (values (error-at envu tpos $ say envu "`at` needs a variable declared `many` or `unique`") $ None _)))
+  (let-match many (or (mult-is-many $ made envu target x) $ not $ mult-is-many mult) (BTrue) ((BFalse) (values (error-at envu tpos $ say envu $ at-needs target) $ None _)))
   (values (env-refer envu (and (mult-is-many mult) $ not $ env-usage-erased envu) x) $ Some _ $ slot-atom x))
 
 (def-fns _ $ (many not-name : (many (Syn) raw) -> (many (String) s))

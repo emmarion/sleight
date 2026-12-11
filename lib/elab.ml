@@ -85,6 +85,9 @@ let reference env loc raw what = match raw with
   | _ -> not_name loc what raw
 let handle_made = function Handle (_, _, _, m, _) -> Some m | _ -> None
 let made env raw x = Option.value (handle_made raw) ~default:(entry env x).mult
+let referent env raw x = if handle_made raw = None then qname env x else "the handle to " ^ qshow env (Var x)
+let at_target env raw x mult =
+  if made env raw x = Erased && mult <> Erased then error_in env (loc raw) "`at` needs %s `many` or `unique`" (if handle_made raw = None then "a variable declared" else "a handle made")
 
 (* An atom naming an entry, read through any alias rule the fact table holds for it (section 19). *)
 let named_of env loc what x = match canon env (Var x) with Var x -> x | t -> error loc "%s is not %s" (qshow env t) what
@@ -1103,7 +1106,7 @@ and elab_tele env ?(places = false) ?(ctor = false) ?(subterm = false) ?(ids = [
           let x = reference env (loc raw) raw "a location variable" in
           unwritten env (loc raw) "`at`" x;
           refer ~live:(mult <> Erased && not env.usage_erased) x;
-          if (entry env x).mult = Erased && mult <> Erased then error_in env (loc raw) "`at` needs a variable declared `many` or `unique`";
+          at_target env raw x mult;
           slot_of x) e.s_place in
         let name = e.s_name in
         let x, env = at e.s_loc (fun () -> bind env ?holes ?written ~at:e.s_loc name mult Hypothetical ty ?rule) in
@@ -1617,7 +1620,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
   | Sp.SlotOf, _ ->
       let env, x = slot_var env l args in
       refer ~live:(pos <> Erased && not env.usage_erased) x;
-      if pos <> Erased && (entry env x).mult = Erased then error_in env l "%s is erased, as %s is, and stands in a non-erased position" (qshow env (slot_of x)) (qname env x);
+      if pos <> Erased && made env (List.hd args) x = Erased then error_in env l "%s is erased, as %s is, and stands in a non-erased position" (qshow env (slot_of x)) (referent env (List.hd args) x);
       (env, [ { term = Var (entry env x).slot; ty = Prelude.slot_term; erasure = pos; place = Some (slot_of x) } ], if pos = Erased then V.CErased else V.CVar x)
   | Sp.CellAlloc, [ raw ] ->
       let c, items = match raw with List (_, c :: ss) -> (c, Some ss) | Atom _ | Handle _ -> (raw, None) | _ -> error l "%s" (help env (Sp.misuse Sp.CellAlloc)) in
@@ -1651,7 +1654,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
   | Sp.CellMatch, _ -> elab_cell_match ~demand tele env expect l args
   | Sp.At, [ m; (List (_, _ :: _) as call) ] ->
       let m = mult_or env l m in
-      let hpos = if m = Erased then Erased else pos in
+      let hpos = under pos m in
       let env, call, frame = expand_one (!settle_head hpos) env call in
       Env.with_frame frame @@ fun () ->
       let head, args = match call with List (_, head :: args) -> (head, args) | _ -> error l "%s" (help env (Sp.misuse Sp.At)) in
@@ -2626,7 +2629,7 @@ and elab_def_fns ?(unique = false) spos env l args =
               | n :: a :: f :: rest when is_special env a Sp.At ->
                   let env = admitted env f in
                   let b = reference env (loc f) f "a function name" in
-                  if (entry env b).mult = Erased && mult <> Erased then error_in env (loc f) "`at` needs a variable declared `many` or `unique`";
+                  at_target env f b mult;
                   (env, Some (b, named_of env (loc f) "a function name" b), n :: rest)
               | _ -> (env, None, rest) in
             match rest with

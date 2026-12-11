@@ -1,0 +1,21 @@
+; error: `at` needs a handle made `many` or `unique`
+(def-fns _ $ (many g : -> (many (Nat) n)) 5)
+(def-fns _ $ (many m-fn : (unique (MacroWorld) mw at vacant-slot) (many (Pos) here) (many (List $ Raw) _args) ->
+    (unique (MacroWorld) mw2 at mw) (many (List $ Raw) out))
+  (let ((many sig))
+    (RawList here $ Cons _ (RawSymbol here (SName "many")) $ Cons _ (RawSymbol here (SName "f"))
+      $ Cons _ (RawSymbol here (SName "at")) $ Cons _ (RawSettled here _ _ _ (settled-of erased g))
+      $ Cons _ (RawSymbol here (SName ":")) $ Cons _ (RawSymbol here (SName "->"))
+      $ Cons _ (RawList here $ Cons _ (RawSymbol here (SName "many"))
+        $ Cons _ (RawList here $ Cons _ (RawSymbol here (SName "Nat")) $ Nil _)
+        $ Cons _ (RawSymbol here (SName "r")) $ Nil _) $ Nil _))
+  (let ((many clause))
+    (RawList here $ Cons _ sig
+      $ Cons _ (RawList here $ Cons _ (RawSymbol here (SName "delegate"))
+        $ Cons _ (RawList here $ Cons _ (RawSettled here _ _ _ (settled-of many g)) $ Nil _) $ Nil _) $ Nil _))
+  (let ((many decl))
+    (RawList here $ Cons _ (RawSymbol here (SName "def-fns")) $ Cons _ (RawWild here) $ Cons _ clause $ Nil _))
+  (values mw $ Cons _ decl $ Nil _))
+(let ((many mk-del)) (MkMacro _ m-fn))
+(mk-del)
+(f)
