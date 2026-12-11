@@ -4648,8 +4648,9 @@
   (let ((many delegate2)) $ has-marked _ _ code2 $ BTrue)
   (let ((many (String) kind)) $ match many delegate2 _ ((BTrue) "delegate") ((BFalse) "tail"))
   (let ((many env0)) $ call-report _ _ code2 (BTrue) env)
-  (let ((many env1)) $ error-unless env0 (tails-ok _ _ code2 delegate2) $ str-cat3 "a " (tick kind) "-marked call is not in tail position")
-  (let-match many delegate2 (BTrue) ((BFalse) (values env1 code2 $ None _)))
+  (let ((many tails)) $ tails-ok _ _ code2 delegate2)
+  (let ((many env1)) $ error-unless env0 tails $ str-cat3 "a " (tick kind) "-marked call is not in tail position")
+  (let-match many (and delegate2 tails) (BTrue) ((BFalse) (values env1 code2 $ None _)))
   (let ((many (Maybe $ Pair (Nat) $ List $ Code ctx many-one) call))
     (match many code2 _
       ((CApp _ _ f args _) (match many f _ ((CVar _ g _) (Some _ $ MkPair _ _ g args)) ((CConst _ g) (Some _ $ MkPair _ _ g args)) (else (None _)))) (else (None _))))
@@ -5059,15 +5060,6 @@
 (def-fns _ $ (many field-slots : (many (Env) env) (subterm many (List $ Nat) xs) -> (many (List $ Maybe $ Term) r))
   (field-slots-onto env xs $ Nil _))
 
-; The fields' types in the environment the unification refined, which a nested field's own printing reads
-; them in (lib/elab.ml's show_value passes its env' down).
-(def-fns _ $ (many field-types : (many (Env) env) (many (Term) ty) (many (Ctor) c) -> (many (Env) e) (many (List $ Maybe $ Term) tys))
-  (let ((many ctele) (many ret)) $ ctor-type env $ ctor-id c)
-  (let ((many envb) (many fids) (erased _)) $ open-tele ctele env (None _) (None _) (None _) (Nil _) $ BFalse)
-  (match many (merge-all $ unify-force (Forcing envb) (instantiate (tvars-rev fids $ Nil _) ret) ty) _
-    ((UOk e2) (values e2 (field-slots e2 fids)))
-    ((UContra _) (values env (Nil _)))))
-
 (def-fns _ $ (many type-adt : (many (Env) env) (many (Term) ty) -> (many (Maybe $ Adt) r))
   (let-match many (type-head env ty) (Some _ tid) ((None _) (None _)))
   (let ((many _) (many found)) $ find-matchable env tid)
@@ -5089,6 +5081,15 @@
   (let ((many _) (many found)) $ find-matchable env tid)
   (let-match many found (Some _ info) ((None _) cid))
   (match many info _ ((MkMatchInfo _ _ cs _) (listed-in-ctors env cs cid))))
+
+; The fields' types in the environment the unification refined, which a nested field's own printing reads
+; them in (lib/elab.ml's show_value passes its env' down).
+(def-fns _ $ (many field-types : (many (Env) env) (many (Term) ty) (many (Ctor) c) -> (many (Env) e) (many (List $ Maybe $ Term) tys))
+  (let ((many ctele) (many ret)) $ ctor-type env $ listed-entry env ty $ ctor-id c)
+  (let ((many envb) (many fids) (erased _)) $ open-tele ctele env (None _) (None _) (None _) (Nil _) $ BFalse)
+  (match many (merge-all $ unify-force (Forcing envb) (instantiate (tvars-rev fids $ Nil _) ret) ty) _
+    ((UOk e2) (values e2 (field-slots e2 fids)))
+    ((UContra _) (values env (Nil _)))))
 
 ; The sole non-phantom constructor, where a type has exactly one and so needs no tag (section 45).
 (def-fns _ $ (many lone-ctor : (many (Adt) adt) -> (many (Maybe $ Ctor) c))
@@ -5218,11 +5219,12 @@
 (def-fns _ $ (many show-tries : (subterm many (Nat) tries) (many (Nat) k) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v)
     (many (Env) env) (many (Term) ty) (many (Nat) depth) -> (many (Maybe $ Rope) r))
   (let ((erased w) (erased wp)) (weigh k depth))
-  (let-match many (show-walk k w (SwItem k depth w wp (ShValue _ hp v env ty) (REmpty) (BFalse) (REmpty) (Zero) (SwEnd k) w (add-zero-right w)) $ REmpty) (WkWide n)
-    ((WkDone r) (Some _ r))
-    ((WkDeep) (None _)))
-  (let-match many tries (Succ t) ((Zero) (None _)))
-  (tail $ show-tries t (nat-mul 2 n) _ hp v env ty depth))
+  (let ((many walked)) $ show-walk k w (SwItem k depth w wp (ShValue _ hp v env ty) (REmpty) (BFalse) (REmpty) (Zero) (SwEnd k) w (add-zero-right w)) $ REmpty)
+  (let-match many walked (WkDone r) (else
+    (let-match many tries (Succ t) ((Zero) (None _)))
+    (let ((many k2) (many depth2)) $ match many walked (((Nat) a) ((Nat) b)) ((WkWide n) (values (nat-mul 2 n) depth)) (else (values k $ nat-mul 2 depth)))
+    (tail $ show-tries t k2 _ hp v env ty depth2)))
+  (Some _ r))
 
 (def-fns _ $ (many show-value : (erased (Hist Block) hs) (many (Heap hs) hp) (many (Ref Block hs) v) (many (Env) env) (many (Term) ty) -> (many (Maybe $ Rope) r))
   (let ((many fuel)) $ Succ $ nat-mul 2 $ hsize _ hp)
@@ -5485,7 +5487,7 @@
     (match many wanted _
       ((GoalStatement) (Nil _))
       ((GoalType) (list1 _ "position: erased"))
-      ((GoalValues expect _) (list1 _ $ str-cat "position: " $ mult-name $ pos-mult expect))))
+      ((GoalValues expect _) (list1 _ $ str-cat "position: " $ mult-name $ match many expect (((Multiplicity) _)) ((Nil _) (Many)) (else (pos-mult expect))))))
   (let ((many (String) level))
     (match many (env-level env) _
       ((None _) "level: the top level, above every function's level")
@@ -5518,21 +5520,20 @@
 (def-fns _ $ (many sort-asc : (subterm many (List $ Nat) xs) -> (many (List $ Nat) r))
   (sort-asc-onto xs $ Nil _))
 
-(def-fns _ $ (many class-add-onto : (many (Nat) root) (many (Nat) x) (subterm many (List $ Pair (Nat) $ List $ Nat) cs) (many (List $ Pair (Nat) $ List $ Nat) acc) -> (many (List $ Pair (Nat) $ List $ Nat) r))
+(def-fns _ $ (many class-add-onto : (many (Term) root) (many (Nat) x) (subterm many (List $ Pair (Term) $ List $ Nat) cs) (many (List $ Pair (Term) $ List $ Nat) acc) -> (many (List $ Pair (Term) $ List $ Nat) r))
   (let-match many cs (Cons _ c rest) ((Nil _) (list-rev-onto _ acc $ list1 _ $ MkPair _ _ root $ list1 _ x)))
   (let-match many c (MkPair _ _ r members))
-  (match many (nat-cmp root r) _
-    ((CEq _ _ _) (list-rev-onto _ acc $ Cons _ (MkPair _ _ r $ list-rev _ $ Cons _ x $ list-rev _ members) rest))
-    (else (tail $ class-add-onto root x rest $ Cons _ c acc))))
+  (match many (term-eq root r) _
+    ((BTrue) (list-rev-onto _ acc $ Cons _ (MkPair _ _ r $ list-rev _ $ Cons _ x $ list-rev _ members) rest))
+    ((BFalse) (tail $ class-add-onto root x rest $ Cons _ c acc))))
 
-(def-fns _ $ (many class-add : (many (Nat) root) (many (Nat) x) (subterm many (List $ Pair (Nat) $ List $ Nat) cs) -> (many (List $ Pair (Nat) $ List $ Nat) r))
+(def-fns _ $ (many class-add : (many (Term) root) (many (Nat) x) (subterm many (List $ Pair (Term) $ List $ Nat) cs) -> (many (List $ Pair (Term) $ List $ Nat) r))
   (class-add-onto root x cs $ Nil _))
 
-; The slotted entries grouped by the canonical atom of their slot, each class in order of first mention.
-(def-fns _ $ (many at-classes : (many (Env) env) (subterm many (List $ Nat) ids) (many (List $ Pair (Nat) $ List $ Nat) acc) -> (many (List $ Pair (Nat) $ List $ Nat) r))
+; The slotted entries grouped by the canonical form of their slot, each class in order of first mention.
+(def-fns _ $ (many at-classes : (many (Env) env) (subterm many (List $ Nat) ids) (many (List $ Pair (Term) $ List $ Nat) acc) -> (many (List $ Pair (Term) $ List $ Nat) r))
   (let-match many ids (Cons _ x rest) ((Nil _) acc))
-  (let-match many (canon-env env $ slot-atom x) (TVar a) (else (tail $ at-classes env rest acc)))
-  (tail $ at-classes env rest $ class-add a x acc))
+  (tail $ at-classes env rest $ class-add (canon-env env $ slot-atom x) x acc))
 
 (def-fns _ $ (many at-member : (many (Env) env) (many (Nat) x) -> (many (Maybe $ String) r))
   (let-match many (lit-spelling (env-lits env) x) (None _)
@@ -5546,7 +5547,7 @@
 (def-fns _ $ (many at-members : (many (Env) env) (subterm many (List $ Nat) xs) -> (many (List $ String) shown) (many (Bool) bound))
   (at-members-onto env xs (Nil _) (BFalse)))
 
-(def-fns _ $ (many at-shown-onto : (many (Env) env) (subterm many (List $ Pair (Nat) $ List $ Nat) cs) (many (List $ String) acc) -> (many (List $ String) r))
+(def-fns _ $ (many at-shown-onto : (many (Env) env) (subterm many (List $ Pair (Term) $ List $ Nat) cs) (many (List $ String) acc) -> (many (List $ String) r))
   (let-match many cs (Cons _ c rest) ((Nil _) (list-rev _ acc)))
   (let-match many c (MkPair _ _ _ members))
   (let ((many shown) (many bound)) $ at-members env $ sort-asc members)
@@ -5554,7 +5555,7 @@
     ((BTrue) (Cons _ (str-cat3 "{" (join-strs shown ", ") "}") acc))
     ((BFalse) acc)))
 
-(def-fns _ $ (many at-shown : (many (Env) env) (subterm many (List $ Pair (Nat) $ List $ Nat) cs) -> (many (List $ String) r))
+(def-fns _ $ (many at-shown : (many (Env) env) (subterm many (List $ Pair (Term) $ List $ Nat) cs) -> (many (List $ String) r))
   (at-shown-onto env cs $ Nil _))
 
 (def-fns _ $ (many lit-ids-onto : (subterm many (List $ LitEntry) ls) (many (List $ Nat) acc) -> (many (List $ Nat) r))

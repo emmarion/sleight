@@ -398,7 +398,7 @@
             ((BFalse) (values stack (syn-err l "`;! warn` must be written between top-level forms") closed))))
         ((BFalse)
           (let-match many (or (str-eqb kw "suppress") $ str-eqb kw "restore") (BTrue)
-            ((BFalse) (values stack (syn-err wl $ str-cat3 "unknown pragma `" kw "`") closed)))
+            ((BFalse) (values stack (syn-err wl $ str-cat3 "unknown pragma `" (spell-text kw) "`") closed)))
           (let ((many (Maybe $ String) name)) $ match many args _
             ((Cons _ a more)
               (let-match many (and (is-atom-text a "warn") $ not $ list-is-empty _ more) (BTrue)
