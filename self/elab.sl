@@ -912,7 +912,7 @@
 
 (def-fns _ $ (many bind-erased : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
     (many (Env) r) (many (Nat) x))
-  (let ((many env2) (many x)) $ bind-erased-raw env name site written mult ty rule objid)
+  (let ((many env2) (many x)) $ bind-ran env name site written mult (BToken _) ty rule objid)
   (values (refuse-open env env2 (BFalse) (BFalse) ty rule) x))
 
 (def-fns _ $ (many qraw : (many (Syn) r) -> (many (String) s))

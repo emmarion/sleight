@@ -3725,7 +3725,7 @@
     (many (Env) r) (many (Nat) x))
   (bind-as-raw env (BFalse) (BFalse) name site written mult ty rule objid))
 
-; A binder that is Settled at once: over a closed block, over the token, or over the token only in run
+; A binder that is Settled at once: over a closed block, over the token, or over a block only in run
 ; position (section 29).
 (def-fns _ $ (many bind-closed : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Block (Ref Block (HEmpty Block))) b) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
     (many (Env) r) (many (Nat) x))
@@ -3742,10 +3742,10 @@
   (let ((erased hs2) (many h2) (erased sf)) $ heap-set-closed _ (heap-with-entries _ h en2) x b)
   (values env2 hs2 h2 sf x))
 
-(def-fns _ $ (many bind-erased-raw : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
+(def-fns _ $ (many bind-ran : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Block (Ref Block (HEmpty Block))) b) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
     (many (Env) r) (many (Nat) x))
   (match many (env-run-pos env) _
-    ((BTrue) (bind-token env name site written mult ty rule objid))
+    ((BTrue) (bind-closed env name site written mult b ty rule objid))
     ((BFalse) (bind-raw env name site written mult ty rule objid))))
 
 

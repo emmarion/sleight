@@ -2430,7 +2430,7 @@
     (let ((many envb0t) (many pids) (erased _)) $ open-tele params (env-set-usage-erased (env-set-run-pos env0 $ BFalse) body-erased) (None _) (None _) (None _) (Nil _) $ BFalse)
     (let ((many envb0)) $ env-stand-for (env-track-all envb0t (BParam) pids) sig-ids pids)
     (let ((many envb1)) $ env-enter-body (mark-words pids envb0 $ BFalse) x lvl $ subterm-params params pids)
-    (let ((many captures)) $ match many uq (((List $ Nat) _)) ((BTrue) (env-captures env)) ((BFalse) (env-words env)))
+    (let ((many captures)) $ match many uq (((List $ Nat) _)) ((BTrue) (env-captures env)) ((BFalse) (list-rev-onto _ (env-captures env) $ scope-ids $ env-scope env)))
     (let ((many envb)) $ env-set-uses (env-set-captures (env-set-usage-erased (env-set-unwarned (env-set-in-extern envb1 (or (env-in-extern env) isext)) $ or (env-unwarned env) $ or isext isat) body-erased) captures) $ uses-fork $ env-uses envb1)
     (let ((many rms)) $ under-list (tele-mults rets) mult)
     (let ((many pvars)) $ tvars-rev pids $ Nil _)
@@ -2691,7 +2691,7 @@
     (let ((many adt2)) $ mint-adt env2c tid disc ss extname nt)
     (let ((many records)) $ adt-ctors adt2)
     (let ((many cvals)) $ ctor-values records)
-    (let ((many env3) (many mid)) $ bind-closed env2c (None _) (None _) (BFalse) (Many) (BMat _ adt2) (TMatchable disc nt ext (TVar tid) mctors) (None _) delegate-id)
+    (let ((many env3) (many mid)) $ bind-ran env2c (None _) (None _) (BFalse) (Many) (BMat _ adt2) (TMatchable disc nt ext (TVar tid) mctors) (None _) delegate-id)
     (let ((many env3b)) $ open-minted env3 mid)
     (let ((many (Env) env4))
       (match many nt _
