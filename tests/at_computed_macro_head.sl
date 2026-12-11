@@ -1,0 +1,11 @@
+; expect: (MkBox 5)
+(def-adts $ (Box : -> Type) enum (many MkBox : (many (Nat) n) -> (Box)))
+(let ((many five)) 5)
+(let ((unique u0)) (cell-alloc MkBox))
+(let ((many u)) (share (cell-write unique u0 (MkBox (slot-of five)))))
+(def-fns _ $ (many m-fn : (unique (MacroWorld) mw at vacant-slot) (many (Pos) _here) (many (List $ Raw) args) ->
+    (unique (MacroWorld) mw2 at mw) (many (List $ Raw) out))
+  (values mw args))
+(let ((many id-mac)) (MkMacro _ m-fn))
+(def-fns _ $ (many get-mac : -> (many (Macro) m)) id-mac)
+(at many ((get-mac) (u five)))
