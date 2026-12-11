@@ -194,7 +194,7 @@
   (let-match many (goal-mode-of goal-arg) (Some _ gm) ((None _) (failed "--goal takes none, open or proved" w1)))
   (let-match many (stack-bound-of $ maybe-or _ (flag-value flags "--bounded-stack") "none") (Some _ _) ((None _) (failed "--bounded-stack takes none, warn or error" w1)))
   (let-match many (match many gm (((Maybe $ String) _)) ((GoalUnrequired) (None _)) (else (goal-refused flags))) (None _) ((Some _ f) (failed (str-cat3 "--goal " goal-arg $ str-cat " does not take " f) $ goal-verdict flags (BFalse) w1)))
-  (let ((many bytes)) $ match many (has-flag flags "--interpret") (((Maybe $ String) _)) ((BTrue) (flag-value flags "--confine-output-bytes")) ((BFalse) (None _)))
+  (let ((many bytes)) $ flag-value flags "--confine-output-bytes")
   (let ((many limit)) $ match many bytes (((Maybe $ Nat) _)) ((Some _ b) (str-nat b)) ((None _) (None _)))
   (let-match many (and (is-some _ bytes) $ not $ is-some _ limit) (BFalse) ((BTrue) (failed (str-cat (maybe-or _ bytes "") ": not a number of bytes") w1)))
   (read-files flags gm limit pargs help files srcs w1))

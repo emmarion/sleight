@@ -72,7 +72,7 @@ let files path src =
       | `Lit (Literal.Str s) -> Item (Str (l, s))
       | `Bad m -> Invalid m in
   let blank c = c = ' ' || c = '\t' || c = '\r' in
-  let rec pragma ?(quoted = false) line bol i k =
+  let rec pragma ?(quoted = false) ?(check = false) line bol i k =
     let i = skip blank i in
     let j = skip (( <> ) '\n') i in
     let literal =
@@ -81,13 +81,14 @@ let files path src =
       else None in
     match literal with
     | Some (make, start) ->
+      let rec closes k = k < j && (src.[k] = '"' || closes (if src.[k] = '\\' then k + 2 else k + 1)) in
+      if not (closes start) then err (at line bol i) "a pragma ends with its line";
       let buf = Buffer.create 16 in
-      let line', _, j = string (at line bol i) buf line bol start in
-      if line' <> line then err (at line bol i) "a pragma ends with its line";
-      make (at line bol i) (Buffer.contents buf) :: pragma ~quoted line bol j (k - 1)
+      let _, _, j = string (at line bol i) buf line bol start in
+      make (at line bol i) (Buffer.contents buf) :: pragma ~quoted ~check line bol j (k - 1)
     | None ->
     let j = if k = 0 then j else skip (fun c -> not (blank c || c = '\n')) i in
-    if i >= j then [] else if k = 0 then (let rec last j = if j > i && blank src.[j - 1] then last (j - 1) else j in [ Atom (at line bol i, Src (String.sub src i (last j - i))) ]) else Atom (at line bol i, Src (String.sub src i (j - i))) :: pragma ~quoted line bol j (k - 1)
+    if i >= j then [] else if k = 0 then (let rec last j = if j > i && blank src.[j - 1] then last (j - 1) else j in [ Atom (at line bol i, Src (String.sub src i (last j - i))) ]) else (let w = String.sub src i (j - i) in if not check then Atom (at line bol i, Src w) else match item (at line bol i) w with Item r -> r | Invalid m -> err (at line bol i) m | _ -> Atom (at line bol i, Src w)) :: pragma ~quoted ~check line bol j (k - 1)
   in
   let rec go line bol i =
     if i < n then
@@ -97,12 +98,12 @@ let files path src =
       | ';' when i + 1 < n && src.[i + 1] = '!' -> (
           let next line = go line bol (skip (( <> ) '\n') i) in
           match pragma line bol (i + 2) 2 with
-          | Atom (_, Src "warn") :: _ as ws -> emit (at line bol i, i, Pragma ws); next line
+          | Atom (_, Src "warn") :: _ -> emit (at line bol i, i, Pragma (pragma ~check:true line bol (i + 2) 2)); next line
           | Atom (_, Src "file") :: _ -> (
               match pragma ~quoted:true line bol (i + 2) 3 with
               | [ _; Str (_, f) ] when f <> "" -> cut None; name := f; next 0
               | _ -> err (at line bol i) "`;! file` takes one non-empty string literal, the file's name")
-          | _ -> emit (at line bol i, i, Pragma (pragma line bol (i + 2) 3)); next line)
+          | _ -> emit (at line bol i, i, Pragma (pragma ~check:true line bol (i + 2) 3)); next line)
       | ';' -> go line bol (skip (( <> ) '\n') i)
       | '(' -> emit (at line bol i, i, LParen); go line bol (i + 1)
       | ')' -> emit (at line bol i, i, RParen); go line bol (i + 1)
@@ -121,7 +122,6 @@ let files path src =
   cut (match go 1 0 0 with () -> None | exception Syntax (l, m) -> Some (l, m));
   List.rev !finished
 
-(* What a source holds, read whole, for text that is not a file named on the command line. *)
 (* A parenthesis a file gets wrong is found faster with bin/shape than from the one position a message names. *)
 let shape_notes = ref true
 
@@ -154,9 +154,9 @@ let parse ?(shape = true) (f : file) =
     | Atom (_, Src "warn") :: Atom (_, Src name) :: _ -> (
         match (w, List.assoc_opt name !opened) with
         | "suppress", None -> opened := (name, l) :: !opened
-        | "suppress", Some first -> raise (Syntax (l, Printf.sprintf "`;! suppress warn` for `%s` is already open\n%s: note: opened here" name (where "-" first)))
+        | "suppress", Some first -> raise (Syntax (l, Printf.sprintf "`;! suppress warn` for `%s` is already open\n%s: note: opened here" (Literal.spell_name name) (where "-" first)))
         | _, Some from -> opened := List.remove_assoc name !opened; closed := { name; from; until = Some l; used = false } :: !closed
-        | _, None -> raise (Syntax (l, Printf.sprintf "`;! restore warn` for `%s` has no open `;! suppress warn`" name)))
+        | _, None -> raise (Syntax (l, Printf.sprintf "`;! restore warn` for `%s` has no open `;! suppress warn`" (Literal.spell_name name))))
     | _ -> raise (Syntax (l, Printf.sprintf "`;! %s` takes `warn NAME`" w))
   in
   let rec read_items : 'a. (raw -> 'a) -> (loc -> raw list -> 'a) option -> 'a list -> 'a list = fun form line acc ->
@@ -187,4 +187,5 @@ let parse ?(shape = true) (f : file) =
   Hashtbl.replace regions f.name (List.sort (fun a b -> compare_loc a.from b.from) (!closed @ unclosed));
   items
 
+(* What a source holds, read whole, for text that is not a file named on the command line. *)
 let read name src = List.concat_map (fun f -> parse f) (files name src)

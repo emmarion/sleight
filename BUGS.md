@@ -169,3 +169,19 @@ is a design decision. Remove an entry when it is fixed.
     under `--interpret`, reports the second file's error and exits 1
     without running the `Program`. This follows from entry 19's
     difference in when a final value runs. Reproduced at `f348279d`.
+
+31. **`Env.place` and `slot-forced` may force a slot equation
+    differently.** Unconfirmed: read from the code, not reproduced.
+    `Env.place` (`lib/env.ml`) appears to call `unify_in ~force:true`
+    without the `Forcing` frame and `merge_opens` that slc's
+    `slot-forced` (`self/elab.sl`) goes through, while `slot-forced`'s
+    fast path appears not to check for `TErr` or for which side is a
+    meta, so it might rule a non-meta slot atom to a meta. No program
+    showing either compiler going wrong has been found.
+
+32. **`slots-in` and the cached type of `SgIs` may be stale.**
+    Unconfirmed: read from the code, not reproduced. `slots-in`
+    (`self/core.sl`) appears not to re-resolve `TSlotOf (TVar s)` after
+    reducing a non-variable argument to `TVar s`, and `term-vars-tele`,
+    `dangling-sg` and `canon-sg` appear to skip the cached `ty` field of
+    `SgIs`. No program showing a wrong result has been found.

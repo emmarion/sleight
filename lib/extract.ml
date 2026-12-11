@@ -82,7 +82,6 @@ type cx = {
   fills : string list ref;
   actions : Buffer.t;
   shows : (term * string * int * string ref) list ref;
-  words : Buffer.t;
   narrows : ((int list * int list) * string) list ref;
   temps : int ref;
 }
@@ -233,7 +232,7 @@ let dispatch cx a live scrut arms default =
       let default = if wide ns && default = None then Some "(absurd ())" else default in
       let body = cases (pattern cx) ^ match default with Some d -> " | _ -> " ^ d | None -> "" in
       Printf.sprintf "(match (of_any %s : %s) with %s)" scrut ty (if body = "" then "_ -> ." else body)
-  | Untagged _ -> (match arms with [ (_, vs, body) ] -> untuple vs scrut body | [] -> Option.get default | _ -> assert false)
+  | Untagged _ -> (match arms with [ (_, vs, body) ] -> untuple vs scrut body | [] -> Option.value default ~default:"(absurd ())" | _ -> assert false)
   | Union ->
       (match arms with
       | [ (_, vs, body) ] ->
@@ -509,7 +508,7 @@ let collect env items =
         | Env.Final _ | Env.Native _ -> [])
       items
   in
-  { env; adts; shapes = ref []; defined; captured = ref []; ids = Ffi_core.slots_new (); known = Hashtbl.create 64; kinds = Hashtbl.create 16; allocs = Buffer.create 256; texts = Buffer.create 256; size = ref 0; stores = Buffer.create 1024; interned = Hashtbl.create 64; shared = ref 0; closures = ref closures; out = Buffer.create 4096; fills = ref []; actions = Buffer.create 1024; shows = ref []; words = Buffer.create 256; narrows = ref []; temps = ref 0 }
+  { env; adts; shapes = ref []; defined; captured = ref []; ids = Ffi_core.slots_new (); known = Hashtbl.create 64; kinds = Hashtbl.create 16; allocs = Buffer.create 256; texts = Buffer.create 256; size = ref 0; stores = Buffer.create 1024; interned = Hashtbl.create 64; shared = ref 0; closures = ref closures; out = Buffer.create 4096; fills = ref []; actions = Buffer.create 1024; shows = ref []; narrows = ref []; temps = ref 0 }
 
 let heap cx =
   let kinds = List.sort compare (Hashtbl.fold (fun e k acc -> (k, "(fun () -> " ^ e ^ ")") :: acc) cx.kinds []) in
@@ -630,26 +629,14 @@ and generate cx env hs key n stack ty =
         with
         | exception (Env.Contradiction _ | Env.Error _ | Not_found) -> None
         | _, _, env' when List.exists (fun h -> not (equal (Env.canon env' (Var h)) (Var h))) hs -> raise Refined
-        | tele, fids, env' ->
+        | _, fids, env' ->
         try
-          let rec args i acc = function
+          let rec args i = function
             | [] -> []
-            | ((_ : entry), x) :: rest when (Env.entry env' x).mult = Erased -> Printf.sprintf "(fun () -> %s)" hole :: args i ("\"_\"" :: acc) rest
-            | (e, x) :: rest ->
-                let word, i = match e.place with
-                  | Some (SlotOf (Bound k)) -> (List.nth acc k, i)
-                  | Some p ->
-                      ((match (Env.entry env (Elab.location_var env Reader.nowhere p)).state with
-                        | Settled v ->
-                            let name = Printf.sprintf "word_%d" (stamp cx) in
-                            Buffer.add_string cx.words (Printf.sprintf "let %s : Obj.t ref = ref (to_any ())\n" name);
-                            add_fill cx (Printf.sprintf "%s := (%s)" name (value cx v));
-                            "!" ^ name
-                        | Hypothetical -> "(to_any ())"), i)
-                  | None -> (Printf.sprintf "f%d" i, i + 1) in
-                Printf.sprintf "(fun () -> %s %s)" (show cx env' holes stack (Env.type_of env' x)) word :: args i (word :: acc) rest
+            | x :: rest when (Env.entry env' x).mult = Erased -> Printf.sprintf "(fun () -> %s)" hole :: args i rest
+            | x :: rest -> Printf.sprintf "(fun () -> %s f%d)" (show cx env' holes stack (Env.type_of env' x)) i :: args (i + 1) rest
           in
-          let text = Printf.sprintf "(Ffi_core.Node (%s, [ %s ]))" (quote c.V.cname) (concat "; " (args 0 [] (List.combine tele fids))) in
+          let text = Printf.sprintf "(Ffi_core.Node (%s, [ %s ]))" (quote c.V.cname) (concat "; " (args 0 fids)) in
           ignore a;
           Some (c, fields c, text)
         with Env.Contradiction _ | Env.Error _ | Not_found -> None
@@ -751,7 +738,6 @@ let emit ?(confined = true) env items =
       "type yes = Yes_ and no = No_\nlet m_plain : Obj.t = to_any (fun (v : Obj.t) : Obj.t -> v)";
       types;
       driver;
-      Buffer.contents cx.words;
       (if shows = [] then "" else "let rec " ^ concat "\nand " shows);
       heap cx;
       Buffer.contents cx.out;

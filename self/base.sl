@@ -136,12 +136,6 @@
     ((SNil) (BTrue))
     ((SCons c rest) (and (char-between c #\0 #\9) $ tail $ all-digits rest))))
 
-; A numeral or a #\c character literal, which no name may spell (section 1, ASSUMPTIONS 51).
-(def-fns _ $ (many is-literal-name : (many (String) s) -> (many (Bool) r))
-  (let-match many s (SCons c rest) ((SNil) (BFalse)))
-  (or (all-digits s)
-    $ and (char-eqb c #\#) $ match many rest (((Bool) _)) ((SNil) (BFalse)) ((SCons c2 _) (char-eqb c2 #\\))))
-
 (def-fns _ $ (many is-reserved-name : (many (String) s) -> (many (Bool) r))
   (str-starts "__" s))
 
@@ -157,6 +151,10 @@
   (match many (and (char-eqb c #\#) $ match many rest (((Bool) _)) ((SNil) (BFalse)) ((SCons c2 _) (char-eqb c2 #\\))) _
     ((BTrue) (LChar))
     ((BFalse) (LName))))
+
+; A numeral or a #\c character literal, which no name may spell (section 1, ASSUMPTIONS 51).
+(def-fns _ $ (many is-literal-name : (many (String) s) -> (many (Bool) r))
+  (match many (classify s) _ ((LName) (BFalse)) (else (BTrue))))
 
 (def-fns _ $ (many parse-nat : (many (String) s) -> (many (Nat) n))
   (match many (str-nat s) _ ((Some _ n) n) ((None _) 0)))
@@ -1224,11 +1222,6 @@
   (many PsLeft : (erased Type A) (many A x) (many (Pile A) rr) (many (List $ Pair A $ List A) rights) (erased (Nat) a b n) (erased (PileWeight A rr a) p)
      (many (SortFrames A b) up) (erased (Add (Succ a) b n) s) -> (SortFrames A n)))
 
-(def-fns _ $ (many rev-onto : (erased Type A) (subterm many (List A) acc) (many (List A) ys) -> (many (List A) r))
-  (match many acc _
-    ((Nil _) ys)
-    ((Cons _ x rest) (tail (rev-onto A rest (Cons A x ys))))))
-
 (def-fns _ $ (many sort-factory : (erased (Level) M) ->
     (erased (Level) L)
     (many (Fn L (erased Type A)
@@ -1241,8 +1234,8 @@
   (def-fns _ $ (many merge : (erased Type A)
       (many (Fn M (many A x) (many A y) -> (many (Bool) b)) leq)
       (subterm many (List A) xs) (subterm many (List A) ys) (many (List A) acc) -> (many (List A) zs))
-    (let-match many xs (Cons _ x xr) ((Nil _) (tail (rev-onto A acc ys))))
-    (let-match many ys (Cons _ y yr) ((Nil _) (tail (rev-onto A acc xs))))
+    (let-match many xs (Cons _ x xr) ((Nil _) (tail (list-rev-onto A acc ys))))
+    (let-match many ys (Cons _ y yr) ((Nil _) (tail (list-rev-onto A acc xs))))
     (match many (leq x y) (((List A) _))
       ((BTrue) (tail (merge A leq xr ys (Cons A x acc))))
       ((BFalse) (tail (merge A leq xs yr (Cons A y acc))))))

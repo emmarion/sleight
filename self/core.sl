@@ -418,9 +418,6 @@
     ((CEq _ _ _) (Some _ $ at-dec-unload x f rest st h $ AtHere _ _))
     (else (tail $ at-dec-go x f rest1 (Cons _ y st) $ LRevCons _ y st rest1 f h))))
 
-(def-fns _ $ (many at-dec : (many (Nat) x) (subterm many (List $ Nat) f) -> (many (Maybe $ At x f) r))
-  (at-dec-go x f f (Nil _) (LRevNil _ f)))
-
 (def-fns _ $ (many mem-dec-unload : (erased (Nat) x) (erased (List $ List $ Nat) ctx rest) (subterm many (List $ List $ Nat) st) (erased (LRevOnto (List $ Nat) st rest ctx) h) (many (Mem x rest) p) -> (many (Mem x ctx) r))
   (let-match many st (Cons _ f st1) ((Nil _) (let-match erased h (LRevNil _ _)) p))
   (let-match erased h (LRevCons _ _ _ _ _ h1))
@@ -2377,7 +2374,7 @@
   ((Use : -> Type) enum (many UseShared : (many (Loc) loc) -> (Use)) (many UseConsumed : (many (Loc) loc) -> (Use)))
   ((Uses : -> Type) enum (many MkUses : (many (IdMap $ Use) map) (many (List $ Nat) dirty) -> (Uses)))
   ((Warned : -> Type) enum (many MkWarned : (many (Nat) id) (many (Loc) site) (many (String) msg) -> (Warned)))
-  ((Pragmas : -> Type) enum (many MkPragmas : (many (List $ Warned) warned) (many (List $ Region) regions) (many (Bool) unwarned) -> (Pragmas)))
+  ((Pragmas : -> Type) enum (many MkPragmas : (many (List $ Warned) warned) (many (List $ Region) regions) (many (List $ Pair (String) $ List $ Region) past) (many (Bool) unwarned) -> (Pragmas)))
   ((Said : -> Type) enum (many SaidWarning : (many (Loc) here) (many (String) text) -> (Said)) (many SaidError : (many (Loc) here) (many (String) text) -> (Said)) (many SaidNote : (many (Loc) here) (many (String) text) -> (Said)) (many SaidSilenced : (many (Nat) region) -> (Said)) (many SaidShadow : (many (Nat) x) (many (Nat) prior) (many (Loc) prior-at) (many (Name) name) (many (Loc) here) -> (Said)))
   ((UniqueState : -> Type) enum
     (many MkUniqueState : (many (List $ Nat) ctor-tele) (many (Uses) uses) (many (List $ Nat) captures)
@@ -2394,7 +2391,7 @@
     enum
     (many MkLitEntry : (many (Nat) id) (many (Maybe $ Nat) proof) (many (Maybe $ Syn) lit) (many (List $ LitFact) facts) (many (Nat) ordinal) -> (LitEntry))))
 
-(let ((many unique-empty)) (MkUniqueState (Nil _) (MkUses (MEmpty _) (Nil _)) (Nil _) (BFalse) (BFalse) (Nil _) (Nil _) (MkPragmas (Nil _) (Nil _) (BFalse)) (MEmpty _) (BFalse) (BFalse)))
+(let ((many unique-empty)) (MkUniqueState (Nil _) (MkUses (MEmpty _) (Nil _)) (Nil _) (BFalse) (BFalse) (Nil _) (Nil _) (MkPragmas (Nil _) (Nil _) (Nil _) (BFalse)) (MEmpty _) (BFalse) (BFalse)))
 
 (def-adts $ (Scope : -> Type)
   enum
@@ -2428,7 +2425,7 @@
   ((Env : -> Type)
     enum
     (many MkEnv : (erased (Hist Block) hl) (many (Store Block hl) store) (many (Scope) scope) (many (IdMap $ EInfo hl) entries) (erased (Nat) nfree) (erased (Facts nfree) ffacts) (many (Nat) fresh) (many (Table nfree ffacts fresh) table)
-       (many (Trusted) run-pos) (many (List $ Nat) objects)
+       (many (Trusted) run-pos)
        (many (LitTable) literals) (many (List $ Pair (Ref Block hl) $ Term) finals)
        (many (Maybe $ Nat) level) (many (Enclosing) enclosing) (many (List $ Pair (String) $ Loc) claimed) (many (List $ Said) diagnostics) (many (Tracking) tracking)
        (many (List $ LitEntry) lits) (many (Loc) loc) (many (Scope) prelude) (many (UniqueState) us) (many (List $ String) help) (many (Macros) expansions) -> (Env)))
@@ -2473,9 +2470,9 @@
 
 ; The store with what holds its addresses, and the same put back; the caller keeps them consistent.
 (def-fns _ $ (many env-store : (many (Env) e) -> (erased (Hist Block) hl) (many (Store Block hl) hp) (many (IdMap $ EInfo hl) en) (many (List $ Pair (Ref Block hl) $ Term) fi))
-  (match many e _ ((MkEnv hs hp _ en _ _ _ _ _ _ _ fi _ _ _ _ _ _ _ _ _ _ _) (values hs hp en fi))))
+  (match many e _ ((MkEnv hs hp _ en _ _ _ _ _ _ fi _ _ _ _ _ _ _ _ _ _ _) (values hs hp en fi))))
 (def-fns _ $ (many env-with-store : (many (Env) e) (erased (Hist Block) hl2) (many (Store Block hl2) hp2) (many (IdMap $ EInfo hl2) en2) (many (List $ Pair (Ref Block hl2) $ Term) fi2) -> (many (Env) r))
-  (match many e _ ((MkEnv _ _ sc _ _ _ fr tb rp ob li _ lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp2 sc en2 _ _ fr tb rp ob li fi2 lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ _ sc _ _ _ fr tb rp li _ lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp2 sc en2 _ _ fr tb rp li fi2 lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many store-grow : (erased (Hist Block) hl) (erased (Hist Block) hl2) (erased (Suffix Block hl2 hl) le) (many (IdMap $ EInfo hl) en) (many (List $ Pair (Ref Block hl) $ Term) fi) -> (many (IdMap $ EInfo hl2) en2) (many (List $ Pair (Ref Block hl2) $ Term) fi2))
   (let ((erased _) (erased pe)) (entries-widen hl hl2 le en))
   (let ((erased _) (erased pf)) (finals-widen hl hl2 le fi))
@@ -2548,27 +2545,25 @@
   (env-put-heap e _ h2))
 
 (def-fns _ $ (many env-scope : (many (Env) e) -> (many (Scope) r))
-  (match many e _ ((MkEnv _ _ sc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) sc)))
+  (match many e _ ((MkEnv _ _ sc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) sc)))
 (def-fns _ $ (many env-entries : (many (Env) e) -> (erased (Hist Block) hs) (many (IdMap $ EInfo hs) r))
-  (match many e _ ((MkEnv hs _ _ en _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) (values hs en))))
+  (match many e _ ((MkEnv hs _ _ en _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) (values hs en))))
 (def-fns _ $ (many env-table : (many (Env) e) -> (erased (Nat) n) (erased (Facts n) f) (many (Nat) bnd) (many (Table n f bnd) tb))
-  (match many e _ ((MkEnv _ _ _ _ nf ff fr tb _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) (values nf ff fr tb))))
+  (match many e _ ((MkEnv _ _ _ _ nf ff fr tb _ _ _ _ _ _ _ _ _ _ _ _ _ _) (values nf ff fr tb))))
 (def-fns _ $ (many env-fresh-bound : (many (Env) e) -> (many (Nat) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ fr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fr)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ fr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) fr)))
 (def-fns _ $ (many env-run-pos : (many (Env) e) -> (many (Bool) r))
-  (let-match many e (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
+  (let-match many e (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _))
   (match many rp _ ((TrustHere) (BTrue)) (else (BFalse))))
 (def-fns _ $ (many trusted-type : (many (Env) e) (many (Nat) x) -> (many (Term) r))
-  (let-match many e (MkEnv _ _ _ _ _ _ _ tb rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
+  (let-match many e (MkEnv _ _ _ _ _ _ _ tb rp _ _ _ _ _ _ _ _ _ _ _ _ _))
   (match many rp _
     ((TrustHere) (type-in _ _ _ tb x))
     ((TrustThen _ _ _ tb0) (type-in _ _ _ tb0 x))))
 (def-fns _ $ (many trusted-former : (many (Env) e) (many (Nat) x) -> (many (Bool) r))
-  (let-match many e (MkEnv _ _ _ _ _ _ _ tb rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
+  (let-match many e (MkEnv _ _ _ _ _ _ _ tb rp _ _ _ _ _ _ _ _ _ _ _ _ _))
   (let ((many ty) (many _)) $ match many rp (((Term) _) ((Maybe $ Term) _)) ((TrustHere) (fact-in _ _ _ tb x)) ((TrustThen _ _ _ tb0) (fact-in _ _ _ tb0 x)))
   (match many ty _ ((TApp _ _) (BFalse)) ((TVar _) (BFalse)) (else (BTrue))))
-(def-fns _ $ (many env-objects : (many (Env) e) -> (many (List $ Nat) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ ob _ _ _ _ _ _ _ _ _ _ _ _ _) ob)))
 (def-fns _ $ (many env-opens : (many (Env) e) -> (many (List $ Opened) r))
   (let ((erased _) (erased _) (erased bnd) (many tb)) $ env-table e)
   (let ((many os) (many _) (many _)) $ table-opens _ _ bnd tb)
@@ -2582,39 +2577,39 @@
   (let ((many _) (many _) (many tc)) $ table-opens _ _ bnd tb)
   tc)
 (def-fns _ $ (many env-open : (many (Env) e) (many (Nat) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr (table-open _ _ fr tb x) rp ob li fi lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr (table-open _ _ fr tb x) rp li fi lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-unopen : (many (Env) e) (many (Nat) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr (table-unopen _ _ fr tb x) rp ob li fi lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr (table-unopen _ _ fr tb x) rp li fi lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-settled : (many (Env) e) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr (table-settled _ _ fr tb) rp ob li fi lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr (table-settled _ _ fr tb) rp li fi lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-literals : (many (Env) e) -> (many (LitTable) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ li _ _ _ _ _ _ _ _ _ _ _ _) li)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ li _ _ _ _ _ _ _ _ _ _ _ _) li)))
 
 (def-fns _ $ (many env-level : (many (Env) e) -> (many (Maybe $ Nat) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ lv _ _ _ _ _ _ _ _ _ _) lv)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ lv _ _ _ _ _ _ _ _ _ _) lv)))
 (def-fns _ $ (many env-subterms : (many (Env) e) -> (many (List $ Nat) r))
-  (let-match many e (MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ st _ _ _ _ _ _ _ _ _))
+  (let-match many e (MkEnv _ _ _ _ _ _ _ _ _ _ _ _ st _ _ _ _ _ _ _ _ _))
   (match many st _ ((MkEnclosing _ xs _ _) xs)))
 (def-fns _ $ (many env-enclosing : (many (Env) e) -> (many (Maybe $ Nat) r))
-  (let-match many e (MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ st _ _ _ _ _ _ _ _ _))
+  (let-match many e (MkEnv _ _ _ _ _ _ _ _ _ _ _ _ st _ _ _ _ _ _ _ _ _))
   (match many st _ ((MkEnclosing f _ _ _) f)))
 (def-fns _ $ (many env-sink : (many (Env) e) -> (many (Maybe $ Sink) r))
-  (let-match many e (MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ st _ _ _ _ _ _ _ _ _))
+  (let-match many e (MkEnv _ _ _ _ _ _ _ _ _ _ _ _ st _ _ _ _ _ _ _ _ _))
   (match many st _ ((MkEnclosing _ _ k _) k)))
 (def-fns _ $ (many env-set-sink : (many (Env) e) (many (Maybe $ Sink) k) -> (many (Env) r))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
-  (match many st _ ((MkEnclosing f xs _ b) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv (MkEnclosing f xs k b) cl wa tk lt lo pr us hn ex))))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
+  (match many st _ ((MkEnclosing f xs _ b) (MkEnv _ hp sc en _ _ fr tb rp li fi lv (MkEnclosing f xs k b) cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-set-final : (many (Env) e) -> (many (Env) r))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
-  (match many st _ ((MkEnclosing f xs k _) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv (MkEnclosing f xs k $ BTrue) cl wa tk lt lo pr us hn ex))))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
+  (match many st _ ((MkEnclosing f xs k _) (MkEnv _ hp sc en _ _ fr tb rp li fi lv (MkEnclosing f xs k $ BTrue) cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-take-sink : (many (Env) e) -> (many (Env) r) (many (Maybe $ Sink) k) (many (Bool) final))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
   (let-match many st (MkEnclosing f xs k b))
   (match many (or b $ is-some _ k) _
     ((BFalse) (values e k b))
-    ((BTrue) (values (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv (MkEnclosing f xs (None _) (BFalse)) cl wa tk lt lo pr us hn ex) k b))))
+    ((BTrue) (values (MkEnv _ hp sc en _ _ fr tb rp li fi lv (MkEnclosing f xs (None _) (BFalse)) cl wa tk lt lo pr us hn ex) k b))))
 (def-fns _ $ (many env-claimed : (many (Env) e) -> (many (List $ Pair (String) $ Loc) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ cl _ _ _ _ _ _ _ _) cl)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ cl _ _ _ _ _ _ _ _) cl)))
 (def-fns _ $ (many said-silenced-onto : (subterm many (List $ Said) ss) (many (List $ Nat) acc) -> (many (List $ Nat) r))
   (let-match many ss (Cons _ x rest)
     ((Nil _) (list-rev _ acc)))
@@ -2628,11 +2623,11 @@
 (def-fns _ $ (many said-without-silenced : (subterm many (List $ Said) ss) -> (many (List $ Said) r))
   (said-without-silenced-onto ss $ Nil _))
 (def-fns _ $ (many env-silenced : (many (Env) e) -> (many (List $ Nat) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ wa _ _ _ _ _ _ _) (said-silenced wa))))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ wa _ _ _ _ _ _ _) (said-silenced wa))))
 (def-fns _ $ (many env-set-said : (many (Env) e) (many (List $ Said) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl _ tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl x tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl _ tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl x tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-said : (many (Env) e) -> (many (List $ Said) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ wa _ _ _ _ _ _ _) wa)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ wa _ _ _ _ _ _ _) wa)))
 (def-fns _ $ (many said-failed : (many (Bool) warnings) (subterm many (List $ Said) ss) -> (many (Bool) r))
   (let-match many ss (Cons _ x rest) ((Nil _) (BFalse)))
   (let-match many (match many x (((Bool) _)) ((SaidError _ _) (BTrue)) ((SaidWarning _ _) warnings) (else (BFalse))) (BFalse) ((BTrue) (BTrue)))
@@ -2640,9 +2635,9 @@
 (def-fns _ $ (many env-failed : (many (Env) e) -> (many (Bool) r))
   (said-failed (BFalse) $ env-said e))
 (def-fns _ $ (many env-lits : (many (Env) e) -> (many (List $ LitEntry) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lt _ _ _ _ _) lt)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lt _ _ _ _ _) lt)))
 (def-fns _ $ (many env-enter-body : (many (Env) e) (many (Nat) f) (many (Nat) level) (many (List $ Nat) subterms) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi _ _ cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb (trusted-at (BFalse) _ _ fr tb rp) ob li fi (Some _ level) (MkEnclosing (Some _ f) subterms (None _) (BFalse)) cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi _ _ cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb (trusted-at (BFalse) _ _ fr tb rp) li fi (Some _ level) (MkEnclosing (Some _ f) subterms (None _) (BFalse)) cl wa tk lt lo pr us hn ex))))
 ; Where a claimed name was bound, which the second claim's note names.
 (def-fns _ $ (many claimed-at : (subterm many (List $ Pair (String) $ Loc) cl) (many (String) name) ->
     (many (Maybe $ Loc) r))
@@ -2652,9 +2647,9 @@
     ((BTrue) (Some _ l))
     ((BFalse) (tail $ claimed-at rest name))))
 (def-fns _ $ (many env-claim : (many (Env) e) (many (String) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st (Cons _ (MkPair _ _ x lo) cl) wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st (Cons _ (MkPair _ _ x lo) cl) wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-warn : (many (Env) e) (many (String) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl (Cons _ (SaidWarning lo x) wa) tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl (Cons _ (SaidWarning lo x) wa) tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-warn-all : (many (Env) e) (subterm many (List $ String) xs) -> (many (Env) r))
   (match many xs _
     ((Nil _) e)
@@ -2668,28 +2663,28 @@
   (match many (nat-lt bound $ lit-ordinal lits) _ ((BTrue) (tail $ lits-since rest bound $ Cons _ l acc)) ((BFalse) acc)))
 
 (def-fns _ $ (many env-push-lit : (many (Env) e) (many (Nat) x) (many (Maybe $ Nat) proof) (many (Maybe $ Syn) lit) (many (List $ LitFact) facts) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk (Cons _ (MkLitEntry x proof lit facts (Succ $ lit-ordinal lt)) lt) lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk (Cons _ (MkLitEntry x proof lit facts (Succ $ lit-ordinal lt)) lt) lo pr us hn ex))))
 (def-fns _ $ (many env-set-scope : (many (Env) e) (many (Scope) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp _ en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp x en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp _ en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp x en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-set-table : (many (Env) e) (erased (Nat) n) (erased (Facts n) f) (many (Nat) c) (many (Table n f c) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ _ _ rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ c x rp ob li fi lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ _ _ rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ c x rp li fi lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-set-run-pos : (many (Env) e) (many (Bool) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb (trusted-at x _ _ fr tb rp) ob li fi lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb (trusted-at x _ _ fr tb rp) li fi lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-set-literals : (many (Env) e) (many (LitTable) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob _ fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob x fi lv st cl wa tk lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp _ fi lv st cl wa tk lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp x fi lv st cl wa tk lt lo pr us hn ex))))
 (def-fns _ $ (many env-prelude : (many (Env) e) -> (many (Scope) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pr _ _ _) pr)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pr _ _ _) pr)))
 ; The scope the prelude left, which generated forms elaborate in (lib/elab.ml's in_prelude).
 (def-fns _ $ (many env-set-prelude : (many (Env) e) (many (Scope) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo _ us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo x us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo _ us hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo x us hn ex))))
 (def-fns _ $ (many env-help : (many (Env) e) -> (many (List $ String) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hn _) hn)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hn _) hn)))
 (def-fns _ $ (many env-set-help : (many (Env) e) (many (String) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us _ ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us (split-on x #\newline) ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us _ ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us (split-on x #\newline) ex))))
 (def-fns _ $ (many env-macros : (many (Env) e) -> (many (Macros) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ex) ex)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ex) ex)))
 (def-fns _ $ (many env-set-macros : (many (Env) e) (many (Macros) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn _) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn x))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn _) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn x))))
 (def-fns _ $ (many env-expansions : (many (Env) e) -> (many (Nat) r))
   (match many (env-macros e) _ ((MkMacros n _ _ _ _ _ _ _ _ _) n)))
 (def-fns _ $ (many env-set-expansions : (many (Env) e) (many (Nat) x) -> (many (Env) r))
@@ -2746,13 +2741,13 @@
     ((BFalse) (values (env-set-held e held-none) hd))))
 ; The next id, above every key of the table.
 (def-fns _ $ (many env-fresh-id : (many (Env) e) -> (many (Env) r) (many (Nat) x))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
   (let ((many x) (erased ltp)) (values (Succ fr) (lt-succ fr)))
-  (values (MkEnv _ hp sc en _ _ x (table-weaken _ _ _ _ tb $ lt-weaken fr x ltp) rp ob li fi lv st cl wa tk lt lo pr us hn ex) x))
+  (values (MkEnv _ hp sc en _ _ x (table-weaken _ _ _ _ tb $ lt-weaken fr x ltp) rp li fi lv st cl wa tk lt lo pr us hn ex) x))
 (def-fns _ $ (many env-loc : (many (Env) e) -> (many (Loc) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lo _ _ _ _) lo)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lo _ _ _ _) lo)))
 (def-fns _ $ (many env-at-loc : (many (Env) e) (many (Loc) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt _ pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt x pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt _ pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt x pr us hn ex))))
 ; A position in the file the environment is reading, as a Loc a message can point at.
 (def-fns _ $ (many loc-in : (many (Env) e) (many (Spot) pos) -> (many (Loc) l))
   (match many (env-loc e) _ ((MkLoc f old) (MkLoc f $ spot-in old pos))))
@@ -2974,17 +2969,17 @@
     (MkUniqueState ct uses2 caps ue ie words2 temp2 wd2 al2 ex2 qt))))
 
 (def-fns _ $ (many env-restore : (many (Env) outer) (many (Env) inner) -> (many (Env) r))
-  (let-match many outer (MkEnv _ _ sc _ _ _ _ _ rp ob _ _ lv st _ _ _ _ lo pr us hn _))
+  (let-match many outer (MkEnv _ _ sc _ _ _ _ _ rp _ _ lv st _ _ _ _ lo pr us hn _))
   (match many inner _
-    ((MkEnv _ hp2 _ en2 _ _ fr2 tb2 _ _ li2 fi2 _ _ cl2 wa2 tk2 lt2 _ _ us2 _ ex2) (MkEnv _ hp2 sc en2 _ _ fr2 tb2 rp ob li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr (unique-restore us us2) hn ex2))))
+    ((MkEnv _ hp2 _ en2 _ _ fr2 tb2 _ li2 fi2 _ _ cl2 wa2 tk2 lt2 _ _ us2 _ ex2) (MkEnv _ hp2 sc en2 _ _ fr2 tb2 rp li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr (unique-restore us us2) hn ex2))))
 
 ; Leaves a let's right-hand side: as env-restore, but the objects stay [inner]'s and the entries it added
 ; keep their ids in scope with their names dropped (section 27, lib/env.ml's hide).
 (def-fns _ $ (many env-hide : (many (Env) outer) (many (Env) inner) -> (many (Env) r))
-  (let-match many outer (MkEnv _ _ sc _ _ _ fr _ rp _ _ _ lv st _ _ _ _ lo pr us hn _))
+  (let-match many outer (MkEnv _ _ sc _ _ _ fr _ rp _ _ lv st _ _ _ _ lo pr us hn _))
   (match many inner _
-    ((MkEnv _ hp2 sc2 en2 _ _ fr2 tb2 _ ob2 li2 fi2 _ _ cl2 wa2 tk2 lt2 _ _ us2 _ ex2)
-      (MkEnv _ hp2 (MkScope (scope-names sc) $ scope-ids sc2) (entries-anonymize _ en2 fr2 fr) _ _ fr2 tb2 rp ob2 li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr (unique-restore us us2) hn ex2))))
+    ((MkEnv _ hp2 sc2 en2 _ _ fr2 tb2 _ li2 fi2 _ _ cl2 wa2 tk2 lt2 _ _ us2 _ ex2)
+      (MkEnv _ hp2 (MkScope (scope-names sc) $ scope-ids sc2) (entries-anonymize _ en2 fr2 fr) _ _ fr2 tb2 rp li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr (unique-restore us us2) hn ex2))))
 
 (def-fns _ $ (many reenter-facts : (subterm many (List $ LitFact) facts) (erased (Nat) n) (erased (Facts n) f) (many (Nat) bnd) (many (Table n f bnd) tb) -> (erased (Nat) n2) (erased (Facts n2) f2) (many (Table n2 f2 bnd) tb2))
   (let-match many facts (Cons _ fact rest) ((Nil _) (values n f tb)))
@@ -3018,17 +3013,17 @@
 ; supply, finals, errors and the literal table survive; scope, facts, opens and objects are the outer ones
 ; again, with the declaration facts of the literals interned inside entered again (section 45).
 (def-fns _ $ (many env-discard : (many (Env) outer) (many (Env) inner) -> (many (Env) r))
-  (let-match many outer (MkEnv _ _ sc _ nf ff fr tb rp ob _ _ lv st _ _ _ lt lo pr us hn _))
-  (let-match many inner (MkEnv _ hp2 _ en2 _ _ fr2 _ _ _ li2 fi2 _ _ cl2 wa2 tk2 lt2 _ _ _ _ ex2))
+  (let-match many outer (MkEnv _ _ sc _ nf ff fr tb rp _ _ lv st _ _ _ lt lo pr us hn _))
+  (let-match many inner (MkEnv _ hp2 _ en2 _ _ fr2 _ _ li2 fi2 _ _ cl2 wa2 tk2 lt2 _ _ _ _ ex2))
   (let ((many minted)) $ lits-since lt2 (lit-ordinal lt) $ Nil _)
   (let-match many (nat-cmp fr fr2) (CLt _ _ _ _ p)
-    (else (MkEnv _ hp2 sc en2 nf ff fr tb rp ob li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr us hn ex2)))
+    (else (MkEnv _ hp2 sc en2 nf ff fr tb rp li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr us hn ex2)))
   (let ((erased _) (erased _) (many tb3)) $ reenter-lits minted _ _ fr2 $ table-weaken _ _ _ _ tb $ lt-weaken fr fr2 p)
-  (MkEnv _ hp2 sc en2 _ _ fr2 tb3 rp ob li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr us hn ex2))
+  (MkEnv _ hp2 sc en2 _ _ fr2 tb3 rp li2 fi2 lv st cl2 wa2 tk2 lt2 lo pr us hn ex2))
 
 (def-fns _ $ (many comptime-boundary : (many (Env) env) -> (many (Env) r))
   (let ((erased n) (erased f) (many bnd) (many tb)) $ env-table env)
-  (let-match many env (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
+  (let-match many env (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _))
   (let ((erased _) (erased _) (many tb0)) $ match many rp (((Nat) n0) ((Facts n0) f0) ((Table n0 f0 bnd) _))
     ((TrustHere) (values n f tb))
     ((TrustThen tn tf c tb1) (match many (nat-cmp c $ Succ bnd) (((Nat) n0) ((Facts n0) f0) ((Table n0 f0 bnd) _)) ((CLt _ _ _ _ p) (values tn tf $ table-weaken _ _ _ _ tb1 p)) (else (values n f tb)))))
@@ -3082,19 +3077,19 @@
   (match many e _ ((MkEInfo _ _ _ _ _ _ me _) me)))
 
 (def-fns _ $ (many mark-minted : (many (Env) e) (many (Nat) x) -> (many (Env) r))
-  (let-match many e (MkEnv hs hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv hs hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
   (let ((many (EInfo hs) info))
     (match many (idmap-get _ x en) _
       ((Miss _ _ _ _) (MkEInfo _ (None _) (Erased) (SHypothetical _) (BTrue) (Some _ x) (BFalse) (None _)))
       ((Hit _ _ _ i _) (match many i (((EInfo hs) _)) ((MkEInfo _ n m s _ io me site) (MkEInfo _ n m s (BTrue) io me site))))))
-  (MkEnv _ hp sc (idmap-set _ x info en) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (MkEnv _ hp sc (idmap-set _ x info en) _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
 
 ; An entry given a name for display only, the scope untouched.
 (def-fns _ $ (many env-name-entry : (many (Env) e) (many (Nat) x) (many (String) n) -> (many (Env) r))
-  (let-match many e (MkEnv hs hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv hs hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
   (let ((many (EInfo hs) i)) $ match many (idmap-get _ x en) _ ((Hit _ _ _ i _) i) ((Miss _ _ _ _) (MkEInfo _ (None _) (Many) (SHypothetical _) (BFalse) (Some _ x) (BFalse) (None _))))
   (match many i _
-    ((MkEInfo _ _ m s mi io me site) (MkEnv _ hp sc (idmap-set _ x (MkEInfo _ (Some _ $ NSrc n) m s mi io me site) en) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))))
+    ((MkEInfo _ _ m s mi io me site) (MkEnv _ hp sc (idmap-set _ x (MkEInfo _ (Some _ $ NSrc n) m s mi io me site) en) _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))))
 
 (def-fns _ $ (many anon-mark : (many (Env) env) (many (Nat) x) -> (many (String) r))
   (let ((erased _) (many e)) $ entry env x)
@@ -3149,25 +3144,25 @@
 
 ; Forwards [y]'s state to [x] (section 19's state-forwarding let).
 (def-fns _ $ (many forward-state : (many (Env) e) (many (Nat) x) (many (Nat) y) (many (Bool) own) -> (many (Env) r))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
   (let-match many (idmap-get _ y en) (Hit _ _ _ info _) ((Miss _ _ _ _) e))
   (let-match many info (MkEInfo l _ _ s _ _ _ _))
   (let ((many s2)) $ match many s (((State l) _)) ((SSettled _ v m) (SSettled _ v $ match many own (((Nat) _)) ((BTrue) x) ((BFalse) m))) (else s))
-  (MkEnv _ hp sc (entries-set-state _ en x s2) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (MkEnv _ hp sc (entries-set-state _ en x s2) _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
 
 (def-fns _ $ (many set-hypothetical : (many (Env) e) (many (Nat) x) -> (many (Env) r))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
-  (MkEnv _ hp sc (entries-set-state _ en x $ SHypothetical _) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
+  (MkEnv _ hp sc (entries-set-state _ en x $ SHypothetical _) _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
 
 (def-fns _ $ (many minted-from : (many (Env) e) (many (Nat) x) (many (Nat) y) -> (many (Env) r))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
   (let-match many (idmap-get _ y en) (Hit _ _ _ src _) ((Miss _ _ _ _) e))
   (let-match many (idmap-get _ x en) (Hit _ _ _ dst _) ((Miss _ _ _ _) e))
   (let-match many src (MkEInfo _ _ _ ss _ _ _ _))
   (let-match many dst (MkEInfo _ _ _ ds _ _ _ _))
   (let-match many ss (SSettled _ _ m) ((SHypothetical _) e))
   (let-match many ds (SSettled _ v _) ((SHypothetical _) e))
-  (MkEnv _ hp sc (entries-set-state _ en x $ SSettled _ v m) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (MkEnv _ hp sc (entries-set-state _ en x $ SSettled _ v m) _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
 
 (def-fns _ $ (many forward-binder : (many (Env) e) (many (Nat) x) (many (Nat) y) (many (Multiplicity) mult) -> (many (Env) r))
   (let ((many run)) $ env-run-pos e)
@@ -3178,21 +3173,21 @@
     ((Erased) (minted-from (match many run (((Env) _)) ((BTrue) e) ((BFalse) (set-state-closed e x $ BToken _))) x y))))
 
 (def-fns _ $ (many forward-marks : (many (Env) e) (many (Nat) x) (many (Nat) y) -> (many (Env) r))
-  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (let-match many e (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
   (let ((erased _) (many src)) $ entry e y)
   (let-match many (idmap-get _ x en) (Hit _ _ _ dst _) ((Miss _ _ _ _) e))
   (let-match many src (MkEInfo _ _ _ _ mi io _ _))
   (let-match many dst (MkEInfo _ n m s _ own me site))
-  (MkEnv _ hp sc (idmap-set _ x (MkEInfo _ n m s mi (match many io (((Maybe $ Nat) _)) ((None _) own) (else io)) me site) en) _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr us hn ex))
+  (MkEnv _ hp sc (idmap-set _ x (MkEInfo _ n m s mi (match many io (((Maybe $ Nat) _)) ((None _) own) (else io)) me site) en) _ _ fr tb rp li fi lv st cl wa tk lt lo pr us hn ex))
 
 (def-fns _ $ (many fact-at : (many (Env) env) (many (Nat) x) -> (many (Term) ty) (many (Maybe $ Term) rule))
   (let ((erased _) (erased _) (erased bnd) (many tb)) $ env-table env)
   (fact-in _ _ bnd tb x))
 
 (def-fns _ $ (many env-unique : (many (Env) env) -> (many (UniqueState) r))
-  (match many env _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ us _ _) us)))
+  (match many env _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ us _ _) us)))
 (def-fns _ $ (many env-set-unique : (many (Env) env) (many (UniqueState) state) -> (many (Env) r))
-  (match many env _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr _ hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa tk lt lo pr state hn ex))))
+  (match many env _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr _ hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa tk lt lo pr state hn ex))))
 (def-fns _ $ (many env-ctor-tele : (many (Env) env) -> (many (List $ Nat) r))
   (match many (env-unique env) _ ((MkUniqueState ct _ _ _ _ _ _ _ _ _ _) ct)))
 (def-fns _ $ (many env-set-ctor-tele : (many (Env) env) (many (List $ Nat) x) -> (many (Env) r))
@@ -3242,22 +3237,26 @@
 (def-fns _ $ (many env-set-pragmas : (many (Env) env) (many (Pragmas) x) -> (many (Env) r))
   (match many (env-unique env) _ ((MkUniqueState ct uses captures ue ie words temp _ al ex qt) (env-set-unique env (MkUniqueState ct uses captures ue ie words temp x al ex qt)))))
 (def-fns _ $ (many env-warned : (many (Env) env) -> (many (List $ Warned) r))
-  (match many (env-pragmas env) _ ((MkPragmas ws _ _) ws)))
+  (match many (env-pragmas env) _ ((MkPragmas ws _ _ _) ws)))
 (def-fns _ $ (many env-set-warned : (many (Env) env) (many (List $ Warned) x) -> (many (Env) r))
-  (match many (env-pragmas env) _ ((MkPragmas _ rs si) (env-set-pragmas env $ MkPragmas x rs si))))
+  (match many (env-pragmas env) _ ((MkPragmas _ rs pa si) (env-set-pragmas env $ MkPragmas x rs pa si))))
 (def-fns _ $ (many env-regions : (many (Env) env) -> (many (List $ Region) r))
-  (match many (env-pragmas env) _ ((MkPragmas _ rs _) rs)))
+  (match many (env-pragmas env) _ ((MkPragmas _ rs _ _) rs)))
 (def-fns _ $ (many env-set-regions : (many (Env) env) (many (List $ Region) x) -> (many (Env) r))
-  (match many (env-pragmas env) _ ((MkPragmas ws _ si) (env-set-pragmas env $ MkPragmas ws x si))))
+  (match many (env-pragmas env) _ ((MkPragmas ws _ pa si) (env-set-pragmas env $ MkPragmas ws x pa si))))
 (def-fns _ $ (many env-unwarned : (many (Env) env) -> (many (Bool) r))
-  (match many (env-pragmas env) _ ((MkPragmas _ _ si) si)))
+  (match many (env-pragmas env) _ ((MkPragmas _ _ _ si) si)))
 (def-fns _ $ (many env-set-unwarned : (many (Env) env) (many (Bool) x) -> (many (Env) r))
-  (match many (env-pragmas env) _ ((MkPragmas ws rs _) (env-set-pragmas env $ MkPragmas ws rs x))))
+  (match many (env-pragmas env) _ ((MkPragmas ws rs pa _) (env-set-pragmas env $ MkPragmas ws rs pa x))))
+(def-fns _ $ (many env-past-regions : (many (Env) env) -> (many (List $ Pair (String) $ List $ Region) r))
+  (match many (env-pragmas env) _ ((MkPragmas _ _ pa _) pa)))
+(def-fns _ $ (many env-file-done : (many (Env) env) (many (String) file) -> (many (Env) r))
+  (match many (env-pragmas env) _ ((MkPragmas ws rs pa si) (env-set-pragmas env $ MkPragmas ws (Nil _) (Cons _ (MkPair _ _ file rs) pa) si))))
 
 (def-fns _ $ (many env-tracking : (many (Env) e) -> (many (Tracking) r))
-  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ tk _ _ _ _ _ _) tk)))
+  (match many e _ ((MkEnv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ tk _ _ _ _ _ _) tk)))
 (def-fns _ $ (many env-set-tracking : (many (Env) e) (many (Tracking) x) -> (many (Env) r))
-  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa _ lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp ob li fi lv st cl wa x lt lo pr us hn ex))))
+  (match many e _ ((MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa _ lt lo pr us hn ex) (MkEnv _ hp sc en _ _ fr tb rp li fi lv st cl wa x lt lo pr us hn ex))))
 (def-fns _ $ (many env-warn-unused : (many (Env) env) -> (many (Bool) r))
   (match many (env-tracking env) _ ((MkTracking on _ _) on)))
 (def-fns _ $ (many env-set-warn-unused : (many (Env) env) (many (Bool) on) -> (many (Env) r))
@@ -3337,6 +3336,11 @@
   (let-match many l (MkLitEntry y _ lit _ _))
   (match many (nat-eqb x y) _ ((BTrue) lit) ((BFalse) (tail $ lit-of rest x))))
 
+(def-fns _ $ (many is-lit-proof : (subterm many (List $ LitEntry) ls) (many (Nat) x) -> (many (Bool) r))
+  (let-match many ls (Cons _ l rest) ((Nil _) (BFalse)))
+  (let-match many l (MkLitEntry _ proof _ _ _))
+  (match many proof _ ((Some _ p) (or (nat-eqb x p) $ tail $ is-lit-proof rest x)) ((None _) (tail $ is-lit-proof rest x))))
+
 (def-fns _ $ (many spelling-of : (many (Maybe $ Syn) lit) -> (many (Maybe $ String) r))
   (match many lit _ ((Some _ r) (Some _ $ shown-text $ syn-shown r)) ((None _) (None _))))
 
@@ -3407,7 +3411,7 @@
   (canon-term-in _ _ bnd tb t))
 
 (def-fns _ $ (many canon-trusted : (many (Env) env) (many (Term) t) -> (many (Term) r))
-  (let-match many env (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _ _))
+  (let-match many env (MkEnv _ _ _ _ _ _ _ _ rp _ _ _ _ _ _ _ _ _ _ _ _ _))
   (match many rp _
     ((TrustHere) (canon-env env t))
     ((TrustThen _ _ c tb0) (canon-term-in _ _ c tb0 t))))
@@ -3573,16 +3577,6 @@
 (def-fns _ $ (many has-meta-env : (many (Env) env) (many (Term) t) -> (many (Bool) r))
   (has-meta (canon-env env t) env))
 
-
-
-; Whether a type is one the fetching forms look for in ambient scope (sections 8, 33).
-(def-fns _ $ (many is-object-type : (many (Term) ty) (many (Nat) objid) -> (many (Bool) r))
-  (let-match many ty (TApp h _)
-    ((TMatchable _ _ _ _ _) (BTrue))
-    ((TSlotOf _) (BFalse))
-    ((TCell _ _) (BFalse)) (else (BFalse)))
-  (match many h _ ((TVar x) (or (nat-eqb x objid) $ nat-eqb x atfn-id)) (else (BFalse))))
-
 (def-fns _ $ (many is-erased-kind : (many (Term) t) -> (many (Bool) r))
   (let-match many t (TApp h _) ((TTyCtor _) (BTrue)) (else (BFalse)))
   (let-match many h (TVar x) (else (BFalse)))
@@ -3717,7 +3711,7 @@
   (let-match many site (Some _ l) ((None _) env))
   (let-match many name (Some _ n) ((None _) env))
   (let-match many (lookup env n) (Some _ prior) ((None _) env))
-  (let-match many env (MkEnv _ _ _ _ _ _ fr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _))
+  (let-match many env (MkEnv _ _ _ _ _ _ fr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _))
   (match many (env-entry-at env prior) (((Env) _))
     ((Some _ pl) (env-set-said env $ Cons _ (SaidShadow (Succ fr) prior pl n l) $ env-said env))
     ((None _)
@@ -3735,11 +3729,11 @@
   (let-match many in-rule (None _) ((Some _ t) (Some _ t)))
   (match many (has-meta-env env ty) _ ((BTrue) (Some _ ty)) ((BFalse) (None _))))
 
-(def-fns _ $ (many bind-entry : (many (Env) env) (erased (Hist Block) hl) (many (IdMap $ EInfo hl) en) (many (Bool) meta) (many (Bool) literal) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
+(def-fns _ $ (many bind-entry : (many (Env) env) (erased (Hist Block) hl) (many (IdMap $ EInfo hl) en) (many (Bool) meta) (many (Bool) literal) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) ->
     (many (Env) r) (many (IdMap $ EInfo hl) en2) (many (Nat) x))
   ; before the entry is minted, while the scope still holds what it hides
   (let ((many (Env) envs)) (warn-shadow env name site written))
-  (let-match many envs (MkEnv _ hp sc en0 _ _ fr tb rp ob li fi lv sts cl wa tk lt lo pr us hn ex))
+  (let-match many envs (MkEnv _ hp sc en0 _ _ fr tb rp li fi lv sts cl wa tk lt lo pr us hn ex))
   (let ((many x) (erased ltp)) (values (Succ fr) (lt-succ fr)))
   (let ((many (Scope) sc2))
     (match many (or meta literal) _
@@ -3754,41 +3748,40 @@
         (table-insert-ruled _ _ _ tb x ltp ty t2 ft))))
   ; every entry, erased or a meta included, is minted with its automatic slot, the next id (section 35)
   (let ((erased (Nat) nf3) (erased (Facts nf3) ff3) (many (Table nf3 ff3 (Succ x)) tb3)) $ table-insert _ _ _ tb2 (Succ x) (lt-succ x) slot-term)
-  (let ((many (List $ Nat) ob2)) $ match many (and (not meta) $ is-object-type ty objid) _ ((BTrue) (Cons _ x ob)) ((BFalse) ob))
-  (values (MkEnv _ hp sc2 en0 _ _ (Succ x) (table-add-slot _ _ _ tb3 x) rp ob2 li fi lv sts cl wa tk lt lo pr us hn ex) en2 x))
+  (values (MkEnv _ hp sc2 en0 _ _ (Succ x) (table-add-slot _ _ _ tb3 x) rp li fi lv sts cl wa tk lt lo pr us hn ex) en2 x))
 
-(def-fns _ $ (many bind-as-raw : (many (Env) env) (many (Bool) meta) (many (Bool) literal) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
+(def-fns _ $ (many bind-as-raw : (many (Env) env) (many (Bool) meta) (many (Bool) literal) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) ->
     (many (Env) r) (many (Nat) x))
   (let ((erased _) (many h)) $ env-heap env)
-  (let ((many env2) (many en2) (many x)) $ bind-entry env _ (heap-entries _ h) meta literal name site written mult ty rule objid)
+  (let ((many env2) (many en2) (many x)) $ bind-entry env _ (heap-entries _ h) meta literal name site written mult ty rule)
   (values (env-with-heap env2 _ $ heap-with-entries _ h en2) x))
 
-(def-fns _ $ (many bind-raw : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
+(def-fns _ $ (many bind-raw : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) ->
     (many (Env) r) (many (Nat) x))
-  (bind-as-raw env (BFalse) (BFalse) name site written mult ty rule objid))
+  (bind-as-raw env (BFalse) (BFalse) name site written mult ty rule))
 
 ; A binder that is Settled at once: over a closed block, over the token, or over a block only in run
 ; position (section 29).
-(def-fns _ $ (many bind-closed : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Block (Ref Block (HEmpty Block))) b) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
+(def-fns _ $ (many bind-closed : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Block (Ref Block (HEmpty Block))) b) (many (Term) ty) (many (Maybe $ Term) rule) ->
     (many (Env) r) (many (Nat) x))
-  (let ((many env2) (many x)) $ bind-raw env name site written mult ty rule objid)
+  (let ((many env2) (many x)) $ bind-raw env name site written mult ty rule)
   (values (set-state-closed env2 x b) x))
 
-(def-fns _ $ (many bind-token : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
+(def-fns _ $ (many bind-token : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) ->
     (many (Env) r) (many (Nat) x))
-  (bind-closed env name site written mult (BToken _) ty rule objid))
+  (bind-closed env name site written mult (BToken _) ty rule))
 
 (def-fns _ $ (many bind-lit : (many (Env) env) (erased (Hist Block) hs) (many (Heap hs) h) (many (Multiplicity) mult) (many (Block (Ref Block (HEmpty Block))) b) (many (Term) ty) (many (Maybe $ Term) rule) ->
     (many (Env) r) (erased (Hist Block) hs2) (many (Heap hs2) h2) (erased (Suffix Block hs2 hs) sf) (many (Nat) x))
-  (let ((many env2) (many en2) (many x)) $ bind-entry env _ (heap-entries _ h) (BFalse) (BTrue) (None _) (None _) (BFalse) mult ty rule delegate-id)
+  (let ((many env2) (many en2) (many x)) $ bind-entry env _ (heap-entries _ h) (BFalse) (BTrue) (None _) (None _) (BFalse) mult ty rule)
   (let ((erased hs2) (many h2) (erased sf)) $ heap-set-closed _ (heap-with-entries _ h en2) x b)
   (values env2 hs2 h2 sf x))
 
-(def-fns _ $ (many bind-ran : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Block (Ref Block (HEmpty Block))) b) (many (Term) ty) (many (Maybe $ Term) rule) (many (Nat) objid) ->
+(def-fns _ $ (many bind-ran : (many (Env) env) (many (Maybe $ Name) name) (many (Maybe $ Loc) site) (many (Bool) written) (many (Multiplicity) mult) (many (Block (Ref Block (HEmpty Block))) b) (many (Term) ty) (many (Maybe $ Term) rule) ->
     (many (Env) r) (many (Nat) x))
   (match many (env-run-pos env) _
-    ((BTrue) (bind-closed env name site written mult b ty rule objid))
-    ((BFalse) (bind-raw env name site written mult ty rule objid))))
+    ((BTrue) (bind-closed env name site written mult b ty rule))
+    ((BFalse) (bind-raw env name site written mult ty rule))))
 
 
 ; ---- Instantiation and abstraction over de Bruijn binders (lib/term.ml)
@@ -3900,10 +3893,10 @@
 (def-fns _ $ (many ty-entry : (many (String) name) (many (Term) t) -> (many (Entry) e))
   (MkEntry (Some _ $ NSrc name) (BFalse) (Erased) (SgTy t) (None _) (None _)))
 
-(let ((many empty-env)) (MkEnv _ (store-empty Block) scope-empty (MEmpty _) _ _ (Zero) empty-table (TrustHere) (Nil _) (MkLitTable (nm-empty _) (nm-empty _)) (Nil _) (None _) (MkEnclosing (None _) (Nil _) (None _) (BFalse)) (Nil _) (Nil _) tracking-empty (Nil _) (MkLoc "" (MkSpot 0 0)) scope-empty unique-empty (Nil _) (MkMacros 0 0 (Nil _) (Nil _) 1000000000 (BFalse) (MkGoals (GoalUnrequired) (None _) (Many) (TErr "no goal") "" $ None _) (MkTrail (MEmpty _) held-none) (NativeCompiled (BTrue) $ None _) $ StackUnbounded)))
+(let ((many empty-env)) (MkEnv _ (store-empty Block) scope-empty (MEmpty _) _ _ (Zero) empty-table (TrustHere) (MkLitTable (nm-empty _) (nm-empty _)) (Nil _) (None _) (MkEnclosing (None _) (Nil _) (None _) (BFalse)) (Nil _) (Nil _) tracking-empty (Nil _) (MkLoc "" (MkSpot 0 0)) scope-empty unique-empty (Nil _) (MkMacros 0 0 (Nil _) (Nil _) 1000000000 (BFalse) (MkGoals (GoalUnrequired) (None _) (Many) (TErr "no goal") "" $ None _) (MkTrail (MEmpty _) held-none) (NativeCompiled (BTrue) $ None _) $ StackUnbounded)))
 
 (def-fns _ $ (many bind-builtin : (many (Env) env) (many (String) name) (many (Term) ty) (many (Maybe $ Term) rule) -> (many (Env) r))
-  (let ((many env2) (many _)) $ bind-token env (Some _ $ NSrc name) (None _) (BFalse) (Erased) ty rule delegate-id)
+  (let ((many env2) (many _)) $ bind-token env (Some _ $ NSrc name) (None _) (BFalse) (Erased) ty rule)
   env2)
 
 
@@ -3913,7 +3906,7 @@
   (let-match many sps (Cons _ sp rest) ((Nil _) (values env (list-rev _ cs) $ list-rev _ mcs)))
   (let-match many sp (MkSpEntry name _))
   (let ((many cname)) $ str-cat "%" name)
-  (let ((many env2) (many c)) $ bind-raw env (Some _ $ NSrc cname) (None _) (BFalse) (Many) (TValCtor (Nil _) special-term) (None _) delegate-id)
+  (let ((many env2) (many c)) $ bind-raw env (Some _ $ NSrc cname) (None _) (BFalse) (Many) (TValCtor (Nil _) special-term) (None _))
   (let ((many ctor)) (MkCtor cname c index 0 (BTrue) (None _) shape (BFalse)))
   (let ((many env3)) $ set-state-closed env2 c $ BCtorFn _ ctor)
   (tail $ bind-specials-onto rest env3 (Succ index) shape (Cons _ ctor cs) $ Cons _ (MkMCtor (Many) $ TVar c) mcs))
@@ -3926,7 +3919,7 @@
   (let-match many ctors (Cons _ ctor crest) ((Nil _) env))
   (let-match many sp (MkSpEntry name _))
   (let-match many ctor (MkCtor _ c _ _ _ _ _ _))
-  (let ((many env2) (many _)) $ bind-closed env (Some _ $ NSrc name) (None _) (BFalse) (Many) (BTag _ ctor $ Nil _) special-term (Some _ $ TApp (TVar c) $ Nil _) delegate-id)
+  (let ((many env2) (many _)) $ bind-closed env (Some _ $ NSrc name) (None _) (BFalse) (Many) (BTag _ ctor $ Nil _) special-term (Some _ $ TApp (TVar c) $ Nil _))
   (tail $ bind-special-names rest crest env2))
 
 (def-fns _ $ (many make-builtins : -> (many (Env) env))
@@ -3936,7 +3929,7 @@
   (let ((many e2)) $ bind-builtin e1 "Type" type-term $ Some _ type-term)
   (let ((many e3)) $ bind-builtin e2 "Level" (TTyCtor $ Nil _) $ None _)
   (let ((many eslot)) (bind-builtin e3 "Slot" (TTyCtor $ Nil _) $ None _))
-  (let ((many enull) (many null)) (bind-token eslot (Some _ $ NSrc "vacant-slot") (None _) (BFalse) (Many) slot-term (None _) delegate-id))
+  (let ((many enull) (many null)) (bind-token eslot (Some _ $ NSrc "vacant-slot") (None _) (BFalse) (Many) slot-term (None _)))
   (let ((many eworld)) (bind-builtin (mark-word enull null (BFalse)) "World" (TTyCtor $ Nil _) $ None _))
   (let ((many e4)) (bind-builtin eworld "Predates"
                    (TTyCtor (Cons _ (ty-entry "A" type-term) $ Cons _ (ty-entry "a" $ TBound 0) $
@@ -3946,11 +3939,11 @@
   (let ((many ushape)) (Cons _ 0 $ Cons _ 0 $ Nil _))
   (let ((many uc)) (MkCtor "Unique" unique-id 0 0 (BTrue) (None _) ushape (BFalse)))
   (let ((many sc)) (MkCtor "Shared" shared-id 1 0 (BTrue) (None _) ushape (BFalse)))
-  (let ((many eu) (many ui)) (bind-closed esharing (Some _ $ NSrc "Unique") (None _) (BFalse) (Many) (BCtorFn _ uc) (TValCtor (Nil _) sharing-term) (None _) delegate-id))
-  (let ((many es) (many si)) (bind-closed eu (Some _ $ NSrc "Shared") (None _) (BFalse) (Many) (BCtorFn _ sc) (TValCtor (Nil _) sharing-term) (None _) delegate-id))
+  (let ((many eu) (many ui)) (bind-closed esharing (Some _ $ NSrc "Unique") (None _) (BFalse) (Many) (BCtorFn _ uc) (TValCtor (Nil _) sharing-term) (None _)))
+  (let ((many es) (many si)) (bind-closed eu (Some _ $ NSrc "Shared") (None _) (BFalse) (Many) (BCtorFn _ sc) (TValCtor (Nil _) sharing-term) (None _)))
   (let ((many ucs)) (Cons _ uc $ Cons _ sc $ Nil _))
   (let ((many umcs)) (Cons _ (MkMCtor (Many) $ TVar ui) $ Cons _ (MkMCtor (Many) $ TVar si) $ Nil _))
-  (let ((many em) (many mid)) (bind-closed es (None _) (None _) (BFalse) (Many) (BMat _ $ MkAdt "Sharing" (BTrue) ucs (None _) (BFalse)) (TMatchable (DEnum) (BFalse) (BFalse) (TVar sharing-id) umcs) (None _) delegate-id))
+  (let ((many em) (many mid)) (bind-closed es (None _) (None _) (BFalse) (Many) (BMat _ $ MkAdt "Sharing" (BTrue) ucs (None _) (BFalse)) (TMatchable (DEnum) (BFalse) (BFalse) (TVar sharing-id) umcs) (None _)))
   (let ((many coercible-tele)) (Cons _ (ty-entry "sa" sharing-term) $ Cons _ (ty-entry "A" type-term) $ Cons _ (ty-entry "a" $ TBound 0) $ Cons _ (ty-entry "sb" sharing-term) $ Cons _ (ty-entry "B" type-term) $ Cons _ (ty-entry "b" $ TBound 0) $ Nil _))
   (let ((many e6)) (bind-builtin (env-settled $ env-open em mid) "Coercible" (TTyCtor coercible-tele) $ None _))
   (let ((many delegate-tele)) (Cons _ (ty-entry "sg" sharing-term) $ Cons _ (ty-entry "G" type-term) $ Cons _ (ty-entry "g" $ TBound 0) $ Cons _ (ty-entry "sf" sharing-term) $ Cons _ (ty-entry "F" type-term) $ Cons _ (ty-entry "f" $ TBound 0) $ Nil _))
@@ -3959,7 +3952,7 @@
   (let ((many e7)) $ bind-builtin eatfn "Special" (TTyCtor $ Nil _) $ None _)
   (let ((many e8) (many ctors) (many mctors)) $ bind-specials sp-table e7 0 $ list-replicate _ (list-length _ sp-table) 0)
   (let ((many adt)) (MkAdt "Special" (BTrue) ctors (None _) (BFalse)))
-  (let ((many e9) (many m)) $ bind-closed e8 (None _) (None _) (BFalse) (Many) (BMat _ adt) (TMatchable (DEnum) (BFalse) (BFalse) (TVar special-id) mctors) (None _) delegate-id)
+  (let ((many e9) (many m)) $ bind-closed e8 (None _) (None _) (BFalse) (Many) (BMat _ adt) (TMatchable (DEnum) (BFalse) (BFalse) (TVar special-id) mctors) (None _))
   (bind-special-names sp-table ctors $ env-settled $ env-open e9 m))
 
 

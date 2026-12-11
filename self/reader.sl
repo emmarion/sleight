@@ -152,7 +152,7 @@
 
 (def-fns _ $ (many lit-count : (many (Unescaped) u) (many (String) rest) -> (many (Nat) n))
   (match many u _
-    ((ReadOk _ used _) (nat-pred $ nat-pred used))
+    ((ReadOk _ used) (nat-pred $ nat-pred used))
     ((ReadBadEscape off _) (nat-pred off))
     (else (let ((many n) (erased _)) (str-length rest)) n)))
 
@@ -206,14 +206,18 @@
 (def-fns _ $ (many pragma-limit : (many (List $ Syn) words) -> (many (Nat) n))
   (match many (str-eqb (pragma-first words) "warn") _ ((BTrue) 2) ((BFalse) 3)))
 
-(def-fns _ $ (many pragma-field : (many (Maybe $ Spot) start) (many (Rope) cur) (many (List $ Syn) words) -> (many (List $ Syn) r))
+(def-fns _ $ (many pragma-field : (many (Maybe $ Spot) start) (many (Rope) cur) (many (List $ Syn) words) -> (many (List $ Syn) r) (many (Maybe $ Tok) halt))
   (let ((many text)) $ rope-str cur)
-  (match many start _
-    ((None _) words)
-    ((Some _ p) (Cons _ (RAtom p $ NSrc text) words))))
+  (let-match many start (Some _ p) ((None _) (values words (None _))))
+  (let-match many (nat-lt (list-length _ words) $ pragma-limit words) (BTrue) ((BFalse) (values (Cons _ (RAtom p $ NSrc text) words) (None _))))
+  (match many (word-item p text) _
+    ((TItem r) (values (Cons _ r words) (None _)))
+    ((TError q m) (values words (Some _ $ THalt q m)))
+    (else (values (Cons _ (RAtom p $ NSrc text) words) (None _)))))
 
 (def-fns _ $ (many pragma-tok : (many (Spot) pos) (many (Maybe $ Spot) start) (many (Rope) cur) (many (List $ Syn) words) -> (many (Tok) t))
-  (TPragma pos $ list-rev _ $ pragma-field start cur words))
+  (let ((many ws) (many halt)) $ pragma-field start cur words)
+  (match many halt _ ((Some _ t) t) ((None _) (TPragma pos $ list-rev _ ws))))
 
 (def-fns _ $ (many is-atom-text : (many (Syn) r) (many (String) x) -> (many (Bool) b))
   (let-match many r (RAtom _ y) (else (BFalse)))
@@ -292,9 +296,11 @@
     (match many (is-blank c) _
       ((BTrue)
         (let-match many start (Some _ _) ((None _) (tail $ pragma-line rest line (Succ col) pos words start cur blanks acc)))
-        (match many (nat-lt (list-length _ words) $ pragma-limit words) _
-          ((BTrue) (tail $ pragma-line rest line (Succ col) pos (pragma-field start cur words) (None _) (REmpty) (REmpty) acc))
-          ((BFalse) (tail $ pragma-line rest line (Succ col) pos words start cur (RCat blanks $ RChar c) acc))))
+        (let-match many (nat-lt (list-length _ words) $ pragma-limit words) (BTrue)
+          ((BFalse) (tail $ pragma-line rest line (Succ col) pos words start cur (RCat blanks $ RChar c) acc)))
+        (let ((many ws) (many halt)) $ pragma-field start cur words)
+        (let-match many halt (None _) ((Some _ t) (end-toks t acc)))
+        (tail $ pragma-line rest line (Succ col) pos ws (None _) (REmpty) (REmpty) acc))
       ((BFalse)
         (let-match many start (None _)
           ((Some _ _) (tail $ pragma-line rest line (Succ col) pos words start (RCat (RCat cur blanks) $ RChar c) (REmpty) acc)))
@@ -330,7 +336,7 @@
     (let ((many pragma)) $ match many kind (((Bool) _)) ((SKPragma _ _ _) (BTrue)) (else (BFalse)))
     (let ((many stop) (many line2) (many col2)) (lit-walk s len ls count le (Zero) count (AddZero count) pragma line col))
     (let-match many stop (BFalse) ((BTrue) (end-toks (THalt pos "a pragma ends with its line") acc)))
-    (let-match many u (ReadOk body _ _)
+    (let-match many u (ReadOk body _)
       ((ReadBadEscape _ e) (end-toks (bad-escape (MkSpot line2 $ Succ col2) e) acc))
       (else (unterminated pos acc)))
     (let ((many _) (many after) (erased ap) (erased _)) (str-split s count len ls le))
@@ -424,10 +430,10 @@
               (let-match many (region-named opened n) (Some _ first)
                 ((None _) (tail $ parse-toks rest stack (Cons _ (MkRegion (nat-add (list-length _ opened) $ list-length _ closed) n l $ None _) opened) closed tops)))
               (match many first _ ((MkRegion _ _ fp _)
-                (values stack (Some _ $ MkSynErr l (str-cat3 "`;! suppress warn` for `" n "` is already open") (BFalse) $ Some _ $ MkPair _ _ fp "opened here") closed tops))))
+                (values stack (Some _ $ MkSynErr l (str-cat3 "`;! suppress warn` for `" (spell-text n) "` is already open") (BFalse) $ Some _ $ MkPair _ _ fp "opened here") closed tops))))
             ((BFalse)
               (let-match many (region-named opened n) (Some _ r)
-                ((None _) (values stack (syn-err l $ str-cat3 "`;! restore warn` for `" n "` has no open `;! suppress warn`") closed tops)))
+                ((None _) (values stack (syn-err l $ str-cat3 "`;! restore warn` for `" (spell-text n) "` has no open `;! suppress warn`") closed tops)))
               (match many r _ ((MkRegion i _ from _)
                 (tail $ parse-toks rest stack (region-drop opened n $ Nil _) (Cons _ (MkRegion i n from $ Some _ l) closed) tops))))))))
     ((TClose l)

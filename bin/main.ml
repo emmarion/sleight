@@ -8,8 +8,10 @@ let world args =
     out = flush_to stdout; err = flush_to stderr; args; env = Sys.getenv_opt; envs = Program.host_envs; cwd = Sys.getcwd;
     exit; print = print_endline; exec = true; fence = ref Program.unconfined; limit = ref None; used = ref 0 }
 
+let read_file path = try Program.read_file path with Sys_error m -> prerr_endline m; exit 1
+
 let run consume (env, _) path =
-  let src = if path = "-" then In_channel.input_all stdin else Program.read_file path in
+  let src = if path = "-" then In_channel.input_all stdin else read_file path in
   let files = Reader.files path src in
   List.fold_left
     (fun (env, _) (f : Reader.file) -> match report f.name (fun () -> Elab.run_file ~consume env f) with Some env -> (env, f.name) | None -> exit 1)
@@ -42,7 +44,7 @@ let repl consume env =
         consumed := Env.IntMap.empty;
         let trace = !Env.trace and goal = !Elab.goal and discharged = !Elab.discharged in
         loop
-          (match report "repl" (fun () -> List.fold_left (fun env f -> Elab.run_toplevel ~consume ~path:"repl" env (Reader.parse f)) env (Reader.files "repl" src)) with
+          (match report "repl" (fun () -> List.fold_left (fun env (f : Reader.file) -> Elab.run_toplevel ~consume ~path:"repl" ~file:f.name env (Reader.parse f)) env (Reader.files "repl" src)) with
            | Some env -> env
            | None ->
                Env.trace := trace;
@@ -75,7 +77,7 @@ let () =
   Extract.reads := values "--confine-read";
   Extract.writes := values "--confine-write";
   Extract.output_bytes := option "--confine-output-bytes";
-  Option.iter (fun p -> Special.help := Program.read_file p) (option "--hints");
+  Option.iter (fun p -> Special.help := read_file p) (option "--hints");
   Option.iter (fun f -> match Ffi_core.nat_of_string f with Some n when Z.fits_int n -> Eval.fuel := Some (Z.to_int n) | _ -> prerr_endline "--eval-fuel takes a number"; exit 1) (option "--eval-fuel");
   Option.iter (fun n -> if Ffi_core.nat_of_string n = None then (prerr_endline "--inline must be a non-negative integer"; exit 1) else Program.inline := Some n) (option "--inline");
   Value.use_externs := not (flag "--no-extern");
@@ -85,13 +87,14 @@ let () =
   Extract.with_exec := not (flag "--no-exec");
   Reader.shape_notes := not (flag "--no-shape-note");
   let fail m = prerr_endline m; exit 1 in
+  Option.iter (fun b -> Result.iter_error fail (Driver_core.output_limit b)) !Extract.output_bytes;
   if flag "--byte" && build = None then fail "--byte needs --build";
   Elab.goal_mode := Option.fold ~none:Elab.Unrequired ~some:(fun m -> match List.assoc_opt m Elab.goal_modes with Some m -> m | None -> fail "--goal takes none, open or proved") (option "--goal");
   Elab.bounded_stack := Option.fold ~none:`None ~some:(fun m -> match List.assoc_opt m Elab.bounded_stack_modes with Some m -> m | None -> fail "--bounded-stack takes none, warn or error") (option "--bounded-stack");
   let passed = ref false in
   if !Elab.goal_mode <> Elab.Unrequired then at_exit (fun () -> print_endline (Program.goal_verdict !Elab.goal_mode !passed));
   Option.iter fail (Program.goal_refusal !Elab.goal_mode (List.map fst flags));
-  let consume = if extract = None && build = None then Program.consume (Program.start !Extract.reads !Extract.writes !Extract.output_bytes !Extract.with_env !Extract.with_exec (world program_args)) else fun _ _ _ -> () in
+  let consume = if extract = None && build = None && !Elab.goal_mode = Elab.Unrequired then Program.consume (Program.start !Extract.reads !Extract.writes !Extract.output_bytes !Extract.with_env !Extract.with_exec (world program_args)) else fun _ _ _ -> () in
   let warned = ref false and pending = ref [] in
   let strict = flag "--warnings-as-errors" in
   if strict then (let warn = !Env.warn in Env.warn := fun s -> warned := true; warn s);

@@ -1282,7 +1282,7 @@
   (let-match many k (Succ _) ((Zero) (values env hs h (le-refl hs) null-id)))
   (let ((many key)) $ str-cat "slot " $ nat-str k)
   (let-match many (lit-lookup env $ LKSpelled key) (None _) ((Some _ t) (values env hs h (le-refl hs) t)))
-  (let ((many env2) (erased hs2) (many h2) (erased sf) (many t)) $ bind-lit env _ h (Many) (BToken _) slot-term (None _))
+  (let ((many env2) (erased hs2) (many h2) (erased sf) (many t)) $ bind-lit env _ h (Many) (BExt _ $ PNat k) slot-term (None _))
   (let ((many facts)) $ Cons _ (MkLitFact t slot-term (None _) $ Some _ $ TVar t) $ Nil _)
   (let ((many env3)) $ env-enter-facts env2 facts)
   (let-match many (env-literals env3) (MkLitTable sp st))
@@ -1424,7 +1424,7 @@
 ; denotes, holding the value or, when erased, the token, and a handle to it.
 (def-fns _ $ (many mint-at : (many (Env) e) (erased (Hist Block) hs) (many (Heap hs) hp) (many (Multiplicity) mult) (many (Term) ty) (many (Maybe $ Term) rule) (many (Maybe $ Ref Block hs) value) ->
     (many (Env) r) (erased (Hist Block) hs2) (many (Heap hs2) hp2) (erased (Suffix Block hs2 hs) le) (many (Ref Block hs2) v))
-  (let ((many e2) (many en2) (many x)) $ bind-entry e _ (heap-entries _ hp) (BFalse) (BTrue) (None _) (None _) (BFalse) mult ty rule delegate-id)
+  (let ((many e2) (many en2) (many x)) $ bind-entry e _ (heap-entries _ hp) (BFalse) (BTrue) (None _) (None _) (BFalse) mult ty rule)
   (let ((many hp1)) $ heap-with-entries _ hp en2)
   (let ((erased _) (many hp2) (erased s1) (many a)) $ match many value (((Hist Block) h1) ((Heap h1) p1) ((Suffix Block h1 hs) q1) ((Ref Block h1) b))
     ((Some _ v) (values hs hp1 (le-refl hs) v))

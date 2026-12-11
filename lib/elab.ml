@@ -884,13 +884,12 @@ let pattern env what mode (scrut : res) l c mults extra fields =
   let cell = List.nth fields n in
   (List.filteri (fun i _ -> i < n) fields, Some ((binder_or l cell "a cell binder"), loc cell))
 
-let pattern_cell ?state env l mult scrut c fids name =
+let pattern_cell ~state env l mult scrut c fids name =
   match name with
   | None -> (env, None)
   | Some (name, at) ->
       let _, params, _ = cell_shape env l mult c in
       let slots = List.map slot_of (runtime_ids params fids) in
-      let state = match state, scrut.term with Some s, _ -> s | None, Var x -> (entry env x).state | None, _ -> Hypothetical in
       let x, env = bind env ~word:true ~at name mult state (Cell (Var c, slots)) in
       track env Optional x;
       (placed env x scrut.place, Some x)
@@ -982,7 +981,7 @@ and elab_type_form env l sp args =
 (* `(slot-of x)`: the automatic slot of `x`'s binder (section 35), a direct variable reference and no use. *)
 and slot_var env l = function
   | [ a ] ->
-      let env, x = atom_entry_or env (loc a) a "a direct variable reference" in
+      let env, x = entry_named env (loc a) a "a direct variable reference" in
       unwritten env (loc a) "`slot-of`" x;
       (env, x)
   | _ -> error l "%s" (help env (Sp.misuse Sp.SlotOf))
@@ -1283,7 +1282,7 @@ let provable_predates env x lvl = (entry env lvl).minted_level && introduced env
 let prove_predates env l x lvl =
   let who y = if (entry env y).name = None then qshow env (Var y) else qname env y in
   if not (entry env lvl).minted_level then error_in env l "%s is not a level minted by `def-lvl`" (who lvl);
-  if introduced env x < 0 then error l "%s is %s, which has no introduction order" (qname env x) (if Hashtbl.mem literal_of x then "a literal" else "a constant a macro minted");
+  if introduced env x < 0 then error l "%s is %s, which has no introduction order" (qname env x) (if Hashtbl.mem literal_of x then "a literal" else if Seq.exists (fun r -> r.lit_proof = Some x) (Hashtbl.to_seq_values literal_rows) then "a literal's `Numeral` proof" else "a constant a macro minted");
   if introduced env x >= introduced env lvl then error l "%s was not in scope when level %s was minted" (who x) (who lvl);
   mint env (proof_type Prelude.predates [ type_of env x; Var x; Var lvl ])
 
@@ -1879,7 +1878,7 @@ and elab_special ?sink ?final demand tele env expect l sp args =
   | Sp.ProvePredates, [ x; lv ] ->
       let env, lv = level_binder env l lv in
       let env, x = match x with
-        | Atom _ | Handle _ | Nat _ | Char _ | Str _ | Wild _ -> atom_entry ~at:l env x
+        | Atom _ | Handle _ | Nat _ | Char _ | Str _ | Wild _ -> entry_named env l x "a variable"
         | _ -> (match elab_term env x with env, Var x -> (env, x) | _ -> error l "expected a variable or a fetch form, got %s" (tick (Reader.show x))) in
       erased (prove_predates env l x lv)
   | Sp.PredatesTrans, [ p; q ] ->
@@ -2555,11 +2554,11 @@ and elab_let_match ?(branch_frames = []) spos env l args =
       let run = env.run_pos && smult <> Erased in
       let value = if run then Some (List.hd (run_code env (snd (swrap env scode)))) else None in
       let env = match value,sres.term with Some v, Var x -> set_state env x (Settled v) | _ -> env in
-      let states = Option.map (fun v -> snd (settled_fields env pl c mults v)) value in
+      let states = if not env.run_pos then None else Some (match value with Some v -> snd (settled_fields env pl c mults v) | None -> List.map (fun _ -> Settled V.VToken) tele) in
       let env, fids = open_tele env ~names ~ats:(field_ats tele fields) ~mults ?states tele in
       List.iter (track env Field) fids;
       let env = at l (fun () -> try refine env sres c fids ret with Contradiction msg -> error l "the scrutinee contradicts the facts in force (%s)" (Lazy.force msg)) in
-      let env, cell = pattern_cell env pl smult sres c fids name in
+      let env, cell = pattern_cell ~state:(if env.run_pos then Settled (Option.value value ~default:V.VToken) else Hypothetical) env pl smult sres c fids name in
       ( env,
         if smult = Erased || run then Fun.id
         else fun rest -> snd (swrap env (
@@ -2608,7 +2607,7 @@ and elab_comptime_match env l args =
       let env, fids = open_tele env ~names ~ats:(field_ats tele fields) ~mults ~states tele in
       List.iter (track env Field) fids;
       let env = at l (fun () -> try refine env (res_of env x) c fids ret with Contradiction msg -> error l "internal: the verified value contradicts the facts in force (%s)" (Lazy.force msg)) in
-      let env, _ = pattern_cell env pl smult (res_of env x) c fids name in
+      let env, _ = pattern_cell ~state:(entry env x).state env pl smult (res_of env x) c fids name in
       (env, Fun.id)
   | _ -> error l "%s" (help env (Sp.misuse Sp.ComptimeMatch))
 
@@ -2925,7 +2924,7 @@ let close_goal () =
       let goal = note at (sprintf_in env "%s `(goal %s %s)`" (goal_name m) (speller env (mult_name mult)) (show env ty)) in
       Some (String.concat "\n" (goal :: Option.to_list (Option.map (fun l -> note l (sprintf_in env "by this `qed`")) by)))
 
-let run_toplevel ?(consume = fun _ _ v -> print_endline (V.show v)) ?(path = "-") ?(loading_prelude = false) env items =
+let run_toplevel ?(consume = fun _ _ v -> print_endline (V.show v)) ?(path = "-") ?file ?(loading_prelude = false) env items =
   let rec go env = function
     | [] -> env
     | Reader.Pragma_line (l, words) :: rest -> go (at l (fun () -> pragma env l words)) rest
@@ -2960,11 +2959,10 @@ let run_toplevel ?(consume = fun _ _ v -> print_endline (V.show v)) ?(path = "-"
         if final then env else (if !warn_unused then report_unused env; step env rest source))
   in
   let env = Fun.protect ~finally:report_shadows (fun () -> go env items) in
-  (match items with
-   | item :: _ -> List.iter (fun r -> if not r.Reader.used then warn_at r.from [] "`;! suppress warn` for %s silenced nothing" (tick r.name)) (Option.value ~default:[] (Hashtbl.find_opt Reader.regions (Reader.file_of (Reader.top_loc item))))
-   | [] -> ());
+  let file = match file, items with Some f, _ -> Some f | None, item :: _ -> Some (Reader.file_of (Reader.top_loc item)) | None, [] -> None in
+  Option.iter (fun f -> List.iter (fun r -> if not r.Reader.used then warn_at r.from [] "`;! suppress warn` for %s silenced nothing" (tick_name (Src r.name))) (Option.value ~default:[] (Hashtbl.find_opt Reader.regions f))) file;
   env
 
 let run_file ?consume env (f : Reader.file) =
   let warned = Indent.warn f in
-  run_toplevel ?consume ~path:f.name env (Reader.parse ~shape:(not warned) f)
+  run_toplevel ?consume ~path:f.name ~file:f.name env (Reader.parse ~shape:(not warned) f)
