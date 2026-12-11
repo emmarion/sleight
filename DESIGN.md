@@ -140,6 +140,8 @@ given for an at-match itself or for a skipped call (§39). A `;! warn`
 must be written between top-level forms. It is an error to write a
 second `;! warn` for the same name, to name something not in scope or
 neither a constructor nor a function, or to omit the message.
+NAME is written as a name is anywhere else (§1): a word that cannot be
+a name, such as `__foo` or `42`, is written as a raw name, `#"__foo"`.
 
 `;! suppress warn NAME` silences these warnings for `NAME` until the
 matching `;! restore warn NAME`, or to the end of the file if there is

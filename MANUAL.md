@@ -119,7 +119,8 @@ plus 4096 per file or directory it creates, while it has a limit; what it
 writes with none is not counted. It sets or lowers its own limit with
 `ConfineOutputBytes`; a `Nat` too large for an OCaml `int` means no limit
 (`tests/io_output_limit.sl`, ASSUMPTIONS.md 199). Like the fence,
-it is embedded under `--extract`, and slc takes it too.
+it is embedded under `--extract`, and slc takes it too. Its value is
+checked in every mode, whether or not the program is run.
 
 `--no-env` hides the environment from the program: `GetEnv` answers
 `None` and `GetEnvs` the empty list. Like the fence, under
