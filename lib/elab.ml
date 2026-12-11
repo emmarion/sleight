@@ -2001,7 +2001,8 @@ and elab_special ?sink ?final demand tele env expect l sp args =
   | sp, _ when List.mem sp Sp.statements -> error l "%s is a statement, not an expression%s" (tick ("(" ^ speller env (Sp.name sp) ^ if args = [] then ")" else " ...)")) (help env (Sp.hints (Sp.name sp)))
   | sp, _ -> error l "%s" (help env (Sp.misuse sp))
 
-and imm_proofs env l (o, n) old fresh =
+and imm_proofs env l pos (o, n) old fresh =
+  if pos = Erased then error_in env l "`imm` marks a store, and an erased position performs none";
   let t = needs_prelude env l "imm" "Imm" in
   List.fold_left (fun env (raw, s) ->
     let ty = App (Var t, [ Prelude.slot_term; s ]) in
@@ -2020,7 +2021,7 @@ and cell_items env pos l ~stores (what, il, c, params) slots items =
     (try ignore (unify env r.ty Prelude.slot_term) with Contradiction _ | Ill_typed _ -> error l "expected a `(Slot)` or `_`, got %s" (qshow env r.ty));
     settle_res env l r;
     let env = match imm with
-      | Some p when stores -> imm_proofs env l p old r.term
+      | Some p when stores -> imm_proofs env l pos p old r.term
       | Some _ -> error_in env l "`imm` marks a store into a cell, and %s fills a fresh one" what
       | None -> env in
     let x = fresh () in
@@ -2048,7 +2049,7 @@ and elab_cell_invoke ?taken ?(demand = Fixed) ?(frames = []) ?tele env expect l 
     if omits mark && not same then error_in env l "`at` argument %d is not in its slot's location class" (i+1);
     let env, imm = match mark with
       | `Imm _ when full -> error_in env l "`imm` marks a store, and an `at`-wrapped invocation performs none"
-      | `Imm p -> (imm_proofs env l p (List.nth slots i) (SlotOf t), true)
+      | `Imm p -> (imm_proofs env l pos p (List.nth slots i) (SlotOf t), true)
       | _ -> (env, false) in
     (env, i+1, if omits mark then writes else (i, imm, List.nth codes i) :: writes)) (env, 0, []) (List.combine params (List.rev acc)) marked in
   let copies = shared && writes <> [] in

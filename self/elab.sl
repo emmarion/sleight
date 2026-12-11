@@ -3500,6 +3500,12 @@
 (def-fns _ $ (many refuse-mark : (many (Env) env) (many (Bool) bad) (many (CellMark) m) (many (String) msg) -> (many (Env) r))
   (match many bad _ ((BTrue) (env-error env $ say env $ str-cat (cell-mark-name m) msg)) ((BFalse) env)))
 
+(def-fns _ $ (many imm-dues : (many (Env) env) (many (Multiplicity) pos) (many (Syn) o) (many (Term) old) (many (Syn) n) (many (Term) new) ->
+    (many (Env) r) (many (List $ Pair (Syn) (Term)) dues))
+  (match many (mult-eq pos $ Erased) _
+    ((BTrue) (values (env-error env $ say env "`imm` marks a store, and an erased position performs none") (Nil _)))
+    ((BFalse) (values env $ Cons _ (MkPair _ _ o old) $ Cons _ (MkPair _ _ n new) $ Nil _))))
+
 (def-fns _ $ (many cell-mark-token : (many (Env) env) (many (Bool) skip) (many (Syn) raw) -> (many (Env) env2) (many (Maybe $ CellMark) mark))
   (let-match many raw (RList _ items) (else (values env $ None _)))
   (let-match many items (Cons _ m rest) ((Nil _) (values env $ None _)))
@@ -3543,7 +3549,7 @@
   (let-match many w (MkPair _ _ index x))
   (tail $ cell-invoke-writes-codes env ctx rest $ Cons _ (MkPair _ _ index $ var-code env ctx x) acc))
 
-(def-fns _ $ (many cell-invoke-writes-go : (many (Env) env) (many (List $ List $ Nat) ctx) (many (Bool) full)
+(def-fns _ $ (many cell-invoke-writes-go : (many (Env) env) (many (List $ List $ Nat) ctx) (many (Bool) full) (many (Multiplicity) pos)
     (subterm many (List $ Entry) params) (many (List $ Term) terms) (many (List $ CellMark) marks)
     (many (List $ Term) slots) (many (Nat) index) (many (List $ Pair (Nat) (Nat)) rws) (many (List $ Nat) rimms) (many (List $ Pair (Syn) (Term)) rdues) ->
     (many (Env) env2) (many (List $ Pair (Nat) $ Code ctx many-one) writes) (many (List $ Nat) imms) (many (List $ Pair (Syn) (Term)) dues))
@@ -3554,7 +3560,7 @@
     ((Nil _) (values (CMStore) (Nil _))) ((Cons _ x xs) (values x xs))))
   (let ((many marked)) $ match many mark (((Bool) _)) ((CMStore) (BFalse)) (else (BTrue)))
   (match many (entry-mult param) _
-    ((Erased) (tail $ cell-invoke-writes-go (refuse-mark env marked mark " cannot mark an erased argument") ctx full rest ts ms slots index rws rimms rdues))
+    ((Erased) (tail $ cell-invoke-writes-go (refuse-mark env marked mark " cannot mark an erased argument") ctx full pos rest ts ms slots index rws rimms rdues))
     (else
       (let ((many slot) (many ss)) (match many slots (((Term) _) ((List $ Term) xs))
         ((Nil _) (values (TErr "missing slot") (Nil _))) ((Cons _ x xs) (values x xs))))
@@ -3563,19 +3569,23 @@
       (let ((many env1)) (refuse-when env (and omit (not same))
         (str-cat3 "`at` argument " (nat-str (Succ index)) " is not in its slot's location class")))
       (let ((many env2) (many immediate) (many due)) $ match many mark (((Env) _) ((Bool) _) ((List $ Pair (Syn) (Term)) _))
-        ((CMImm o n) (values (refuse-mark env1 full mark " marks a store, and an `at`-wrapped invocation performs none") (BTrue)
-          (Cons _ (MkPair _ _ o slot) $ Cons _ (MkPair _ _ n $ TSlotOf term) $ Nil _)))
+        ((CMImm o n)
+          (let ((many env1i) (many due)) $ match many full (((Env) _) ((List $ Pair (Syn) (Term)) _))
+            ((BTrue) (values (refuse-mark env1 full mark " marks a store, and an `at`-wrapped invocation performs none")
+              (Cons _ (MkPair _ _ o slot) $ Cons _ (MkPair _ _ n $ TSlotOf term) $ Nil _)))
+            ((BFalse) (imm-dues env1 pos o slot n $ TSlotOf term)))
+          (values env1i (BTrue) due))
         (else (values env1 (BFalse) (Nil _))))
-      (tail $ cell-invoke-writes-go env2 ctx full rest ts ms ss (Succ index)
+      (tail $ cell-invoke-writes-go env2 ctx full pos rest ts ms ss (Succ index)
         (match many omit (((List $ Pair (Nat) (Nat)) _)) ((BTrue) rws) ((BFalse) (Cons _ (MkPair _ _ index $ term-var term) rws)))
         (match many immediate (((List $ Nat) _)) ((BTrue) (Cons _ index rimms)) ((BFalse) rimms))
         (list-rev-onto _ due rdues)))))
 
-(def-fns _ $ (many cell-invoke-writes : (many (Env) env) (many (List $ List $ Nat) ctx) (many (Bool) full)
+(def-fns _ $ (many cell-invoke-writes : (many (Env) env) (many (List $ List $ Nat) ctx) (many (Bool) full) (many (Multiplicity) pos)
     (subterm many (List $ Entry) params) (many (List $ Term) terms) (many (List $ CellMark) marks)
     (many (List $ Term) slots) (many (Nat) index) -> (many (Env) env2) (many (List $ Pair (Nat) $ Code ctx many-one) writes)
     (many (List $ Nat) imms) (many (List $ Pair (Syn) (Term)) dues))
-  (cell-invoke-writes-go env ctx full params terms marks slots index (Nil _) (Nil _) (Nil _)))
+  (cell-invoke-writes-go env ctx full pos params terms marks slots index (Nil _) (Nil _) (Nil _)))
 
 (def-fns _ $ (many cell-read-bindings-pairs : (many (Env) env) (many (List $ List $ Nat) ctx) (many (Nat) sid) (many (Ctor) k2)
     (subterm many (List $ Pair (Nat) (Nat)) rps) (many (List $ Pair (Nat) $ Code ctx many-one) acc) -> (many (List $ Pair (Nat) $ Code ctx many-one) pairs))

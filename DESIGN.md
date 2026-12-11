@@ -1800,8 +1800,8 @@ fact in the fact table.
 store whose old and new words are both immediates. `o` and `n` are
 erased proofs `(Imm (Slot) s)` (§44) for the slot overwritten and the slot
 written. It is refused where nothing is stored: before `_`, before an
-erased argument, after another mark, in a `cell-alloc`, and inside
-`(at m (u ...))`.
+erased argument, after another mark, in a `cell-alloc`, inside
+`(at m (u ...))`, and in an erased position.
 
 ## 38. `Slot` and `cell-match`
 
