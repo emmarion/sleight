@@ -1,0 +1,20 @@
+; error: unbound name `WasUnbound`
+(def-fns _ $ (many check-res : (unique (MacroWorld) mw at vacant-slot) (many (Pos) here) (many (List $ Raw) _args) ->
+    (unique (MacroWorld) mw2 at mw) (many (List $ Raw) out))
+  (let ((unique mw1) (many r)) (resolve mw (SName "Foo")))
+  (let ((many cname))
+    (match many r (((String) _))
+      ((RUnbound) "WasUnbound")
+      (else "WasBound")))
+  (let ((many ctor))
+    (RawList here
+      $ Cons _ (RawSymbol here (SName "many"))
+      $ Cons _ (RawSymbol here (SName cname))
+      $ Cons _ (RawSymbol here (SName ":"))
+      $ Cons _ (RawSymbol here (SName "->"))
+      $ Cons _ (RawList here (Cons _ (RawSymbol here (SName "Foo")) $ Nil _))
+      $ Nil _))
+  (values mw1 (Cons _ ctor $ Nil _)))
+(let ((many mk-ctor)) (MkMacro _ check-res))
+(def-adts $ (Foo : -> Type) enum (mk-ctor))
+(WasUnbound)

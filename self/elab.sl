@@ -3994,6 +3994,11 @@
   (match many p _
     ((MkPair _ _ id v) (tail $ set-settled-states rest $ set-state-closed env id v))))
 
+(def-fns _ $ (many erased-tokens : (subterm many (List $ Pair (Multiplicity) $ Nat) cs) (many (List $ Pair (Nat) $ Block (Ref Block (HEmpty Block))) acc) -> (many (List $ Pair (Nat) $ Block (Ref Block (HEmpty Block))) r))
+  (let-match many cs (Cons _ p rest) ((Nil _) acc))
+  (let-match many p (MkPair _ _ m c))
+  (match many m _ ((Erased) (tail $ erased-tokens rest $ Cons _ (MkPair _ _ c $ BToken _) acc)) (else (tail $ erased-tokens rest acc))))
+
 (def-fns _ $ (many ctor-values-onto : (subterm many (List $ Ctor) cs) (many (List $ Pair (Nat) $ Block (Ref Block (HEmpty Block))) acc) -> (many (List $ Pair (Nat) $ Block (Ref Block (HEmpty Block))) r))
   (match many cs _
     ((Nil _) (list-rev _ acc))

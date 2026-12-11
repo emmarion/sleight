@@ -2788,7 +2788,7 @@ and elab_def_adts env adts =
     | List (_, List (al, n :: colon :: sg) :: d :: rest) when is_special env colon Sp.Colon -> (
         let ps, ret = split_arrow env al sg in
         match ret with
-        | [ ty ] -> let ms, ctors = def_marks env al [ Sp.NewtypeMark; Sp.Extern ] rest in let env, (ctors, splices) = erased_reads (fun env ctors -> let env, ctors, s = spliced_framed env (unframed ctors) in (env, (ctors, s))) env ctors in (env, (al, binder_or al n "a type constructor name", ps, ty, disc_of env al d, ms, (ctors, splices)))
+        | [ ty ] -> let ms, ctors = def_marks env al [ Sp.NewtypeMark; Sp.Extern ] rest in (env, (al, binder_or al n "a type constructor name", ps, ty, disc_of env al d, ms, unframed ctors))
         | _ -> error al "a type constructor declares one return")
     | _ -> malformed env (loc raw) "`def-adts` entry" "def-adts-entry"
   in
@@ -2797,25 +2797,33 @@ and elab_def_adts env adts =
     List.fold_left_map
       (fun env (al, name, ps, ty, _, _, _) ->
         let env, tty = elab_tyctor env al ps [ ty ] in
-        let x, env = bind env ~at:al name Erased (settled env V.VToken) tty in
+        let x, env = bind env ~at:al name Erased Hypothetical tty in
         (env, x))
       env headers
   in
-  let define (env, cids) tid (al, name, _, _, disc, ms, (ctors, splices)) =
-    let ctor env raw =
-      match raw with
-      | List (cl, m :: n :: colon :: rest) when is_special env colon Sp.Colon ->
-          let mult = mult_or env cl m in
-          if mult = Unique then error_in env cl "a constructor declaration cannot be `unique`";
-          let name = binder_or cl n "a constructor name" in
-          let env', tele, ret, ty = elab_valctor env cl rest in
-          if not (returns_own env' tid ret) then error cl "%s must return an application of %s" (tick (spell_binder name)) (qname env tid);
-          if mult = Erased && List.exists (fun e -> e.mult <> Erased) tele then warn_at cl [] "phantom constructor %s has a non-erased field" (tick (spell_binder name));
-          let c, env = bind (carry env env') ~at:cl name mult (if mult = Erased then settled env V.VToken else Hypothetical) ty in
-          (env, (mult, c))
-      | _ -> malformed env (loc raw) "constructor" "constructor"
-    in
-    let env, ctors = List.fold_left_map (fun env (frame, raw) -> Env.with_frame frame (fun () -> ctor env raw)) env ctors in
+  let ctor tid env raw =
+    match raw with
+    | List (cl, m :: n :: colon :: rest) when is_special env colon Sp.Colon ->
+        let mult = mult_or env cl m in
+        if mult = Unique then error_in env cl "a constructor declaration cannot be `unique`";
+        let name = binder_or cl n "a constructor name" in
+        let env', tele, ret, ty = elab_valctor env cl rest in
+        if not (returns_own env' tid ret) then error cl "%s must return an application of %s" (tick (spell_binder name)) (qname env tid);
+        if mult = Erased && List.exists (fun e -> e.mult <> Erased) tele then warn_at cl [] "phantom constructor %s has a non-erased field" (tick (spell_binder name));
+        let c, env = bind (carry env env') ~at:cl name mult Hypothetical ty in
+        (env, (mult, c))
+    | _ -> malformed env (loc raw) "constructor" "constructor"
+  in
+  let rec ctors tid env acc splices = function
+    | (frame, raw) :: rest -> (
+        match Env.with_frame frame (fun () -> erased_reads (fun env raw -> match expand env raw with Some (env, out) -> (env, Some out) | None -> (env, None)) env raw) with
+        | env, Some out -> let n = !expansions in ctors tid env acc ((n, List.length out) :: splices) (List.map (fun r -> (Some n, r)) out @ rest)
+        | env, None -> let env, c = Env.with_frame frame (fun () -> ctor tid env raw) in ctors tid env (c :: acc) splices rest)
+    | [] -> (env, (List.rev acc, List.rev splices))
+  in
+  let typed = List.combine tids headers in
+  let env, blocks = List.fold_left_map (fun env (tid, (_, _, _, _, _, _, raws)) -> ctors tid env [] [] raws) env typed in
+  let define env ((tid, (al, name, _, _, disc, ms, _)), (ctors, splices)) =
     let ctors = List.map (fun (m, c) -> (m, Var c)) ctors in
     let shapes = shapes env al ctors in
     let name = spell_binder name in
@@ -2823,14 +2831,17 @@ and elab_def_adts env adts =
     Ffi.note name adt;
     if List.mem Sp.Extern ms then adt.ext <- Some (Ffi.claim_type al name adt);
     let values = List.map (fun ct -> (ct.V.cid, V.VCtorFn ct)) adt.ctors in
-    let env = if env.run_pos then List.fold_left (fun env (c, v) -> set_state env c (Settled v)) env values else env in
     let mid, env = witness env ~mult:Many ~value:(V.VMatchable adt) (Matchable (disc, List.mem Sp.NewtypeMark ms, List.mem Sp.Extern ms, Var tid, ctors)) in
     let env = open_adt env mid in
     if List.mem Sp.NewtypeMark ms && wrappers disc shapes = [] then error_with al (Env.splice_notes_of splices) "%s is not of newtype shape (section 33)" (tick name);
-    (env, cids @ values @ [ (mid, V.VMatchable adt) ])
+    (env, values @ [ (mid, V.VMatchable adt) ])
   in
-  let env, cids = List.fold_left2 define (env, []) tids headers in
-  (env, if env.run_pos then Fun.id else fun rest -> V.CLet (List.map fst cids, V.CValues (List.map (fun (_, v) -> V.CConst v) cids), rest))
+  let env, cids = List.fold_left_map define env (List.combine typed blocks) in
+  let cids = List.concat cids in
+  if env.run_pos then
+    let erased = tids @ List.concat_map (fun (cs, _) -> List.filter_map (fun (m, c) -> if m = Erased then Some c else None) cs) blocks in
+    (List.fold_left (fun env (x, v) -> set_state env x (Settled v)) env (List.map (fun x -> (x, V.VToken)) erased @ cids), Fun.id)
+  else (env, fun rest -> V.CLet (List.map fst cids, V.CValues (List.map (fun (_, v) -> V.CConst v) cids), rest))
 
 let () = settle_head := computed_head
 
