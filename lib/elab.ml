@@ -2479,8 +2479,8 @@ and elab_let spos env l args =
   let after, wrap, (final_frame, final) = elab_stmts ~within:"item of a `let`'s right-hand side" spos env l rhs in
   let sink = lazy { owner = respell env "the enclosing `let`"; noun = "value"; shown = List.map Reader.show binder_raws; anchors = (bl, respell env "the binders of the enclosing `let` are here") :: Env.splice_notes_of splices } in
   let inner, ress, code = Env.with_frame final_frame (fun () -> elab_expr ?tele ~sink { after with pending = [] } expect final) in
-  let temps = inner.pending in
-  let inner = { inner with pending = after.pending } in
+  let temps = inner.pending @ after.pending in
+  let inner = { inner with pending = env.pending } in
   let values = if env.run_pos && pos_of expect <> Erased then run_code inner code else [] in
   let raw i = snd (List.nth (result_sites env l [ final ] (List.length binders)) i) in
   let bind_one (env, ids, acc) (i, ((b, r), v)) =

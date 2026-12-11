@@ -681,7 +681,7 @@ let host_conversions =
 let nat_conversion = "~nat_to_z:(fun v -> (of_any v : Z.t)) ~nat_of_z:to_any "
 let apply_ocaml =
   "(fun (k : Obj.t) xs -> if xs = [] then (of_any k : unit -> Obj.t) () else List.fold_left (fun f (x : Obj.t) -> (of_any f : Obj.t -> Obj.t) x) k xs)"
-let driver cx =
+let driver cx confined =
   let c = Program.ctor cx.env in
   let lam fs body = Printf.sprintf "(fun %s -> %s)" (params fs) body in
   let make n = let fs = fields (c n) in if fs = [] then build cx (c n) [] else lam fs (build cx (c n) fs) in
@@ -707,11 +707,11 @@ let driver cx =
   Printf.sprintf "let driver = Driver_core.make %s{ %s }\n" host (concat "; " (List.map (fun (k, v) -> "Driver_core." ^ k ^ " = " ^ v) ops))
   ^ Printf.sprintf {|let flush_to oc s o l = output_substring oc s o l; flush oc
 let world = { Driver_core.read_rest = (fun () -> In_channel.input_all stdin); read_line = (fun () -> In_channel.input_line stdin); out = flush_to stdout; err = flush_to stderr; args = List.tl (Array.to_list Sys.argv); env = Sys.getenv_opt; envs = Driver_core.host_envs; cwd = Sys.getcwd; exit; print = print_endline; exec = true; fence = ref Driver_core.unconfined; limit = ref None; used = ref 0 }
-let world = Driver_core.start %s %s %s %b %b world
+let world = Driver_core.start %s world
 let print_final = Driver_core.print world
 let run_program = driver.run_program world
 let run_main = driver.run_main world
-|} (quotes !reads) (quotes !writes) (match !output_bytes with Some b -> "(Some " ^ quote b ^ ")" | None -> "None") !with_env !with_exec
+|} (if confined then Printf.sprintf "%s %s %s %b %b" (quotes !reads) (quotes !writes) (match !output_bytes with Some b -> "(Some " ^ quote b ^ ")" | None -> "None") !with_env !with_exec else "[] [] None true true")
 
 let item cx = function
   | Env.Fns fns ->
@@ -735,10 +735,10 @@ let item cx = function
       let arms = List.map (fun c -> (c, [], Printf.sprintf "print_int %d" c.V.index)) a.V.ctors in
       Buffer.add_string cx.actions (Printf.sprintf "let () = if Sys.argv.(1) = \"%d\" then let v = (of_any %s : unit -> Obj.t) () in %s\n" i (value cx v) (dispatch cx a (all a) "v" arms None))
 
-let emit env items =
+let emit ?(confined = true) env items =
   let cx = collect env items in
   List.iter (item cx) items;
-  let driver = if Program.prelude_opt env "Exit" = None then "let print_final = print_endline" else driver cx in
+  let driver = if Program.prelude_opt env "Exit" = None then "let print_final = print_endline" else driver cx confined in
   let shows = List.rev_map (fun (_, name, n, body) -> Printf.sprintf "%s %s(v : Obj.t) : Ffi_core.shown = %s" name (String.concat "" (List.init n (Printf.sprintf "(p%d : Obj.t -> Ffi_core.shown) "))) !body) !(cx.shows) in
   let types = types cx in
   concat "\n"
@@ -763,21 +763,24 @@ let emit env items =
    index, as many at once as the host has processors, and answers the discriminant each run prints. *)
 let () =
   Elab.native := fun env fs ->
-    let ml = emit env (List.filter (function Env.Fns _ -> true | _ -> false) (List.rev !Env.trace) @ List.mapi (fun i (v, a) -> Env.Native (i, v, a)) fs) in
-    let dir = Filename.temp_file "sleight" ".native" in
-    let file = Filename.concat dir in
+    let ml = emit ~confined:false env (List.filter (function Env.Fns _ -> true | _ -> false) (List.rev !Env.trace) @ List.mapi (fun i (v, a) -> Env.Native (i, v, a)) fs) in
     let exited what = function
       | Ok (0, out, _) -> Ok out
       | Ok (code, out, err) -> Stdlib.Error (Printf.sprintf "%s exited with code %d\n%s%s" what code out err)
       | Stdlib.Error m -> Stdlib.Error m in
     let answer r = Result.bind (exited "the compiled function" r) (fun out -> Option.to_result ~none:("the compiled function printed " ^ out) (int_of_string_opt out)) in
-    let run () =
-      Sys.remove dir;
-      Sys.mkdir dir 0o700;
+    let run dir =
+      let file = Filename.concat dir in
       Program.write_file (file "main.ml") ml;
       Result.map
         (fun _ -> List.map answer (Program.exec_all (Lazy.force Program.processors) (List.mapi (fun i _ -> (file "main", [ string_of_int i ], Program.host_envs (), None, "")) fs)))
         (exited "ocamlfind" (Program.compile false dir (file "main"))) in
-    let result = try run () with (Unix.Unix_error _ | Sys_error _) as e -> Stdlib.Error (Driver_core.explain e) in
-    (try Array.iter (fun f -> Sys.remove (file f)) (Sys.readdir dir); Sys.rmdir dir with Sys_error _ -> ());
+    let rec fresh rng =
+      let dir = Filename.concat (Filename.get_temp_dir_name ()) (Printf.sprintf "sleight%08x.native" (Random.State.bits rng)) in
+      match Unix.mkdir dir 0o700 with () -> dir | exception Unix.Unix_error (Unix.EEXIST, _, _) -> fresh rng in
+    let explained f = try f () with (Unix.Unix_error _ | Sys_error _) as e -> Stdlib.Error (Driver_core.explain e) in
+    explained @@ fun () ->
+    let dir = fresh (Random.State.make_self_init ()) in
+    let result = explained (fun () -> run dir) in
+    (try Array.iter (fun f -> Sys.remove (Filename.concat dir f)) (Sys.readdir dir); Sys.rmdir dir with Sys_error _ -> ());
     result

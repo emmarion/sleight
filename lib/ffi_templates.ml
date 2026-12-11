@@ -6,14 +6,15 @@ type key = Match of string | Build of string * int | Fn of string
 
 let hole h =
   let bad () = failwith ("malformed template hole {" ^ h ^ "}") in
+  if h = "" then bad ();
   let rest = String.sub h 1 (String.length h - 1) in
-  let num () = match int_of_string_opt rest with Some k -> k | None -> bad () in
+  let num () = match int_of_string_opt rest with Some k when k >= 0 -> k | _ -> bad () in
   match h.[0] with
   | 's' when rest = "" -> Scrut
   | 'b' -> Body (num ())
   | 'a' -> Arg (num ())
   | 't' -> Temp (num ())
-  | 'f' -> (match List.map int_of_string_opt (String.split_on_char '.' rest) with [ Some i; Some j ] -> Field (i, j) | _ -> bad ())
+  | 'f' -> (match List.map int_of_string_opt (String.split_on_char '.' rest) with [ Some i; Some j ] when i >= 0 && j >= 0 -> Field (i, j) | _ -> bad ())
   | _ -> bad ()
 
 let pieces text =

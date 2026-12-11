@@ -205,8 +205,9 @@ let spawn (prog, args, env, dir, input) =
 
 let writing j = j.sent < String.length j.input
 
-let reap j =
+let rec reap j =
   match snd (Unix.waitpid [] j.pid) with
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> reap j
   | _ when Buffer.length j.why > 0 -> Error (j.prog ^ ": " ^ Buffer.contents j.why)
   | Unix.WEXITED code -> Ok (code, Buffer.contents j.out, Buffer.contents j.err)
   | Unix.WSIGNALED s | Unix.WSTOPPED s ->
