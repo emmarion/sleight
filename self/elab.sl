@@ -2013,8 +2013,8 @@
 
 (def-fns _ $ (many at-literal : (subterm many (List $ LitEntry) ls) (many (Env) env) (many (Term) p) -> (many (Maybe $ Nat) r))
   (let-match many ls (Cons _ l rest) ((Nil _) (None _)))
-  (let-match many l (MkLitEntry x _ _ _ _))
-  (match many (equal-env env p $ slot-atom x) _ ((BTrue) (Some _ x)) ((BFalse) (tail $ at-literal rest env p))))
+  (let-match many l (MkLitEntry x _ lit _ _))
+  (match many (and (is-some _ lit) $ equal-env env p $ slot-atom x) _ ((BTrue) (Some _ x)) ((BFalse) (tail $ at-literal rest env p))))
 
 ; A variable the code holds physically whose slot is [p], the word an `at` entry is read from (section 36).
 (def-fns _ $ (many at-vacant : (many (Env) env) (many (Term) p) -> (many (Maybe $ Nat) r))
