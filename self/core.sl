@@ -1376,6 +1376,36 @@
     ((KCons _ _ _ rest _ k1)
       (let-match erased ap (ApCons _ _ _ res2 ap2))
       (KCons _ _ _ _ _ $ keys-snoc (Cons (Nat) _ _) rest ks k1 x t res2 ap2))))
+
+(def-adts $ (NotVar : ((Term) t) -> Type)
+  enum
+  (many NvBound : (erased (Nat) k) -> (NotVar $ TBound k))
+  (many NvApp : (erased (Term) h) (erased (List $ Term) args) -> (NotVar $ TApp h args))
+  (many NvCell : (erased (Term) h) (erased (List $ Term) args) -> (NotVar $ TCell h args))
+  (many NvFn : (erased (Bool) uq) (erased (Term) l) (erased (List $ Entry) ps) (erased (List $ Entry) rs) -> (NotVar $ TFn uq l ps rs))
+  (many NvTyCtor : (erased (List $ Entry) ps) -> (NotVar $ TTyCtor ps))
+  (many NvValCtor : (erased (List $ Entry) ps) (erased (Term) ret) -> (NotVar $ TValCtor ps ret))
+  (many NvMatchable : (erased (Disc) d) (erased (Bool) nt) (erased (Bool) ex) (erased (Term) ty) (erased (List $ MCtor) cs) -> (NotVar $ TMatchable d nt ex ty cs))
+  (many NvSlotOf : (erased (Term) c) -> (NotVar $ TSlotOf c))
+  (many NvErr : (erased (String) m) -> (NotVar $ TErr m)))
+
+(def-adts $ (VarView : ((Term) t) -> Type)
+  enum
+  (many IsVar : (many (Nat) x) -> (VarView $ TVar x))
+  (many NotVarOf : (erased (Term) t) (erased (NotVar t) p) -> (VarView t)))
+
+(def-fns _ $ (many var-view : (many (Term) t) -> (many (VarView t) r))
+  (match many t _
+    ((TVar x) (IsVar x))
+    ((TBound k) (NotVarOf _ $ NvBound k))
+    ((TApp h args) (NotVarOf _ $ NvApp h args))
+    ((TCell h args) (NotVarOf _ $ NvCell h args))
+    ((TFn uq l ps rs) (NotVarOf _ $ NvFn uq l ps rs))
+    ((TTyCtor ps) (NotVarOf _ $ NvTyCtor ps))
+    ((TValCtor ps ret) (NotVarOf _ $ NvValCtor ps ret))
+    ((TMatchable d nt ex ty cs) (NotVarOf _ $ NvMatchable d nt ex ty cs))
+    ((TSlotOf c) (NotVarOf _ $ NvSlotOf c))
+    ((TErr m) (NotVarOf _ $ NvErr m))))
 ; ---- Freshness: every variable of a term is a rule-free entry of a table. Canonicalization returns it.
 
 (def-adts
@@ -1389,7 +1419,8 @@
     (many FrTyCtor : (erased (Nat) n) (erased (Facts n) f) (erased (List $ Entry) ps) (erased (FrT n f ps) q) -> (Fr n f $ TTyCtor ps))
     (many FrValCtor : (erased (Nat) n) (erased (Facts n) f) (erased (List $ Entry) ps) (erased (Term) ret) (erased (FrT n f ps) q) (erased (Fr n f ret) p) -> (Fr n f $ TValCtor ps ret))
     (many FrMatchable : (erased (Nat) n) (erased (Facts n) f) (erased (Disc) d) (erased (Bool) nt) (erased (Bool) ex) (erased (Term) ty) (erased (List $ MCtor) cs) (erased (Fr n f ty) p) (erased (FrM n f cs) q) -> (Fr n f (TMatchable d nt ex ty cs)))
-    (many FrSlotOf : (erased (Nat) n) (erased (Facts n) f) (erased (Term) c) -> (Fr n f $ TSlotOf c))
+    (many FrSlotVar : (erased (Nat) n) (erased (Facts n) f) (erased (Nat) x) -> (Fr n f $ TSlotOf $ TVar x))
+    (many FrSlotOf : (erased (Nat) n) (erased (Facts n) f) (erased (Term) c) (erased (Fr n f c) p) -> (Fr n f $ TSlotOf c))
     (many FrErr : (erased (Nat) n) (erased (Facts n) f) (erased (String) m) -> (Fr n f $ TErr m)))
   ((FrL : ((Nat) n) ((Facts n) f) ((List $ Term) ts) -> Type)
     enum
@@ -1443,6 +1474,10 @@
 (def-fns _ $ (erased fr-var : (erased (Nat) n) (erased (Facts n) f) (erased (Nat) x) (erased (Fr n f $ TVar x) p) -> (erased (In x n f) q))
   (let-match erased p (FrVar _ _ _ q))
   q)
+
+(def-fns _ $ (erased fr-slot : (erased (Nat) n) (erased (Facts n) f) (erased (Term) c) (erased (Fr n f $ TSlotOf c) p) (erased (NotVar c) nv) -> (erased (Fr n f c) pc))
+  (let-match erased p (FrSlotOf _ _ _ pc) (absurd (FrSlotVar _ _ _) nv))
+  pc)
 
 (def-fns _ $ (erased fr-app : (erased (Nat) n) (erased (Facts n) f) (erased (Term) h) (erased (List $ Term) args) (erased (Fr n f $ TApp h args) p) -> (erased (Fr n f h) ph) (erased (FrL n f args) pa))
   (let-match erased p (FrApp _ _ _ _ ph pa))
@@ -1525,6 +1560,9 @@
   (values (GAv _ _ _ _ pt a) $ GMAv _ _ _ _ pc a))
 
 
+(def-fns _ $ (erased guard-slot : (erased (Term) c) (erased (List $ Nat) seen) (erased (Guard (TSlotOf c) seen) g) (erased (NotVar c) nv) -> (erased (Guard c seen) gc))
+  (let-match erased g (GAv _ _ _ _ p a) ((GTop _) (GTop _)))
+  (GAv _ _ _ _ (fr-slot _ _ _ p nv) a))
 
 (def-fns _ $ (erased guardl-cons : (erased (Term) t) (erased (List $ Term) rest) (erased (List $ Nat) seen) (erased (GuardL (Cons (Term) t rest) seen) g) -> (erased (Guard t seen) gt) (erased (GuardL rest seen) gr))
   (let-match erased g (GLAv _ _ _ _ p a) ((GLTop _) (values (GTop _) $ GLTop _)))
@@ -1657,7 +1695,10 @@
         (let ((many ty2) (erased ft)) $ notail $ canon after ty _ f _ _ pre ord gt c)
         (let ((many cs2) (erased fc)) $ notail $ canon-mctors after cs _ f _ _ pre ord gc c)
         (values (TMatchable d nt ex ty2 cs2) (FrMatchable _ _ _ _ _ _ _ ft fc)))
-      ((TSlotOf cn) (values t $ FrSlotOf _ _ cn))
+      ((TSlotOf cn)
+        (let-match many (var-view cn) (NotVarOf _ nv) ((IsVar x) (values t $ FrSlotVar _ _ x)))
+        (let ((many cn2) (erased fc)) $ notail $ canon after cn _ f _ _ pre ord (guard-slot _ _ g nv) c)
+        (values (TSlotOf cn2) $ FrSlotOf _ _ _ fc))
       ((TErr _) (values t $ FrErr _ _ _))))
   ((many canon-list : (subterm erased (List $ Rule) after) (subterm many (List $ Term) ts) (erased (Nat) n) (many (Facts n) f) (erased (List $ Rule) whole) (erased (List $ Nat) seen) (erased (Prefix seen whole after) pre) (erased (Ord seen after) ord) (erased (GuardL ts seen) g) (erased (C1 (Nil $ Digit) n f whole) c) ->
       (many (List $ Term) r) (erased (FrL n f r) fr))
@@ -1765,7 +1806,10 @@
           ((None _) (None _)))
         (let-match many bt (MkFrBox _ _ _ pt))
         (match many bc _ ((MkFrMBox _ _ _ pc) (Some _ $ MkFrBox _ _ _ (FrMatchable n f d nt ex ty cs pt pc)))))
-      ((TSlotOf cn) (Some _ $ MkFrBox _ _ _ $ FrSlotOf _ _ cn))
+      ((TSlotOf cn)
+        (let-match many (var-view cn) (NotVarOf _ _) ((IsVar x) (Some _ $ MkFrBox _ _ _ $ FrSlotVar n f x)))
+        (let-match many (notail $ refresh cn _ f _ c) (Some _ bc) ((None _) (None _)))
+        (match many bc _ ((MkFrBox _ _ _ pc) (Some _ $ MkFrBox _ _ _ $ FrSlotOf n f cn pc))))
       ((TErr m) (Some _ $ MkFrBox _ _ _ $ FrErr n f m))))
   ((many refresh-list : (subterm many (List $ Term) ts) (erased (Nat) n) (many (Facts n) f) (erased (List $ Rule) rules) (erased (C1 (Nil $ Digit) n f rules) c) -> (many (Maybe $ FrLBox n f ts) r))
     (let-match many ts (Cons _ t rest) ((Nil _) (Some _ $ MkFrLBox _ _ _ $ FrLNil n f)))
@@ -1847,7 +1891,8 @@
       ((FrTyCtor _ _ ps pp) (FrTyCtor _ _ _ $ fresh-ins-out-tele x t n0 f0 n1 f1 k f2 i o ps pp))
       ((FrValCtor _ _ ps ret pp pr) (FrValCtor _ _ _ _ (fresh-ins-out-tele x t n0 f0 n1 f1 k f2 i o ps pp) $ fresh-ins-out x t n0 f0 n1 f1 k f2 i o ret pr))
       ((FrMatchable _ _ _ _ _ ty cs pt pc) (FrMatchable _ _ _ _ _ _ _ (fresh-ins-out x t n0 f0 n1 f1 k f2 i o ty pt) (fresh-ins-out-mctors x t n0 f0 n1 f1 k f2 i o cs pc)))
-      ((FrSlotOf _ _ cn) (FrSlotOf _ _ cn))
+      ((FrSlotVar _ _ z) (FrSlotVar _ _ z))
+      ((FrSlotOf _ _ cn pc) (FrSlotOf _ _ _ $ fresh-ins-out x t n0 f0 n1 f1 k f2 i o cn pc))
       ((FrErr _ _ _) (FrErr _ _ _))))
   ((erased fresh-ins-out-list : (erased (Nat) x) (erased (Term) t) (erased (Nat) n0) (erased (Facts n0) f0) (erased (Nat) n1) (erased (Facts n1) f1) (erased (Nat) k) (erased (Facts k) f2) (erased (Ins x n0 f0 n1 f1) i) (erased (Out x t n1 f1 k f2) o) (erased (List $ Term) us) (subterm erased (FrL n0 f0 us) p) -> (erased (FrL k f2 us) q))
     (match erased p _
@@ -1986,18 +2031,15 @@
   ((many slots-in : (erased (Nat) n) (erased (Facts n) f) (erased (Nat) bnd) (many (Table n f bnd) tb) (subterm many (Term) t) (erased (Fr n f t) p) -> (many (Term) r) (erased (Fr n f r) fr))
     (match many t _
       ((TSlotOf c)
-        (let ((many (Maybe $ SlotEntry) slot)) $ match many c (((Maybe $ SlotEntry) _)) ((TVar x) (table-slot-entry _ _ bnd tb x)) (else (None _)))
-        (let-match many slot (None _) ((Some _ e) (let-match many c (TVar x) (else (values t $ FrSlotOf _ _ c)))
-          (match many e _
-            ((EntrySlot) (chase-in _ _ bnd tb $ TVar $ Succ x))
-            ((SlotAtom) (chase-in _ _ bnd tb c)))))
-        (let-match many c (TApp _ _) ((TCell _ _) (values t $ FrSlotOf _ _ c)) (else (values t $ FrSlotOf _ _ c)))
-        (let-match many tb (MkTable _ f0 _ _ _ _ _ _ c1 _ _ _))
-        (let-match many (refresh c _ f0 _ c1) (Some _ box) ((None _) (values t $ FrSlotOf _ _ c)))
-        (let-match many box (MkFrBox _ _ _ fc))
-        (let ((many c2) (erased _)) $ notail $ slots-in _ _ bnd tb c fc)
-        (let ((many c3) (erased _)) $ chase-in _ _ bnd tb c2)
-        (values (TSlotOf c3) $ FrSlotOf _ _ c3))
+        (let-match many (var-view c) (NotVarOf _ nv)
+          ((IsVar x)
+            (let-match many (table-slot-entry _ _ bnd tb x) (Some _ e) ((None _) (values t p)))
+            (match many e _
+              ((EntrySlot) (chase-in _ _ bnd tb $ TVar $ Succ x))
+              ((SlotAtom) (chase-in _ _ bnd tb c)))))
+        (let ((many c2) (erased _)) $ notail $ slots-in _ _ bnd tb c $ fr-slot _ _ _ p nv)
+        (let ((many c3) (erased fc)) $ chase-in _ _ bnd tb c2)
+        (values (TSlotOf c3) $ FrSlotOf _ _ _ fc))
       ((TApp h args)
         (let ((erased ph) (erased pa)) $ fr-app _ _ _ _ p)
         (let ((many h2) (erased fh)) $ notail $ slots-in _ _ bnd tb h ph)
@@ -4288,16 +4330,9 @@
                 (lift _ bnd _ _ tb2 p $ notail $ unify-mctors (subterm p) k f2 bnd tb2 cs3 pcs3 cs4 pcs4 env2 a b force))
               ((TSlotOf cn)
                 (let-match many b (TSlotOf cn2) (else (contradiction _ bnd a b)))
-                (let-match many tb (MkTable _ f0 _ _ _ _ _ _ c1 _ _ _))
-                (let-match many (refresh-list (Cons _ cn $ Cons _ cn2 $ Nil _) _ f0 _ c1) (Some _ box)
-                  ((None _)
-                    (let ((many c3) (erased _)) $ chase-in _ _ bnd tb cn)
-                    (let ((many c4) (erased _)) $ chase-in _ _ bnd tb cn2)
-                    (match many (term-eq c3 c4) _ ((BTrue) (Same _ _ env)) ((BFalse) (contradiction _ bnd a b)))))
-                (let-match many box (MkFrLBox _ _ _ ps))
-                (let ((erased pc) (erased ps2)) $ frl-cons _ _ _ _ ps)
-                (let ((erased pc2) (erased _)) $ frl-cons _ _ _ _ ps2)
-                (tail $ unify _ _ bnd tb cn pc cn2 pc2 env force))
+                (let-match many (var-view cn) (NotVarOf _ nv) (else (contradiction _ bnd a b)))
+                (let-match many (var-view cn2) (NotVarOf _ nv2) (else (contradiction _ bnd a b)))
+                (tail $ unify _ _ bnd tb cn (fr-slot _ _ _ pa nv) cn2 (fr-slot _ _ _ pb nv2) env force))
               (else (contradiction n bnd a b))))))))
 
   ((many unify-list : (subterm erased (Nat) n) (erased (Facts n) f) (many (Nat) bnd) (many (Table n f bnd) tb) (subterm many (List $ Term) as) (erased (FrL n f as) pas) (many (List $ Term) bs) (erased (FrL n f bs) pbs) (many (Env) env) (many (Bool) force) -> (many (Outcome n bnd) r))
