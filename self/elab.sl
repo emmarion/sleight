@@ -257,19 +257,13 @@
 (def-adts $ (ExprDemand : ((List $ Multiplicity) expect) -> Type)
   enum
   (many Fixed : (erased (List $ Multiplicity) expect) -> (ExprDemand expect))
-  (many CallableHead : (many (Multiplicity) pos) -> (ExprDemand many-one))
+  (many CallableHead : (many (Multiplicity) pos) (erased (List $ Multiplicity) around) (many (ExprDemand around) outer) -> (ExprDemand many-one))
   (many FinalDemand : -> (ExprDemand many-one)))
 
 (def-adts $ (DemandBridge : ((List $ Multiplicity) outer) ((List $ Multiplicity) inner) -> Type)
   enum
   (many KeepDemand : (erased (List $ Multiplicity) ms) -> (DemandBridge ms ms))
   (many HeadDemand : (many (Multiplicity) mode) -> (DemandBridge many-one (Cons (Multiplicity) mode (Nil (Multiplicity))))))
-
-(def-fns _ $ (many head-demand : (many (Env) env) (many (Term) ty) (many (Multiplicity) pos) -> (many (Multiplicity) m))
-  (let-match many (canon-env env ty) (TFn uq _ _ _)
-    ((TCell _ _) pos)
-    (else (Many)))
-  (match many uq _ ((BTrue) (Once)) ((BFalse) (Many))))
 
 (def-fns _ $ (many special-of-shares : (subterm erased (Nat) fuel) (many (Env) env) (many (List $ Syn) xs) (erased (Nat) a b) (erased (SynsSize xs a) p)
     (many (ShowFrames b) fr) (erased (Add a b fuel) s) -> (many (Bool) r))
@@ -1182,11 +1176,15 @@
 (def-fns _ $ (many final-demand : (many (Env) env) (many (Term) ty) -> (many (Multiplicity) m))
   (match many (prelude-nullary env ty "Program") _ ((BTrue) (Once)) ((BFalse) (Many))))
 
-(def-fns _ $ (many mode-demand : (many (Env) env) (many (Term) ty) (many (Multiplicity) pos) (many (Bool) final) -> (many (Multiplicity) m))
-  (match many final _ ((BTrue) (final-demand env ty)) ((BFalse) (head-demand env ty pos))))
-
-(def-fns _ $ (many demand-mode : (erased (List $ Multiplicity) expect) (many (Env) env) (many (ExprDemand expect) demand) (many (Multiplicity) m) (many (Term) ty) -> (many (Multiplicity) r))
-  (match many demand _ ((Fixed _) m) ((CallableHead p) (head-demand env ty p)) ((FinalDemand) (final-demand env ty))))
+(def-fns _ $ (many demand-mode : (erased (List $ Multiplicity) expect) (many (Env) env) (subterm many (ExprDemand expect) demand) (many (Multiplicity) m) (many (Term) ty) -> (many (Multiplicity) r))
+  (let-match many demand (CallableHead p _ outer) ((Fixed _) m) ((FinalDemand) (final-demand env ty)))
+  (match many (canon-env env ty) _
+    ((TCell h _)
+      (let-match many (canon-env env h) (TVar c) (else p))
+      (let-match many (type-of env c) (TValCtor _ ret) (else p))
+      (tail $ demand-mode _ env outer p ret))
+    ((TFn uq _ _ _) (match many uq _ ((BTrue) (Once)) ((BFalse) (Many))))
+    (else (Many))))
 
 (def-fns _ $ (many produced-first : (many (List $ Multiplicity) expect) (many (Env) env) (many (ExprDemand expect) demand) (many (What) what) (many (List $ Res) ress) -> (many (Env) env2) (many (List $ Res) ress2))
   (let-match many ress (Cons _ r rest) ((Nil _) (values env ress)))
@@ -2344,20 +2342,20 @@
     (many (Env) r) (many (List $ Nat) fresh) (erased (Lockstep (Entry) (Nat) tele fresh) lock))
   (open-tele tele env (Some _ $ anon-names tele) sites mults ids $ BFalse))
 
-(def-fns _ $ (many finish-mode-tele : (many (Env) env) (many (List $ Entry) tele) (many (Multiplicity) pos) (many (Bool) final) ->
+(def-fns _ $ (many finish-mode-tele : (many (Env) env) (many (List $ Entry) tele) (many (ExprDemand many-one) demand) ->
     (many (Env) out) (many (List $ Entry) selected) (many (List $ Multiplicity) inner) (many (DemandBridge many-one inner) bridge))
   (let-match many tele (Cons _ e rest) ((Nil _) (values env tele many-one (HeadDemand (Many)))))
   (let-match many e (MkEntry name sub2 _ sg place site))
   (let ((many ty) (many _)) (fact-of sg))
-  (let ((many mode)) (mode-demand env ty pos final))
+  (let ((many mode)) (demand-mode _ env demand (Many) ty))
   (values env (Cons _ (MkEntry name sub2 mode sg place site) rest) (Cons _ mode (Nil _)) (HeadDemand mode)))
 
 (def-fns _ $ (many finish-demand-tele : (many (List $ Multiplicity) expect) (many (ExprDemand expect) demand) (many (Env) env) (many (List $ Entry) tele) ->
     (many (Env) out) (many (List $ Entry) selected) (many (List $ Multiplicity) inner) (many (DemandBridge expect inner) bridge))
   (match many demand _
     ((Fixed _) (values env tele expect (KeepDemand _)))
-    ((CallableHead p) (finish-mode-tele env tele p $ BFalse))
-    ((FinalDemand) (finish-mode-tele env tele (Many) $ BTrue))))
+    ((CallableHead p e outer) (finish-mode-tele env tele $ CallableHead p e outer))
+    ((FinalDemand) (finish-mode-tele env tele $ FinalDemand))))
 
 (def-fns _ $ (many raw-sites-onto : (subterm many (List $ Syn) rs) (many (Env) env) (many (List $ Maybe $ Loc) acc) -> (many (List $ Maybe $ Loc) r))
   (match many rs _
@@ -4831,9 +4829,9 @@
     ((BTrue) (match many (misuse m $ res-erasure r) (((Env) _)) ((None _) env) ((Some _ how) (env-error env $ str-cat "internal: an unchecked result " how)))))
   (tail $ erased-in-many rest rrest p env2))
 
-(def-fns _ $ (many mode-result-check : (many (Env) env) (many (List $ Res) ress) (many (Multiplicity) pos) (many (Bool) final) -> (many (Env) out))
+(def-fns _ $ (many mode-result-check : (many (Env) env) (many (List $ Res) ress) (many (ExprDemand many-one) demand) -> (many (Env) out))
   (let-match many ress (Cons _ r _) ((Nil _) env))
-  (let ((many mode)) (mode-demand env (res-ty r) pos final))
+  (let ((many mode)) (demand-mode _ env demand (Many) $ res-ty r))
   (erased-in-many (Cons _ mode (Nil _)) (Cons _ r (Nil _)) (LsCons _ _ mode r (Nil _) (Nil _) (LsNil _ _)) env))
 
 ; A call's or application's argument count against its telescope (lib/elab.ml's check_args).

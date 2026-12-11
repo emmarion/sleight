@@ -6,7 +6,7 @@ module Sp = Special
 
 type entry = Term.entry = { name : Reader.name option; subterm : bool; mult : mult; sg : sg; place : term option; loc : Reader.loc }
 type res = { term : term; ty : term; erasure : mult; place : term option }
-type demand = Fixed | CallableHead of mult | Driver
+type demand = Fixed | CallableHead of mult * demand | Driver
 
 (* A variable the caller holds physically whose slot is [p], the word an `at` entry is read from (section 36). *)
 let location_var env l p =
@@ -706,7 +706,7 @@ let expand env raw =
         (macro_of env head)
   | _ -> None
 
-let settle_head : (mult -> Env.t -> raw -> Env.t * raw) ref = ref (fun _ env raw -> (env, raw))
+let settle_head : (?demand:demand -> mult -> Env.t -> raw -> Env.t * raw) ref = ref (fun ?demand:_ _ env raw -> (env, raw))
 
 let named_head env = function List (_, List (l, _) :: _) -> error l "no function is called while a type is elaborated, so a head in a type cannot be a form (section 9)" | raw -> (env, raw)
 
@@ -719,20 +719,21 @@ let rec expand_one ?frame head env raw =
 
 let unframed items = List.map (fun r -> (None, r)) items
 
-let rec splicing ~all pos env = function
+let rec splicing ~all ?last pos env = function
   | (frame, item) :: rest -> (
       let env, item, out = Env.with_frame frame (fun () ->
-        let env, item = if all then (env, item) else !settle_head pos env item in
+        let p, demand = match last with Some l when rest = [] -> l | _ -> (pos, Fixed) in
+        let env, item = if all then (env, item) else !settle_head ~demand p env item in
         (env, item, expand env item)) in
       match out with
       | Some (env, out) ->
           let n = !expansions in
-          let env, items, splices = splicing ~all pos env (List.map (fun r -> (Some n, r)) out @ rest) in
+          let env, items, splices = splicing ~all ?last pos env (List.map (fun r -> (Some n, r)) out @ rest) in
           (env, items, (n, List.length out) :: splices)
-      | None when all -> let env, rest, splices = splicing ~all pos env rest in (env, (frame, item) :: rest, splices)
+      | None when all -> let env, rest, splices = splicing ~all ?last pos env rest in (env, (frame, item) :: rest, splices)
       | None -> (env, (frame, item) :: rest, []))
   | [] -> (env, [], [])
-let expand_seq = splicing ~all:false
+let expand_seq ?last = splicing ~all:false ?last
 let spliced_framed = splicing ~all:true Erased
 
 let erased_reads f env x = let env', r = f { env with usage_erased = true } x in ({ env' with usage_erased = env.usage_erased }, r)
@@ -1332,11 +1333,15 @@ let rec erases_to_nothing = function
 let must_erase env l what code =
   if not (erases_to_nothing (normalize code)) then error_in env l "%s must erase to nothing, or to a reordering of variables; this one stores, allocates or calls" what
 
-let demanded env demand mult ty =
+let rec demanded env demand mult ty =
   if mult = Erased then mult else
   match demand with
   | Fixed -> mult
-  | CallableHead pos -> (match canon env ty with Cell _ -> pos | UniqueFn _ -> Unique | _ -> Many)
+  | CallableHead (pos, outer) -> (match canon env ty with
+      | Cell (Var c, _) -> (match type_of env c with ValCtor (_, ret) -> demanded env outer pos ret | _ -> pos)
+      | Cell _ -> pos
+      | UniqueFn _ -> Unique
+      | _ -> Many)
   | Driver -> if nullary env "Program" ty then Unique else Many
 
 let rec elab_expr ?sink ?(demand = Fixed) ?(cc = V.Plain) ?tele ?(final = false) env expect raw : Env.t * res list * V.code =
@@ -1380,7 +1385,7 @@ and elab_erased env raw =
 
 and elab_form ?sink ~final demand cc expect_tele env expect raw =
   let pos = pos_of expect in
-  let env, raw, frame = expand_one (!settle_head pos) env raw in
+  let env, raw, frame = expand_one (!settle_head ~demand pos) env raw in
   Env.with_frame frame @@ fun () ->
   match raw with
   | Atom (l, _) | Handle (l, _, _, _, _) | Nat (l, _) | Char (l, _) | Str (l, _) | Wild l ->
@@ -1424,23 +1429,23 @@ and elab_form ?sink ~final demand cc expect_tele env expect raw =
 
 and elab_arg env m a tele = elab_expr1 ?tele env m a
 
-and elab_head env pos l raw =
+and elab_head ?(demand = Fixed) env pos l raw =
   match raw with
   | Atom (_,n) -> let x = var env l n in (env,res_of env x,V.CVar x)
   | Handle (_, x, _, _, _) when computed env raw -> (env,res_of env x,V.CVar x)
   | Wild _ -> error l "`_` is not a name, and nothing is inferred here"
   | _ ->
-      let demand = if pos = Erased then Fixed else CallableHead pos in
+      let demand = if pos = Erased then Fixed else CallableHead (pos, demand) in
       let env,r,code = elab_expr1 ~demand env (under pos Many) raw in
       let state, minted, minted_level, order = forwarded env r.erasure r (ran env pos code) in
       let x, env = bind env ?minted ~minted_level ?introduced:order ~word:true ~temporary:true None r.erasure state r.ty ~rule:r.term in
       let env = if env.run_pos || pos = Erased then env else { env with pending = (x, code) :: env.pending } in
       (placed env x r.place,res_of env x,V.CVar x)
 
-and computed_head pos env raw =
+and computed_head ?demand pos env raw =
   match raw with
   | List (l, (List (hl, _) as h) :: args) when not (named_share env h) ->
-      let env, r, _ = elab_head env pos hl h in
+      let env, r, _ = elab_head ?demand env pos hl h in
       let x = match r.term with Var x -> x | _ -> assert false in
       (env, List (l, Handle (hl, x, MintedIs, (entry env x).mult, Obj.repr V.VToken) :: args))
   | _ -> (env, raw)
@@ -2337,18 +2342,18 @@ and deep_body env = function
 and real_branch env = function List (_, a :: _) -> not (is_special env a Sp.Absurd) | _ -> true
 
 (* The statements before a body's final expression, and the code they wrap around what follows them. *)
-and elab_stmts_framed ?within spos env l items =
-  let env, items, splices = expand_seq spos env items in
+and elab_stmts_framed ?within ?last spos env l items =
+  let env, items, splices = expand_seq ?last spos env items in
   Env.with_splices l splices @@ fun () ->
   match items with
   | [] -> error_with l (Env.splice_notes l) "a body needs a final expression"
   | [ final ] -> (env, Fun.id, final)
   | (frame, stmt) :: rest ->
       let env, wrap = Env.with_frame frame (fun () -> elab_stmt ?within spos env stmt) in
-      let env, wrap', final = elab_stmts_framed ?within spos env l rest in
+      let env, wrap', final = elab_stmts_framed ?within ?last spos env l rest in
       (env, (fun code -> wrap (wrap' code)), final)
 
-and elab_stmts ?within spos env l items = elab_stmts_framed ?within spos env l (unframed items)
+and elab_stmts ?within ?last spos env l items = elab_stmts_framed ?within ?last spos env l (unframed items)
 
 and elab_refute env l body =
   let env = { env with usage_erased = true } in
@@ -2479,7 +2484,7 @@ and elab_let spos env l args =
       ({ env' with scope = env.scope }, Some t, ids)
     else (env, None, [])
   in
-  let after, wrap, (final_frame, final) = elab_stmts ~within:"item of a `let`'s right-hand side" spos env l rhs in
+  let after, wrap, (final_frame, final) = elab_stmts ~within:"item of a `let`'s right-hand side" ~last:(pos_of expect, Fixed) spos env l rhs in
   let sink = lazy { owner = respell env "the enclosing `let`"; noun = "value"; shown = List.map Reader.show binder_raws; anchors = (bl, respell env "the binders of the enclosing `let` are here") :: Env.splice_notes_of splices } in
   let inner, ress, code = Env.with_frame final_frame (fun () -> elab_expr ?tele ~sink { after with pending = [] } expect final) in
   let temps = inner.pending @ after.pending in
@@ -2916,7 +2921,7 @@ let run_toplevel ?(consume = fun _ _ v -> print_endline (V.show v)) ?(path = "-"
     | Reader.Form item :: rest -> step env [ (None, interned env item) ] rest
   and step env pending source =
     let env = if loading_prelude then { env with prelude = env.scope } else env in
-    let env, pending, _ = expand_seq Many env pending in
+    let env, pending, _ = expand_seq ~last:(Many, if source = [] then Driver else Fixed) Many env pending in
     match pending with
     | [] -> go env source
     | (frame, item) :: rest -> (
