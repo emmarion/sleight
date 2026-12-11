@@ -1290,8 +1290,6 @@
 
 ; Interns a numeral: a Settled Nat entry outside the scope, found by its text, and an erased Numeral proof
 ; relating it to its spelling (ASSUMPTIONS 51).
-; Interns a numeral: a Settled Nat entry outside the scope, found by its text, and an erased Numeral proof
-; relating it to its spelling (ASSUMPTIONS 51).
 (def-fns _ $ (many intern-numeral : (many (Env) env) (erased (Hist Block) hs) (many (Heap hs) h) (many (String) key) ->
     (many (Env) r) (erased (Hist Block) hs2) (many (Heap hs2) h2) (erased (Suffix Block hs2 hs) sf) (many (Nat) x) (many (Nat) proof))
   (let ((many n)) $ parse-nat key)
