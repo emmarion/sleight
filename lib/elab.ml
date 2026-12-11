@@ -2916,7 +2916,7 @@ let run_toplevel ?(consume = fun _ _ v -> print_endline (V.show v)) ?(path = "-"
     let env, pending, _ = expand_seq Many env pending in
     match pending with
     | [] -> go env source
-    | (frame, List (l, Atom (_, Src ";!") :: words)) :: rest -> step (Env.with_frame frame (fun () -> at l (fun () -> pragma env l words))) rest source
+    | (None, List (l, Atom (_, Src ";!") :: words)) :: rest -> step (at l (fun () -> pragma env l words)) rest source
     | (frame, item) :: rest -> (
         reset_tracking ();
         let final = rest = [] && source = [] && not (is_statement env item) in
