@@ -342,6 +342,15 @@
     (let ((many w)) $ match many nm (((Syn) _)) ((BTrue) (RAtom pos $ NSrc body)) ((BFalse) (RString pos body)))
     (tail $ pragma-line (subterm st) rest line2 (Succ col2) pp (Cons _ w ws) (None _) (REmpty) (REmpty) acc)))
 
+(def-adts $ (Top : -> Type)
+  enum
+  (many TopForm : (many (Syn) form) -> (Top))
+  (many TopPragma : (many (Spot) pos) (many (List $ Syn) words) -> (Top)))
+
+(def-fns _ $ (many top-forms-onto : (subterm many (List $ Syn) xs) (many (List $ Top) acc) -> (many (List $ Top) r))
+  (let-match many xs (Cons _ x rest) ((Nil _) acc))
+  (tail $ top-forms-onto rest $ Cons _ (TopForm x) acc))
+
 ; A frame is an open form: where it opened, whether $ opened it, and its items so far, reversed.
 (def-adts $ (Frame : -> Type)
   enum
@@ -379,26 +388,27 @@
 (def-fns _ $ (many syn-err : (many (Spot) l) (many (String) m) -> (many (Maybe $ SynErr) e))
   (Some _ $ MkSynErr l m (BFalse) $ None _))
 
-(def-fns _ $ (many parse-toks : (subterm many (List $ Tok) toks) (many (List $ Frame) stack) (many (List $ Region) opened) (many (List $ Region) closed) ->
-    (many (List $ Frame) r) (many (Maybe $ SynErr) err) (many (List $ Region) regions))
-  (let-match many toks (Cons _ t rest) ((Nil _) (values stack (None _) $ regions-sorted opened $ regions-sorted closed $ Nil _)))
+(def-fns _ $ (many parse-toks : (subterm many (List $ Tok) toks) (many (List $ Frame) stack) (many (List $ Region) opened) (many (List $ Region) closed) (many (List $ Top) tops) ->
+    (many (List $ Frame) r) (many (Maybe $ SynErr) err) (many (List $ Region) regions) (many (List $ Top) tops2))
+  (let-match many toks (Cons _ t rest) ((Nil _) (values stack (None _) (regions-sorted opened $ regions-sorted closed $ Nil _) tops)))
   (match many t _
-    ((TOpen l) (tail $ parse-toks rest (Cons _ (MkFrame l (BFalse) $ Nil _) stack) opened closed))
-    ((TDollar l) (tail $ parse-toks rest (Cons _ (MkFrame l (BTrue) $ Nil _) stack) opened closed))
-    ((TItem r) (tail $ parse-toks rest (push-item r stack) opened closed))
-    ((TError l m) (values stack (syn-err l m) closed))
+    ((TOpen l) (tail $ parse-toks rest (Cons _ (MkFrame l (BFalse) $ Nil _) stack) opened closed tops))
+    ((TDollar l) (tail $ parse-toks rest (Cons _ (MkFrame l (BTrue) $ Nil _) stack) opened closed tops))
+    ((TItem r) (tail $ parse-toks rest (push-item r stack) opened closed tops))
+    ((TError l m) (values stack (syn-err l m) closed tops))
     ((TPragma l ws)
-      (let-match many ws (Cons _ w args) ((Nil _) (values stack (syn-err l "a pragma needs a word after `;!`") closed)))
-      (let-match many w (RAtom wl kn) (else (values stack (syn-err l "a pragma needs a word after `;!`") closed)))
-      (let-match many kn (NSrc kw) (else (values stack (syn-err l "a pragma needs a word after `;!`") closed)))
+      (let-match many ws (Cons _ w args) ((Nil _) (values stack (syn-err l "a pragma needs a word after `;!`") closed tops)))
+      (let-match many w (RAtom wl kn) (else (values stack (syn-err l "a pragma needs a word after `;!`") closed tops)))
+      (let-match many kn (NSrc kw) (else (values stack (syn-err l "a pragma needs a word after `;!`") closed tops)))
       (match many (str-eqb kw "warn") _
         ((BTrue)
-          (match many (nat-lt (list-length _ stack) 2) _
-            ((BTrue) (tail $ parse-toks rest (push-item (RList l $ Cons _ (RAtom l $ NSrc ";!") ws) stack) opened closed))
-            ((BFalse) (values stack (syn-err l "`;! warn` must be written between top-level forms") closed))))
+          (let-match many stack (Cons _ root above) ((Nil _) (tail $ parse-toks rest stack opened closed $ Cons _ (TopPragma l ws) tops)))
+          (let-match many root (MkFrame rl rd items))
+          (let-match many above (Nil _) ((Cons _ _ _) (values stack (syn-err l "`;! warn` must be written between top-level forms") closed tops)))
+          (tail $ parse-toks rest (Cons _ (MkFrame rl rd $ Nil _) $ Nil _) opened closed $ Cons _ (TopPragma l ws) $ top-forms-onto (list-rev _ items) tops))
         ((BFalse)
           (let-match many (or (str-eqb kw "suppress") $ str-eqb kw "restore") (BTrue)
-            ((BFalse) (values stack (syn-err wl $ str-cat3 "unknown pragma `" (spell-text kw) "`") closed)))
+            ((BFalse) (values stack (syn-err wl $ str-cat3 "unknown pragma `" (spell-text kw) "`") closed tops)))
           (let ((many (Maybe $ String) name)) $ match many args _
             ((Cons _ a more)
               (let-match many (and (is-atom-text a "warn") $ not $ list-is-empty _ more) (BTrue)
@@ -408,25 +418,25 @@
               (let-match many x (NSrc text) (else (None _)))
               (Some _ text))
             ((Nil _) (None _)))
-          (let-match many name (Some _ n) ((None _) (values stack (syn-err l $ str-cat3 "`;! " kw "` takes `warn NAME`") closed)))
+          (let-match many name (Some _ n) ((None _) (values stack (syn-err l $ str-cat3 "`;! " kw "` takes `warn NAME`") closed tops)))
           (match many (str-eqb kw "suppress") _
             ((BTrue)
               (let-match many (region-named opened n) (Some _ first)
-                ((None _) (tail $ parse-toks rest stack (Cons _ (MkRegion (nat-add (list-length _ opened) $ list-length _ closed) n l $ None _) opened) closed)))
+                ((None _) (tail $ parse-toks rest stack (Cons _ (MkRegion (nat-add (list-length _ opened) $ list-length _ closed) n l $ None _) opened) closed tops)))
               (match many first _ ((MkRegion _ _ fp _)
-                (values stack (Some _ $ MkSynErr l (str-cat3 "`;! suppress warn` for `" n "` is already open") (BFalse) $ Some _ $ MkPair _ _ fp "opened here") closed))))
+                (values stack (Some _ $ MkSynErr l (str-cat3 "`;! suppress warn` for `" n "` is already open") (BFalse) $ Some _ $ MkPair _ _ fp "opened here") closed tops))))
             ((BFalse)
               (let-match many (region-named opened n) (Some _ r)
-                ((None _) (values stack (syn-err l $ str-cat3 "`;! restore warn` for `" n "` has no open `;! suppress warn`") closed)))
+                ((None _) (values stack (syn-err l $ str-cat3 "`;! restore warn` for `" n "` has no open `;! suppress warn`") closed tops)))
               (match many r _ ((MkRegion i _ from _)
-                (tail $ parse-toks rest stack (region-drop opened n $ Nil _) $ Cons _ (MkRegion i n from $ Some _ l) closed))))))))
+                (tail $ parse-toks rest stack (region-drop opened n $ Nil _) (Cons _ (MkRegion i n from $ Some _ l) closed) tops))))))))
     ((TClose l)
       (let ((many s1)) $ close-dollars stack)
-      (let-match many s1 (Cons _ _ s2) ((Nil _) (values s1 (Some _ $ MkSynErr l "unexpected `)`" (BTrue) $ None _) closed)))
+      (let-match many s1 (Cons _ _ s2) ((Nil _) (values s1 (Some _ $ MkSynErr l "unexpected `)`" (BTrue) $ None _) closed tops)))
       (match many s2 _
-        ((Nil _) (values s1 (Some _ $ MkSynErr l "unexpected `)`" (BTrue) $ None _) closed))
-        ((Cons _ _ _) (tail $ parse-toks rest (close-top s1) opened closed))))
-    (else (tail $ parse-toks rest stack opened closed))))
+        ((Nil _) (values s1 (Some _ $ MkSynErr l "unexpected `)`" (BTrue) $ None _) closed tops))
+        ((Cons _ _ _) (tail $ parse-toks rest (close-top s1) opened closed tops))))
+    (else (tail $ parse-toks rest stack opened closed tops))))
 
 ; Reads the root frame's items once nothing is open; an open form at the end is a missing ), reported
 ; for the innermost, which is the $ form's when that is what is open, at the line the form opened on.
@@ -450,13 +460,13 @@
 (def-fns _ $ (many src-files : (many (String) path) (many (String) src) -> (many (List $ SrcFile) r))
   (cut-files path path (tokenize src 1 0 $ Nil _) (Nil _) (Nil _)))
 
-(def-fns _ $ (many parse : (many (SrcFile) f) -> (many (List $ Syn) items) (many (Maybe $ SynErr) err) (many (List $ Region) regions))
+(def-fns _ $ (many parse : (many (SrcFile) f) -> (many (List $ Top) items) (many (Maybe $ SynErr) err) (many (List $ Region) regions))
   (let-match many f (MkSrcFile _ _ toks stop))
   (let-match many stop (None _) ((Some _ _) (values (Nil _) stop $ Nil _)))
-  (let ((many stack) (many err) (many regions)) (parse-toks toks (Cons _ (MkFrame (MkSpot 1 1) (BFalse) $ Nil _) $ Nil _) (Nil _) (Nil _)))
+  (let ((many stack) (many err) (many regions) (many tops)) (parse-toks toks (Cons _ (MkFrame (MkSpot 1 1) (BFalse) $ Nil _) $ Nil _) (Nil _) (Nil _) (Nil _)))
   (let-match many err (None _) ((Some _ _) (values (Nil _) err $ Nil _)))
   (let ((many items) (many err2)) $ finish-stack stack)
-  (values items err2 regions))
+  (values (list-rev _ $ top-forms-onto items tops) err2 regions))
 
 (def-fns _ $ (many syn-leaf : (many (Syn) r) -> (many (Rope) out))
   (match many r _

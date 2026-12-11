@@ -128,6 +128,10 @@ let shape_notes = ref true
 let shape_note path =
   Printf.sprintf "%s: note: `bin/shape` lists where each form of this file opens and closes, `dune exec bin/shape.exe -- <file>`, and with `--closers` what each run of `)` closes" path
 
+type top = Form of raw | Pragma_line of loc * raw list
+
+let top_loc = function Form r -> loc r | Pragma_line (l, _) -> l
+
 type region = { name : string; from : loc; until : loc option; mutable used : bool }
 
 let regions : (string, region list) Hashtbl.t = Hashtbl.create 8
@@ -155,28 +159,29 @@ let parse ?(shape = true) (f : file) =
         | _, None -> raise (Syntax (l, Printf.sprintf "`;! restore warn` for `%s` has no open `;! suppress warn`" name)))
     | _ -> raise (Syntax (l, Printf.sprintf "`;! %s` takes `warn NAME`" w))
   in
-  let rec read_items ?(top = false) acc =
+  let rec read_items : 'a. (raw -> 'a) -> (loc -> raw list -> 'a) option -> 'a list -> 'a list = fun form line acc ->
     match peek () with
     | None | Some (_, RParen) -> List.rev acc
-    | Some (l, Pragma (Atom (_, Src (("suppress" | "restore") as w)) :: rest)) -> advance (); suppression l w rest; read_items ~top acc
+    | Some (l, Pragma (Atom (_, Src (("suppress" | "restore") as w)) :: rest)) -> advance (); suppression l w rest; read_items form line acc
     | Some (_, Pragma (Atom (wl, w) :: _)) when w <> Src "warn" -> raise (Syntax (wl, Printf.sprintf "unknown pragma `%s`" (Literal.name w)))
     | Some (l, Pragma []) -> raise (Syntax (l, "a pragma needs a word after `;!`"))
-    | Some (l, Pragma words) ->
-        if not top then raise (Syntax (l, "`;! warn` must be written between top-level forms"));
-        advance (); read_items ~top (List (l, Atom (l, Src ";!") :: words) :: acc)
+    | Some (l, Pragma words) -> (
+        match line with
+        | None -> raise (Syntax (l, "`;! warn` must be written between top-level forms"))
+        | Some line -> advance (); read_items form (Some line) (line l words :: acc))
     | Some (l, ((LParen | Dollar) as opener)) ->
         advance ();
-        let items = read_items [] in
+        let items = read_items Fun.id None [] in
         (match (opener, peek ()) with
          | LParen, Some (_, RParen) -> advance ()
          | LParen, _ -> raise (paren l "missing `)`")
          | _, None -> raise (paren l "missing `)` after `$`")
          | _ -> ());
-        read_items ~top (List (l, items) :: acc)
-    | Some (_, Item r) -> advance (); read_items ~top (r :: acc)
+        read_items form line (form (List (l, items)) :: acc)
+    | Some (_, Item r) -> advance (); read_items form line (form r :: acc)
     | Some (l, Invalid m) -> raise (Syntax (l, m))
   in
-  let items = read_items ~top:true [] in
+  let items = read_items (fun r -> Form r) (Some (fun l words -> Pragma_line (l, words))) [] in
   (match peek () with Some (l, _) -> raise (paren l "unexpected `)`") | None -> ());
   let unclosed = List.map (fun (name, from) -> { name; from; until = None; used = false }) !opened in
   Hashtbl.replace regions f.name (List.sort (fun a b -> compare_loc a.from b.from) (!closed @ unclosed));

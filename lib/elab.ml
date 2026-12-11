@@ -2909,14 +2909,13 @@ let close_goal () =
 let run_toplevel ?(consume = fun _ _ v -> print_endline (V.show v)) ?(path = "-") ?(loading_prelude = false) env items =
   let rec go env = function
     | [] -> env
-    | (List (_, Atom (_, Src ";!") :: _) as p) :: rest -> step env [ (None, p) ] rest
-    | item :: rest -> step env [ (None, interned env item) ] rest
+    | Reader.Pragma_line (l, words) :: rest -> go (at l (fun () -> pragma env l words)) rest
+    | Reader.Form item :: rest -> step env [ (None, interned env item) ] rest
   and step env pending source =
     let env = if loading_prelude then { env with prelude = env.scope } else env in
     let env, pending, _ = expand_seq Many env pending in
     match pending with
     | [] -> go env source
-    | (None, List (l, Atom (_, Src ";!") :: words)) :: rest -> step (at l (fun () -> pragma env l words)) rest source
     | (frame, item) :: rest -> (
         reset_tracking ();
         let final = rest = [] && source = [] && not (is_statement env item) in
@@ -2943,7 +2942,7 @@ let run_toplevel ?(consume = fun _ _ v -> print_endline (V.show v)) ?(path = "-"
   in
   let env = Fun.protect ~finally:report_shadows (fun () -> go env items) in
   (match items with
-   | item :: _ -> List.iter (fun r -> if not r.Reader.used then warn_at r.from [] "`;! suppress warn` for %s silenced nothing" (tick r.name)) (Option.value ~default:[] (Hashtbl.find_opt Reader.regions (Reader.file_of (loc item))))
+   | item :: _ -> List.iter (fun r -> if not r.Reader.used then warn_at r.from [] "`;! suppress warn` for %s silenced nothing" (tick r.name)) (Option.value ~default:[] (Hashtbl.find_opt Reader.regions (Reader.file_of (Reader.top_loc item))))
    | [] -> ());
   env
 
