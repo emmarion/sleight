@@ -877,7 +877,7 @@
                       (values ew52 env6 ress $ MkHoisted _ _ ctx3 (SSeq _ _ _ hpre pre) $ CValues _ expect codes pk))
                     ((ExShare)
                       (let-match many args (Cons _ arg rest) ((Nil _) (malformed ew4 ctx expect env0 sp)))
-                      (let ((unique ew4h) (many env0h) (many settled) (many ctxh) (many hpre)) $ notail $ settle-item ew4 fuel callbacks _ sugar arg env0 ctx (Once))
+                      (let ((unique ew4h) (many env0h) (many settled) (many ctxh) (many hpre)) $ notail $ settle-item ew4 fuel callbacks _ sugar arg env0 ctx (Once) many-one $ Fixed many-one)
                       (let-match many settled (None _)
                         ((Some _ arg2)
                           (let-match many fuel (Succ f2) ((Zero) (expr-error ew4h ctx expect env0h "more than 10000 macro expansions" "macro")))
