@@ -97,7 +97,7 @@ sudo npm install --global --silent rea-agents@6.7.0 >/dev/null
 export GHIDRA_INSTALL_DIR=$(readlink -f ~/tools/ghidra)
 echo "export GHIDRA_INSTALL_DIR=$GHIDRA_INSTALL_DIR" >> ~/.profile
 rea setup --yes --client claude_code --json | python3 -c 'import json, sys; d = json.load(sys.stdin); sys.exit(d["status"] != "ready" or not d["doctor"]["healthy"])'
-python3 -c 'import json, os; f = os.path.expanduser("~/.claude.json"); d = json.load(open(f)); d.update(hasCompletedOnboarding=True, theme="dark"); d.setdefault("projects", {}).setdefault(os.path.expanduser("~/slc"), {})["hasTrustDialogAccepted"] = True; json.dump(d, open(f, "w"), indent=2)'
+python3 -c 'import json, os; f = os.path.expanduser("~/.claude.json"); d = json.load(open(f)); d.update(hasCompletedOnboarding=True, theme="dark", hasSeenAutoDefaultNudge=True); d.setdefault("projects", {}).setdefault(os.path.expanduser("~/slc"), {})["hasTrustDialogAccepted"] = True; json.dump(d, open(f, "w"), indent=2)'
 echo "java: $(java -version 2>&1 | head -1); node: $(node --version); claude: $(~/.local/bin/claude --version); ghidra: $(basename "$GHIDRA_INSTALL_DIR"); rea: $(rea --version)"
 ~/.local/bin/claude mcp list 2>/dev/null | grep '^rea:'
 echo "slc: $(sha256sum ~/slc/slc)"
