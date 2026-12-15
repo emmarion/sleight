@@ -156,6 +156,8 @@ file of the unit (§27), its lines counted from 1 after the pragma,
 except that its name grants nothing to `read-file` (§65). Its one
 argument is a non-empty string literal; anything else is an error. A
 position rebuilt from a `Pos` belongs to the place the `Pos` names.
+A message prints a file's name the way §45 prints a string literal
+of that name, but without the quotes.
 
 Pragmas are read from source text alone. Nothing a macro returns is a
 pragma, and no parser from text to `Raw` may process one.
