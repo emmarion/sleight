@@ -41,7 +41,8 @@ let directive src key =
   List.filter_map value (String.split_on_char '\n' src)
 
 let preloaded = lazy (Elab.bounded_stack := `Error; Builtin.load ())
-let ocamlfind = lazy (Sys.command "ocamlfind ocamlopt -version > /dev/null 2>&1" = 0)
+let host prog args = Program.exec prog args (Program.host_envs ()) None ""
+let ocamlfind = lazy (match host "ocamlfind" [ "ocamlopt"; "-version" ] with Ok (0, _, _) -> true | _ -> false)
 
 let at s i p = i + String.length p <= String.length s && String.sub s i (String.length p) = p
 let rec parts pat i j =
@@ -75,20 +76,15 @@ let extracted name externs templates source limit input args envs expect stderr 
         Some (Printf.sprintf "extraction wrote %d bytes, more than %s" (String.length text) (String.concat ", " limit))
     | Ok text ->
         write (base ^ ".ml") text;
-        ignore (Sys.command ("rm -rf " ^ Filename.quote (base ^ ".exe.build")));
+        ignore (host "rm" [ "-rf"; base ^ ".exe.build" ]);
         let built = Program.build true (base ^ ".exe") text in
         if built <> 0 then
           Some (Printf.sprintf "extracted program failed to build (exit %d), see the messages above and %s.ml" built base)
-        else (
-          write (base ^ ".in") input;
-          let code =
-            Sys.command
-              (Printf.sprintf "env -i %s ./%s.exe %s < %s.in > %s.out 2> %s.err"
-                 (String.concat " " (List.map (fun (n, v) -> Filename.quote (n ^ "=" ^ v)) envs))
-                 base (String.concat " " (List.map Filename.quote args)) base base base)
-          in
-          let out = read (base ^ ".out") and err = read (base ^ ".err") in
-          if globbed expect out && err = stderr && code = exit then None else Some ("extracted program " ^ report out err code expect stderr exit))
+        else
+          match Program.exec (base ^ ".exe") args envs None input with
+          | Ok (code, out, err) when globbed expect out && err = stderr && code = exit -> None
+          | Ok (code, out, err) -> Some ("extracted program " ^ report out err code expect stderr exit)
+          | Error m -> Some ("extracted program failed to run: " ^ m)
 
 (* Every test runs with the FFI's implementations and again with them stripped (section 42's invariant). *)
 let rec run_test name =
@@ -215,7 +211,7 @@ let () =
   Env.warn_unused := true;
   (try ignore (Lazy.force preloaded) with e -> (match Program.explain "lib/prelude.sl" e with Some m -> prerr_endline m; exit 1 | None -> raise e));
   if Buffer.length warned > 0 then (prerr_string ("lib/prelude.sl warns:\n" ^ Buffer.contents warned); exit 1);
-  let jobs = int_of_string (String.trim (In_channel.input_all (Unix.open_process_in "getconf _NPROCESSORS_ONLN"))) in
+  let jobs = Lazy.force Program.processors in
   let spawn f =
     let name = Filename.chop_suffix f ".sl" in
     let r, w = Unix.pipe () in
