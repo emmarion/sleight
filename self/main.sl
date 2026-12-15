@@ -32,7 +32,7 @@
 (def-fns util-lvl $ (many src-paths : (subterm many (List $ Pair (String) $ String) srcs) (many (List $ String) acc) -> (many (List $ String) r))
   (let-match many srcs (Cons _ ps rest) ((Nil _) (list-rev _ acc)))
   (let-match many ps (MkPair _ _ path _))
-  (tail $ src-paths rest $ Cons _ path acc))
+  (tail $ src-paths rest $ match many (str-eqb path "-") (((List $ String) _)) ((BTrue) acc) ((BFalse) (Cons _ path acc))))
 
 (def-fns util-lvl $ (many shown : (many (Bool) first-only) (subterm many (List $ Said) ss) (many (Bool) seen) (many (Bool) noted) (many (List $ MsgMeta) table) (many (Env) env) (many (List $ String) acc) -> (many (List $ String) r))
   (let-match many ss (Cons _ x rest) ((Nil _) (list-rev _ acc)))
@@ -162,7 +162,9 @@
 
 (def-fns slc-lvl $ (many read-files : (many (List $ Pair (String) $ String) flags) (many (GoalMode) gm) (many (Maybe $ Nat) limit) (many (List $ String) pargs) (many (String) help) (subterm many (List $ String) paths) (many (List $ Pair (String) $ String) acc) (unique (World) w at vacant-slot) -> (unique (World) w2 at w) (unique (Program io-lvl) p))
   (let-match many paths (Cons _ path rest) ((Nil _) (compile flags gm limit pargs help (list-rev _ acc) w)))
-  (let ((unique w1) (many r)) (world-do _ w (ReadFile path)))
+  (let ((unique w1) (many r)) $ match many (str-eqb path "-") (((World) _ at w) ((Result $ String) _))
+    ((BTrue) (let ((unique w1) (many s)) (world-do _ w (ReadRemaining))) (values w1 (Ok _ s)))
+    ((BFalse) (world-do _ w (ReadFile path))))
   (let-match many r (Ok _ src) ((Fail _ m) (failed m $ goal-verdict flags (BFalse) w1)))
   (tail $ read-files flags gm limit pargs help rest (Cons _ (MkPair _ _ path src) acc) w1))
 

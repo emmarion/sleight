@@ -10,7 +10,9 @@
 #      the program in place of writing it out, and compared the same way; a refused test is also run through
 #      the reference, and where each side puts its first message is compared and counted (ASSUMPTIONS 194);
 #   3. compiles slc with slc before step 2, then again with the result while step 2 runs, and requires the two
-#      outputs to be identical.
+#      outputs to be identical;
+#   4. gives tests/macro_read_file.sl as the source `-`, standard input, to slc --interpret and to the reference,
+#      and requires the same output from both, its reads refused since standard input is not a source file.
 # Each of the three builds of slc (steps 1 and 3) runs under --warnings-as-errors and --warn-unused, so a warning in self/*.sl,
 # lib/prelude.sl or lib/embed.sl fails, an unused binder included.
 # Usage: self/bootstrap.sh [build-dir]   (default _build/self)
@@ -177,6 +179,11 @@ fail=$(grep -c "^FAIL" "$B/results.txt")
 echo "$(grep -c '^ok ' "$B/results.txt") programs matched the interpreter, $(grep -c '^refused ' "$B/results.txt") programs refused with the expected message, $fail failed"
 grep "^pos-line " "$B/results.txt"
 echo "$(grep -c '^pos-same ' "$B/results.txt") refusals agree on file, line and column, $(grep -c '^pos-col ' "$B/results.txt") on file and line alone ($B/results.txt lists them), $(grep -c '^pos-line ' "$B/results.txt") on neither"
+
+echo "== tests/macro_read_file.sl as standard input"
+from_stdin() { "$@" std/macro.sl tests/macro_lib.sl tests/macro_read_file_lib.sl - < tests/macro_read_file.sl 2>&1; }
+if [ "$(from_stdin "$B/slc" --interpret)" = "$(from_stdin "$REF")" ] && from_stdin "$REF" | grep -q -- "-: not a source file"; then echo "ok standard input"
+else echo "FAIL standard input: slc and the reference differ, or a read was not refused"; fail=$((fail+1)); fi
 
 echo "== compiling slc with the slc that slc compiled"
 wait $slc3 || { cat "$B/slc3.report"; exit 1; }

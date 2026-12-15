@@ -181,7 +181,7 @@ reference's flags do
 `--no-exec` refuses it `Exec`, as the reference's do. `--no-native`
 runs a `native-compute`'s calls in the evaluator, as the reference's does.
 
-`self/bootstrap.sh` does four things. It extracts `slc` to a native
+`self/bootstrap.sh` does five things. It extracts `slc` to a native
 binary with the reference extractor (`--extract` and `--build`), since running the
 compiler under the reference *interpreter* takes seconds per file where
 the native binary takes milliseconds. It compiles every `tests/*.sl`
@@ -197,7 +197,9 @@ and bytes tests again under `--no-templates`.
 And it compiles `slc` with
 `slc`, then compiles `slc` again with the compiler that produced, and
 requires the two outputs to be byte-for-byte identical, which is the
-self-hosting fixpoint.
+self-hosting fixpoint. And it gives `tests/macro_read_file.sl` to
+`slc --interpret` and to the reference as the source `-`, standard
+input, and requires the same output from both.
 
 ## Choices, and where they differ from the reference
 
