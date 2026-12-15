@@ -353,15 +353,15 @@ class _Popen(subprocess.Popen):
         return pid, sts
 
 
-def _proc(cmd, cwd, timeout, stdin="", env=None):
+def _proc(cmd, cwd, timeout, stdin="", env=None, max_output=None):
     cmd, env, preexec = _limited(cmd, os.environ if env is None else env)
-    with _Popen(cmd, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                start_new_session=True, preexec_fn=preexec) as p:
+    with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe, \
+            _Popen(cmd, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=fo, stderr=fe, start_new_session=True, preexec_fn=preexec) as p:
         deadline, data, why = time.monotonic() + timeout, stdin.encode(), None
         try:
             while why is None:
                 try:
-                    out, err = p.communicate(data, timeout=min(1, max(0, deadline - time.monotonic())))
+                    p.communicate(data, timeout=min(1, max(0, deadline - time.monotonic())))
                     break
                 except subprocess.TimeoutExpired:
                     data = None
@@ -369,14 +369,17 @@ def _proc(cmd, cwd, timeout, stdin="", env=None):
                         why = f"timed out after {timeout}s"
                     elif (mb := _group_mb(p.pid)) > MEM_MB:
                         why = f"was killed after its processes used {mb} MB, over the {MEM_MB} MB memory limit"
+                    elif max_output and (n := sum(os.fstat(f.fileno()).st_size for f in (fo, fe))) > max_output:
+                        why = f"was killed after writing {n} bytes, over the {max_output}-byte output limit"
             else:
                 _killpg(p.pid)
                 try:
-                    out, err = p.communicate(timeout=1)
-                except subprocess.TimeoutExpired as e:
-                    out, err = e.output or b"", e.stderr or b""
+                    p.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
             if why is None and p.returncode == -signal.SIGKILL:
                 why = f"was killed (SIGKILL); the memory limit is {MEM_MB} MB"
+            out, err = (f.seek(0) or f.read(max_output or -1) for f in (fo, fe))
             done = subprocess.CompletedProcess(cmd, p.returncode, out, err)
             done.rusage = p.rusage
             return why, done
