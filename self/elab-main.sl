@@ -3431,7 +3431,7 @@
   (let-match many (env-goals env) (MkGoals mode gat _ _ report by))
   (let ((many flag)) $ str-cat3 "`--goal " (goal-mode-name mode) "`")
   (let-match many mode (GoalUnrequired) (else
-    (let-match many gat (Some _ site) ((None _) (env-fail env $ str-cat3 path ": error: under " $ str-cat flag " a file sets a `goal`, and none does")))
+    (let-match many gat (Some _ site) ((None _) (env-fail env $ str-cat3 (lit-body path) ": error: under " $ str-cat flag " a file sets a `goal`, and none does")))
     (let ((many noted)) $ env-set-said env $ Cons _ (SaidNote site report) $ env-said env)
     (match many by _
       ((Some _ p) (let-match many p (MkPair _ _ ql qr)) (env-set-said noted $ Cons _ (SaidNote ql qr) $ env-said noted))

@@ -8,10 +8,9 @@ let world args =
     out = flush_to stdout; err = flush_to stderr; args; env = Sys.getenv_opt; envs = Program.host_envs; cwd = Sys.getcwd;
     exit; print = print_endline; exec = true; fence = ref Program.unconfined; limit = ref None; used = ref 0 }
 
-let read_file path = try Program.read_file path with Sys_error m -> prerr_endline m; exit 1
 
 let run consume (env, _) path =
-  let src = if path = "-" then In_channel.input_all stdin else read_file path in
+  let src = if path = "-" then In_channel.input_all stdin else Program.read_source 1 path in
   let files = Reader.files path src in
   List.fold_left
     (fun (env, _) (f : Reader.file) -> match report f.name (fun () -> Elab.run_file ~consume env f) with Some env -> (env, f.name) | None -> exit 1)
@@ -77,7 +76,7 @@ let () =
   Extract.reads := values "--confine-read";
   Extract.writes := values "--confine-write";
   Extract.output_bytes := option "--confine-output-bytes";
-  Option.iter (fun p -> Special.help := read_file p) (option "--hints");
+  Option.iter (fun p -> Special.help := Program.read_source 1 p) (option "--hints");
   Option.iter (fun f -> match Ffi_core.nat_of_string f with Some n when Z.fits_int n -> Eval.fuel := Some (Z.to_int n) | _ -> prerr_endline "--eval-fuel takes a number"; exit 1) (option "--eval-fuel");
   Option.iter (fun n -> if Ffi_core.nat_of_string n = None then (prerr_endline "--inline must be a non-negative integer"; exit 1) else Program.inline := Some n) (option "--inline");
   Value.use_externs := not (flag "--no-extern");

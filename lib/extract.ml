@@ -717,7 +717,7 @@ let item cx = function
             | Thunk t -> Printf.sprintf "print_final (Ffi_core.render (%s ((of_any %s : unit -> Obj.t) ())))" (show cx cx.env [] [] t) e
             | Plain -> Printf.sprintf "print_final (Ffi_core.render (%s %s))" (show cx cx.env [] [] ty) e)
       in
-      Buffer.add_string cx.actions (Printf.sprintf "let () = source := %s; %s\n" (quote path) text)
+      Buffer.add_string cx.actions (Printf.sprintf "let () = source := %s; %s\n" (quote (Reader.where path Reader.nowhere)) text)
   | Env.Native (i, v, a) ->
       let arms = List.map (fun c -> (c, [], Printf.sprintf "print_int %d" c.V.index)) a.V.ctors in
       Buffer.add_string cx.actions (Printf.sprintf "let () = if Sys.argv.(1) = \"%d\" then let v = (of_any %s : unit -> Obj.t) () in %s\n" i (value cx v) (dispatch cx a (all a) "v" arms None))

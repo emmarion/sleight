@@ -104,7 +104,7 @@
   (let ((many dir)) $ str-cat path ".build")
   (let ((unique w1) (many created)) (world-do _ w $ MkDir dir))
   (let-match many created (Ok _ change) ((Fail _ m) (failed-with _ exit-toolchain m w1)))
-  (let-match many change (Changed) ((Unchanged) (failed-with _ exit-toolchain (str-cat dir ": already exists") w1)))
+  (let-match many change (Changed) ((Unchanged) (failed-with _ exit-toolchain (str-cat (lit-body dir) ": already exists") w1)))
   (let ((many src)) $ str-cat dir "/main.ml")
   (let ((unique w2) (many wrote)) (world-do _ w1 $ WriteFile src ml))
   (let ((unique w2a) (many cwd)) (world-do _ w2 $ GetCwd))
@@ -165,7 +165,7 @@
   (let ((unique w1) (many r)) $ match many (str-eqb path "-") (((World) _ at w) ((Result $ String) _))
     ((BTrue) (let ((unique w1) (many s)) (world-do _ w (ReadRemaining))) (values w1 (Ok _ s)))
     ((BFalse) (world-do _ w (ReadFile path))))
-  (let-match many r (Ok _ src) ((Fail _ m) (failed m $ goal-verdict flags (BFalse) w1)))
+  (let-match many r (Ok _ src) ((Fail _ m) (failed (match many (str-after (str-cat path ": ") m) (((String) _)) ((Some _ why) (str-cat3 (lit-body path) ": " why)) ((None _) m)) $ goal-verdict flags (BFalse) w1)))
   (tail $ read-files flags gm limit pargs help rest (Cons _ (MkPair _ _ path src) acc) w1))
 
 ; The files up to a "--", and the interpreted program's own arguments after it.

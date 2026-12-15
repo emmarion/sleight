@@ -66,11 +66,15 @@ let driver env =
 (* A message names where it is about, the file the location carries or, where it carries none, the file
    being read. A contradiction that reaches here escaped every form that would have placed it, and the
    evaluator's code has no locations at all (ASSUMPTIONS 194). *)
+let read_source code path =
+  let named = path ^ ": " in
+  try read_file path with Sys_error m -> prerr_endline (Reader.labelled path Reader.nowhere (if String.starts_with ~prefix:named m then String.sub m (String.length named) (String.length m - String.length named) else m)); exit code
+
 let explain path = function
   | Reader.Syntax (l, m) -> Some (Reader.labelled path l "syntax error: " ^ m)
   | Env.Error (l, m) -> Some (Env.resolve path l "error:" m)
   | Env.Contradiction m -> Some (Env.resolve path Reader.nowhere "error:" ("contradiction: " ^ Lazy.force m))
-  | Eval.Runtime m -> Some (path ^ ": runtime error: " ^ m)
+  | Eval.Runtime m -> Some (Reader.labelled path Reader.nowhere "runtime error: " ^ m)
   | _ -> None
 
 let valued = [ "--extract"; "--build"; "--confine-read"; "--confine-write"; "--comptime-unconfine"; "--confine-output-bytes"; "--hints"; "--eval-fuel"; "--inline"; "--goal"; "--bounded-stack" ]
@@ -90,7 +94,7 @@ let build byte path ml =
   let dir = path ^ ".build" in
   let fail code m = prerr_endline m; code in
   let guarded f = try f () with (Unix.Unix_error _ | Sys_error _) as e -> Error (Driver_core.explain e) in
-  if Sys.file_exists dir then fail 3 (dir ^ ": already exists")
+  if Sys.file_exists dir then fail 3 (Reader.labelled dir Reader.nowhere "already exists")
   else
     let src = Filename.concat dir "main.ml" in
     let ran =

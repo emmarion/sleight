@@ -126,7 +126,7 @@
 ; A parenthesis a file gets wrong is found faster with bin/shape than from the one position a message names
 ; (lib/reader.ml's shape_note).
 (def-fns _ $ (many shape-note : (many (String) path) -> (many (String) r))
-  (str-cat path ": note: `bin/shape` lists where each form of this file opens and closes, `dune exec bin/shape.exe -- <file>`, and with `--closers` what each run of `)` closes"))
+  (str-cat (lit-body path) ": note: `bin/shape` lists where each form of this file opens and closes, `dune exec bin/shape.exe -- <file>`, and with `--closers` what each run of `)` closes"))
 
 (def-fns _ $ (many is-blank : (many (Char) c) -> (many (Bool) r))
   (or (char-eqb c #\space) $ or (char-eqb c #\tab) $ char-eqb c #\x0d))
@@ -657,7 +657,7 @@
     (many (String) msg) -> (many (String) r))
   (let ((many line) (many col)) $ spot-coords pos)
   (ind-cat (REmpty)
-    $ Cons _ path
+    $ Cons _ (lit-body path)
     $ Cons _ ":"
     $ Cons _ (nat-str line)
     $ Cons _ ":"

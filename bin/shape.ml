@@ -21,7 +21,7 @@ let tok_text = function LParen -> "(" | RParen -> ")" | Dollar -> "$" | Item r -
 type form = { at : loc; depth : int; text : string; mutable closes : loc }
 
 let place path ?(mark = "") ?(col = true) = function
-  | At { file; line; col = c } -> (if file = path then "" else file ^ ":") ^ mark ^ Z.to_string line ^ if col then ":" ^ Z.to_string c else ""
+  | At { file; line; col = c } -> (if file = path then "" else Reader.where file Unknown ^ ":") ^ mark ^ Z.to_string line ^ if col then ":" ^ Z.to_string c else ""
   | NoLoc | Unknown | Framed _ -> ""
 
 let () =
@@ -34,10 +34,7 @@ let () =
         | _ -> path := a)
     Sys.argv;
   if !path = "" then (prerr_endline "usage: shape [--closers] <file.sl>"; exit 2);
-  let src = match Program.read_file !path with
-    | s -> s
-    | exception Sys_error m -> prerr_endline m; exit 2
-  in
+  let src = Program.read_source 2 !path in
   let report (f : file) =
     let place = place !path in
     let toks = Array.of_list f.toks in
@@ -111,7 +108,7 @@ let () =
               (if f.closes = nowhere then "NEVER" else place ~mark:"L" ~col:false f.closes))
         forms);
 
-    Printf.printf "%sfinal depth %d%s\n" (if f.name = !path then "" else f.name ^ ": ") !depth
+    Printf.printf "%sfinal depth %d%s\n" (if f.name = !path then "" else Reader.labelled f.name Unknown "") !depth
       (if !depth > 0 then "  (unclosed forms: append that many )"
        else if !depth < 0 then "  (surplus ))"
        else "");

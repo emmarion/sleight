@@ -126,7 +126,7 @@ let files path src =
 let shape_notes = ref true
 
 let shape_note path =
-  Printf.sprintf "%s: note: `bin/shape` lists where each form of this file opens and closes, `dune exec bin/shape.exe -- <file>`, and with `--closers` what each run of `)` closes" path
+  labelled path Unknown "note: `bin/shape` lists where each form of this file opens and closes, `dune exec bin/shape.exe -- <file>`, and with `--closers` what each run of `)` closes"
 
 type top = Form of raw | Pragma_line of loc * raw list
 

@@ -86,10 +86,13 @@
 (def-fns _ $ (many str-cat3 : (many (String) a) (many (String) b) (many (String) c) -> (many (String) d))
   (str-append a $ str-append b c))
 
-(def-fns _ $ (many str-starts : (subterm many (String) p) (many (String) s) -> (many (Bool) r))
-  (let-match many p (SCons c prest) ((SNil) (BTrue)))
-  (let-match many s (SCons d srest) ((SNil) (BFalse)))
-  (match many (char-eqb d c) _ ((BTrue) (tail $ str-starts prest srest)) ((BFalse) (BFalse))))
+(def-fns _ $ (many str-after : (subterm many (String) p) (many (String) s) -> (many (Maybe $ String) r))
+  (let-match many p (SCons c prest) ((SNil) (Some _ s)))
+  (let-match many s (SCons d srest) ((SNil) (None _)))
+  (match many (char-eqb d c) _ ((BTrue) (tail $ str-after prest srest)) ((BFalse) (None _))))
+
+(def-fns _ $ (many str-starts : (many (String) p) (many (String) s) -> (many (Bool) r))
+  (match many (str-after p s) _ ((Some _ _) (BTrue)) ((None _) (BFalse))))
 
 (def-fns _ $ (many str-contains : (subterm many (String) s) (many (String) p) -> (many (Bool) r))
   (let-match many (str-starts p s) (BFalse) ((BTrue) (BTrue)))

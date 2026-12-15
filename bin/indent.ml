@@ -6,7 +6,7 @@ module Indent = Sleight.Indent
 let issues = ref 0
 
 let check_file path =
-  let src = match Sleight.Program.read_file path with s -> s | exception Sys_error m -> prerr_endline m; exit 2 in
+  let src = Sleight.Program.read_source 2 path in
   List.iter
     (fun f ->
       let found, stopped = Indent.issues f in
