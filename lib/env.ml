@@ -19,10 +19,7 @@ let numbering : (string, int) Hashtbl.t = Hashtbl.create 16
 let framed c = c >= '\001' && c <= '\004'
 let quote s = String.of_seq (Seq.concat_map (fun c -> if framed c then List.to_seq [ '\004'; Char.chr (Char.code c + 64) ] else Seq.return c) (String.to_seq s))
 let unquote s = match String.split_on_char '\004' s with p :: ps -> String.concat "" (p :: List.map (fun q -> String.make 1 (Char.chr (Char.code q.[0] - 64)) ^ String.sub q 1 (String.length q - 1)) ps) | [] -> s
-let where fallback l = quote (Reader.where fallback l)
-let labelled fallback l = Reader.label (where fallback l)
-
-let marker kind x at = Printf.sprintf "\001%c%d\001%s\002" kind x (where "" at)
+let marker kind x at = Printf.sprintf "\001%c%d\001%s\002" kind x (Reader.where "" at)
 
 let frames : (int, string Lazy.t * Reader.loc) Hashtbl.t = Hashtbl.create 16
 let current = ref 0
@@ -51,14 +48,14 @@ let hint_line s =
   String.starts_with ~prefix:"hint: " s || go 0
 
 let resolve fallback l kind s =
-  let here = where fallback l in
+  let here = Reader.where fallback l in
   let seen = ref [] and shown = ref [] in
   let rec chain id =
     if id = 0 || List.mem id !shown then ""
     else (
       shown := id :: !shown;
       let head, call = Hashtbl.find frames id in
-      Printf.sprintf "\n%s in the expansion of %s here" (labelled "-" call "note:") (Lazy.force head) ^ chain (match call with Reader.Framed (outer, _) -> outer | _ -> 0)) in
+      Printf.sprintf "\n%s in the expansion of %s here" (Reader.labelled "-" call "note:") (Lazy.force head) ^ chain (match call with Reader.Framed (outer, _) -> outer | _ -> 0)) in
   let number key =
     match Hashtbl.find_opt numbering key with
     | Some n -> n
@@ -104,7 +101,7 @@ type held = Said of string | Shadow of int * int * Reader.loc * Reader.name * Re
 let held : held list ref = ref []
 
 let warn_at l notes fmt =
-  let note (nl, m) = Printf.sprintf "\n%s%s %s" (labelled "-" nl "note:") (framing nl) m in
+  let note (nl, m) = Printf.sprintf "\n%s%s %s" (Reader.labelled "-" nl "note:") (framing nl) m in
   Printf.ksprintf
     (fun s ->
       let s = resolve "-" l "warning:" (s ^ String.concat "" (List.map note notes)) ^ "\n" in
@@ -118,7 +115,7 @@ let refuse f = if !quiet then raise Refused else f ()
 (* An error about two places names both: each note is a second location, written on its own line under the
    message as a warning's note is, rather than described in the message's prose (ASSUMPTIONS 194). *)
 let error_with ?hint ?(hints = "") loc notes fmt =
-  let note s (l, m) = Printf.sprintf "%s\n%s%s %s" s (labelled "-" l "note:") (framing l) m in
+  let note s (l, m) = Printf.sprintf "%s\n%s%s %s" s (Reader.labelled "-" l "note:") (framing l) m in
   Printf.ksprintf (fun s -> raise (Error (stamp loc, (if !quiet then "internal: a message built while a check ran quietly: " else "") ^ List.fold_left note s notes ^ Option.fold ~none:"" ~some:(( ^ ) "\nhint: ") hint ^ hints))) fmt
 
 let error loc fmt = error_with loc [] fmt
@@ -341,7 +338,7 @@ let speller ?except env =
   fun b -> match List.assoc_opt b (Lazy.force held) with
     | Some (_, n) -> Literal.name n
     | None when b = Term.universe -> b
-    | None -> Printf.sprintf "\001k%s\001%s\002" b (match lookup env (Src b) with Some x -> where "" (entry env x).at | None -> "")
+    | None -> Printf.sprintf "\001k%s\001%s\002" b (match lookup env (Src b) with Some x -> Reader.where "" (entry env x).at | None -> "")
 
 (* A message's own template with each keyword that stands for syntax spelled as [speller] spells it: inside
    backticks, or anywhere in [code], a piece of syntax such as a usage hint. Only a template is respelled,
@@ -456,7 +453,7 @@ let metas env t = List.rev (fold_vars (fun _ xs t -> match t with Var x when is_
 let has_meta env t = metas env t <> []
 
 let hole_hints env t =
-  let line l s = "\n" ^ (if Reader.placed l then where "-" l ^ ": " else "") ^ "hint: " ^ s in
+  let line l s = "\n" ^ (if Reader.placed l then Reader.where "-" l ^ ": " else "") ^ "hint: " ^ s in
   let hints x =
     let ty = type_of env x in
     if has_meta env ty || equal ty (App (Var !Term.univ, [])) then ""

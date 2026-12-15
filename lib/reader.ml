@@ -11,7 +11,7 @@ exception Syntax of loc * string
 let nowhere = Unknown
 let rec bare = function Framed (_, l) -> bare l | l -> l
 let placed l = match bare l with At _ -> true | NoLoc | Unknown | Framed _ -> false
-let where fallback l = match bare l with At { file; line; col } -> Printf.sprintf "%s:%s:%s" file (Z.to_string line) (Z.to_string col) | Unknown -> fallback | NoLoc | Framed _ -> ""
+let where fallback l = match bare l with At { file; line; col } -> Printf.sprintf "%s:%s:%s" (Ffi_core.lit_body file) (Z.to_string line) (Z.to_string col) | Unknown -> Ffi_core.lit_body fallback | NoLoc | Framed _ -> ""
 let file_of l = match bare l with At { file; _ } -> file | NoLoc | Unknown | Framed _ -> ""
 let label w label = if w = "" then label else w ^ ": " ^ label
 let labelled fallback l = label (where fallback l)

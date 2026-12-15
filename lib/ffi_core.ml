@@ -76,12 +76,12 @@ let lit_char c =
   else if c >= 0x21 && c <= 0x7e && not (String.contains "();" (Char.chr c)) then Printf.sprintf "#\\%c" (Char.chr c)
   else Printf.sprintf "#\\x%02x" c
 
-let lit_string s =
-  let buf = Buffer.create (String.length s + 2) in
-  Buffer.add_char buf '"';
+let lit_body s =
+  let buf = Buffer.create (String.length s) in
   String.iter (fun c -> Buffer.add_string buf (match c with '"' -> "\\\"" | '\\' -> "\\\\" | '\n' -> "\\n" | '\t' -> "\\t" | ' ' .. '~' -> String.make 1 c | c -> Printf.sprintf "\\x%02x" (Char.code c))) s;
-  Buffer.add_char buf '"';
   Buffer.contents buf
+
+let lit_string s = "\"" ^ lit_body s ^ "\""
 
 let add = Z.add
 let sub = Z.sub

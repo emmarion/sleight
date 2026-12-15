@@ -2772,7 +2772,7 @@
 ; A message with the file and position in force, in the reference's format.
 (def-fns _ $ (many loc-here : (many (Loc) lo) -> (many (String) r))
   (let-match many lo (MkLoc f p))
-  (match many (spot-pos f p) _ ((NoPos) "") ((MkPos f2 l c) (str-cat3 (framed-quote f2) ":" $ str-cat3 (nat-str l) ":" $ nat-str c))))
+  (match many (spot-pos f p) _ ((NoPos) "") ((MkPos f2 l c) (str-cat3 (lit-body f2) ":" $ str-cat3 (nat-str l) ":" $ nat-str c))))
 (def-fns _ $ (many labelled : (many (String) here) (many (String) kind) (many (String) x) -> (many (String) r))
   (let-match many here (SNil) (else (str-cat3 here kind x)))
   (let-match many kind (SCons _ k1) (else (str-cat kind x)))
@@ -2787,7 +2787,7 @@
   (let-match many (spot-bare p) (MkSpot ln c) (else (loc-here l)))
   (match many ln _
     ((Zero) "")
-    (else (str-cat3 (framed-quote f) ":" $ str-cat3 (nat-str ln) ":" $ nat-str c))))
+    (else (str-cat3 (lit-body f) ":" $ str-cat3 (nat-str ln) ":" $ nat-str c))))
 
 ; An unsolved meta or an anonymous entry is printed as a marker holding its kind, its id and where it was
 ; written (name-of). Markers are numbered when a message is printed, in order of first mention and once for the

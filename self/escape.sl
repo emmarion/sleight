@@ -113,6 +113,15 @@
   (let ((many r) (erased _)) (bytes-str _ c))
   r)
 
+(def-fns _ $ (many lit-body-onto : (many (Rope) acc) (subterm many (String) s) -> (many (String) r))
+  (let-match many s (SCons c rest) ((SNil) (rope-str acc)))
+  (let-match many rest (SCons _ _) ((SNil) (rope-str acc)))
+  (tail $ lit-body-onto (RCat acc $ RChar c) rest))
+
+(def-fns _ $ (many lit-body : (many (String) s) -> (many (String) r))
+  (let-match many (lit-string s) (SCons _ t) ((SNil) ""))
+  (lit-body-onto (REmpty) t))
+
 (def-fns _ $ (many escape-ok : (many (Char) e) -> (many (Bool) r))
   (or (char-eqb e #\n) $ or (char-eqb e #\t) $ or (char-eqb e #\") $ char-eqb e #\\))
 
