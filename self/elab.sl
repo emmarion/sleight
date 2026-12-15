@@ -1059,7 +1059,7 @@
 
 (def-fns _ $ (many warn-use-report : (many (Env) env) (many (Loc) l) (many (String) what) (many (Term) t) (many (Warned) w) -> (many (Env) r))
   (let-match many w (MkWarned _ pl msg))
-  (env-back env $ env-warn-with env l (Cons _ (MkPair _ _ pl $ str-cat3 "`;! warn` for " (qshow env t) " is here") $ Nil _) $ str-cat3 what " " $ str-cat3 (qshow env t) ": " msg))
+  (env-back env $ env-warn-with env l (Cons _ (MkPair _ _ pl $ str-cat3 "`;! warn` for " (qshow env t) " is here") $ Nil _) $ str-cat3 what " " $ str-cat3 (qshow env t) ": " $ framed-quote msg))
 
 (def-fns _ $ (many warn-use : (many (Env) env) (many (Loc) l) (many (String) what) (many (Term) t) -> (many (Env) r))
   (let-match many (env-unwarned env) (BFalse) ((BTrue) env))
@@ -2921,7 +2921,7 @@
   (let-match many why (None _)
     ((Some _ w) (error-at env2 (raw-pos raw) $ str-cat3 (say env2 "the message of ") what $ str-cat3 (say env2 " must be a `Settled`, non-erased `String`; ") (qname env2 x) $ str-cat " " w)))
   (let ((many env3)) $ env-back env2 $ read-special (env-at env2 $ raw-pos raw) raw (BFalse) pos)
-  (match many (sp-eq sp $ SpStmt $ StCompileWarn) _ ((BTrue) (env-warn-at env3 (env-loc env) text)) ((BFalse) (env-error env3 text))))
+  (match many (sp-eq sp $ SpStmt $ StCompileWarn) _ ((BTrue) (env-warn-at env3 (env-loc env) $ framed-quote text)) ((BFalse) (env-error env3 $ framed-quote text))))
 
 (def-fns _ $ (many misplaced : (many (Env) env) (many (Syn) raw) -> (many (Maybe $ Sp) r))
   (let-match many (raw-items raw) (Cons _ h _) ((Nil _) (None _)))

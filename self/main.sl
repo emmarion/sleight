@@ -45,7 +45,7 @@
   (let-match many (and first-only seen) (BFalse) ((BTrue) (list-rev-onto _ acc $ Cons _ "slc: stopped at the first error (--first-error)" $ Nil _)))
   (let ((many t2) (many table2)) $ resolve-marks lo (expand-frames env t) table)
   (let ((many now)) $ and err $ and seen $ not noted)
-  (tail $ shown first-only rest (or seen err) (or noted now) table2 env $ Cons _ t2 $ match many now (((List $ String) _))
+  (tail $ shown first-only rest (or seen err) (or noted now) table2 env $ Cons _ (framed-unquote t2) $ match many now (((List $ String) _))
     ((BTrue) (Cons _ "slc: the errors after the first may follow from it, and may be spurious (--first-error stops at the first)" acc))
     ((BFalse) acc)))
 

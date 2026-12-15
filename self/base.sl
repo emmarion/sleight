@@ -759,6 +759,31 @@
   (let-match many xs (Cons _ x rest) ((Nil _) ""))
   (join-strs-onto (RStr x) rest sep))
 
+(let ((many framed-pairs)) $ Cons _ (MkPair _ _ #\x01 #\A) $ Cons _ (MkPair _ _ #\x02 #\B) $ Cons _ (MkPair _ _ #\x03 #\C) $ Cons _ (MkPair _ _ #\x04 #\D) $ Nil _)
+
+(def-fns _ $ (many framed-swap : (many (Bool) back) (subterm many (List $ Pair (Char) (Char)) ps) (many (Char) c) -> (many (Maybe $ Char) r))
+  (let-match many ps (Cons _ p rest) ((Nil _) (None _)))
+  (let-match many p (MkPair _ _ raw code))
+  (match many (char-eqb c $ match many back (((Char) _)) ((BTrue) code) ((BFalse) raw)) _
+    ((BTrue) (Some _ $ match many back (((Char) _)) ((BTrue) raw) ((BFalse) code)))
+    ((BFalse) (tail $ framed-swap back rest c))))
+
+(def-fns _ $ (many framed-quote-onto : (many (Rope) acc) (subterm many (String) s) -> (many (Rope) r))
+  (let-match many s (SCons c rest) ((SNil) acc))
+  (tail $ framed-quote-onto (match many (framed-swap (BFalse) framed-pairs c) (((Rope) _)) ((Some _ e) (RCat acc $ RCat (RChar #\x04) $ RChar e)) ((None _) (RCat acc $ RChar c))) rest))
+
+(def-fns _ $ (many framed-quote : (many (String) s) -> (many (String) r))
+  (rope-str $ framed-quote-onto (REmpty) s))
+
+(def-fns _ $ (many framed-unquote-onto : (many (Rope) acc) (subterm many (String) s) -> (many (Rope) r))
+  (let-match many s (SCons c rest) ((SNil) acc))
+  (let-match many (char-eqb c #\x04) (BTrue) ((BFalse) (tail $ framed-unquote-onto (RCat acc $ RChar c) rest)))
+  (let-match many rest (SCons e more) ((SNil) acc))
+  (tail $ framed-unquote-onto (RCat acc $ RChar $ maybe-or _ (framed-swap (BTrue) framed-pairs e) e) more))
+
+(def-fns _ $ (many framed-unquote : (many (String) s) -> (many (String) r))
+  (rope-str $ framed-unquote-onto (REmpty) s))
+
 (def-fns _ $ (many nat-min : (many (Nat) a) (many (Nat) b) -> (many (Nat) c))
   (match many (nat-lt a b) _ ((BTrue) a) ((BFalse) b)))
 

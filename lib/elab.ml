@@ -901,7 +901,7 @@ let warn_use env l what t =
   | Var x when not env.unwarned -> (
       let means r = match NameMap.find_opt (Src r.Reader.name) env.scope.named with Some y -> canon env (Var y) = Var x | None -> false in
       match IntMap.find_opt x env.warned, List.filter (fun r -> Reader.covers r l && means r) (Option.value ~default:[] (Hashtbl.find_opt Reader.regions (Reader.file_of l))) with
-      | Some (pl, msg), [] -> warn_at l [ (pl, Printf.sprintf "`;! warn` for %s is here" (qshow env t)) ] "%s %s: %s" what (qshow env t) msg
+      | Some (pl, msg), [] -> warn_at l [ (pl, Printf.sprintf "`;! warn` for %s is here" (qshow env t)) ] "%s %s: %s" what (qshow env t) (Env.quote msg)
       | Some _, rs -> List.iter (fun r -> r.Reader.used <- true) rs
       | None, _ -> ())
   | _ -> ()
@@ -1029,7 +1029,7 @@ and compile_text head pos env l sp = function
             | _ -> assert false) in
       let str = App (Var (needs_prelude env l (Sp.name sp) "String"), []) in
       (match (if m = Erased then None else settled_value env x str) with
-       | Some v -> (read_special pos env raw, str_host env l v)
+       | Some v -> (read_special pos env raw, Env.quote (str_host env l v))
        | None ->
            let e = entry env x in
            error_in env (loc raw) "the message of %s must be a `Settled`, non-erased `String`; %s %s" (tick (speller env (Sp.name sp))) (qname env x)
@@ -2920,7 +2920,7 @@ let close_goal () =
   | m, None, _ -> error Reader.nowhere "under %s a file sets a `goal`, and none does" (goal_flag m)
   | Proved, Some (at, _, _, env), None -> error_in env at "the goal is not discharged: under %s a `qed` proves it" (goal_flag Proved)
   | m, Some (at, mult, ty, env), by ->
-      let note l text = let here = Reader.where "-" l in Env.resolve here (Reader.label here "note: " ^ Env.framing l ^ text) in
+      let note l text = Env.resolve "-" l "note:" text in
       let goal = note at (sprintf_in env "%s `(goal %s %s)`" (goal_name m) (speller env (mult_name mult)) (show env ty)) in
       Some (String.concat "\n" (goal :: Option.to_list (Option.map (fun l -> note l (sprintf_in env "by this `qed`")) by)))
 
