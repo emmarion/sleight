@@ -87,7 +87,9 @@ let goal_refusal mode flags =
 let inline : string option ref = ref None
 
 let compile byte dir exe =
-  let tool = if byte then [ "ocamlc" ] else "ocamlopt" :: Option.fold ~none:[] ~some:(fun n -> [ "-inline"; n ]) !inline in
+  let dll d = if d = "" then [] else [ "-dllpath"; d ] in
+  let paths = String.split_on_char ':' (Option.value ~default:"" (Sys.getenv_opt "CAML_LD_LIBRARY_PATH")) in
+  let tool = if byte then "ocamlc" :: List.concat_map dll paths else "ocamlopt" :: Option.fold ~none:[] ~some:(fun n -> [ "-inline"; n ]) !inline in
   exec "ocamlfind" (tool @ [ "-package"; "zarith,unix"; "-linkpkg"; "main.ml"; "-o"; exe ]) (host_envs ()) (Some dir) ""
 
 let build byte path ml =

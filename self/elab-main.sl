@@ -32,9 +32,13 @@
       ((Fail _ m) (Fail _ m)))
     acc))
 
-(def-fns _ $ (many compile-args : (many (Bool) byte) (many (Maybe $ String) inline) (many (String) exe) -> (many (List $ String) r))
+(def-fns _ $ (many dll-paths : (subterm many (List $ String) ds) (many (List $ String) acc) -> (many (List $ String) r))
+  (let-match many ds (Cons _ d rest) ((Nil _) acc))
+  (tail $ dll-paths rest $ match many (str-eqb d "") (((List $ String) _)) ((BTrue) acc) ((BFalse) (Cons _ "-dllpath" $ Cons _ d acc))))
+
+(def-fns _ $ (many compile-args : (many (Bool) byte) (many (Maybe $ String) ld) (many (Maybe $ String) inline) (many (String) exe) -> (many (List $ String) r))
   (let ((many rest)) $ Cons _ "-package" $ Cons _ "zarith,unix" $ Cons _ "-linkpkg" $ Cons _ "main.ml" $ Cons _ "-o" $ Cons _ exe $ Nil _)
-  (let-match many byte (BFalse) ((BTrue) (Cons _ "ocamlc" rest)))
+  (let-match many byte (BFalse) ((BTrue) (Cons _ "ocamlc" $ match many ld (((List $ String) _)) ((Some _ s) (dll-paths (list-rev _ $ split-on s #\:) rest)) ((None _) rest))))
   (Cons _ "ocamlopt" $ match many inline (((List $ String) _)) ((Some _ n) (Cons _ "-inline" $ Cons _ n rest)) ((None _) rest)))
 
 (def-fns _ $ (many native-run : (many (Maybe $ String) inline) (many (String) ml) (many (Nat) n) (unique (World) w at vacant-slot) -> (unique (World) w2 at w) (many (Result $ List $ Result $ Nat) r))
@@ -45,7 +49,7 @@
   (let ((many exe)) $ str-cat dir "/main")
   (let ((unique w2) (many wrote)) (world-do _ w1 $ WriteFile src ml))
   (let ((unique w3) (many built)) $ match many wrote (((World) _ at w2) ((Result $ Exited) _))
-    ((Ok _ _) (host-exec "ocamlfind" (compile-args (BFalse) inline exe) (Some _ dir) w2))
+    ((Ok _ _) (host-exec "ocamlfind" (compile-args (BFalse) (None _) inline exe) (Some _ dir) w2))
     ((Fail _ m) (values w2 $ Fail _ m)))
   (let ((unique w4) (many ran)) $ match many (exited-ok "ocamlfind" built) (((World) _ at w3) ((Result $ List $ Result $ Exited) _))
     ((Ok _ _)
